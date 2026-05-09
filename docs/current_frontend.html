@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>形态复盘引擎 · 启动器</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; color:#e2e8f0; font-family:'Segoe UI','Microsoft YaHei',sans-serif;
+       display:flex; align-items:center; justify-content:center; min-height:100vh; }
+.card { background:#111; border:1px solid #333; border-radius:16px; padding:40px; text-align:center; max-width:460px; width:90%; }
+h1 { font-size:22px; color:#3b82f6; margin-bottom:8px; }
+.sub { font-size:13px; color:#555; margin-bottom:28px; }
+.app-row { display:flex; align-items:center; gap:14px; padding:14px 18px; background:#0a0a0a;
+            border:1px solid #222; border-radius:10px; margin-bottom:10px; }
+.app-info { text-align:left; flex:1; }
+.app-name { font-size:15px; font-weight:600; color:#e2e8f0; }
+.app-detail { font-size:12px; color:#555; margin-top:2px; }
+.status-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+.status-dot.off { background:#555; }
+.status-dot.on { background:#22c55e; box-shadow:0 0 6px #22c55e88; }
+.btn { padding:7px 16px; border-radius:6px; border:none; font-size:13px; cursor:pointer; transition:all .2s; }
+.btn-start { background:#3b82f6; color:#fff; }
+.btn-start:hover { background:#2563eb; }
+.btn-stop { background:#ef4444; color:#fff; }
+.btn-stop:hover { background:#dc2626; }
+.btn-open { background:transparent; border:1px solid #333; color:#94a3b8; }
+.btn-open:hover { border-color:#3b82f6; color:#fff; }
+.btn:disabled { opacity:.4; cursor:not-allowed; }
+.actions { display:flex; gap:8px; }
+.all-row { margin-top:20px; padding-top:16px; border-top:1px solid #222; display:flex; gap:10px; justify-content:center; }
+.btn-all { padding:10px 28px; font-size:14px; border-radius:8px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>形态复盘引擎</h1>
+  <div class="sub">选择要启动的市场 · 启动后在新窗口打开</div>
+
+  <div id="appList"></div>
+
+  <div class="all-row">
+    <button class="btn btn-start btn-all" onclick="action('A','start')">▶ 启动A股</button>
+    <button class="btn btn-start btn-all" onclick="action('US','start')">▶ 启动美股</button>
+  </div>
+  <div class="all-row" style="border:none;padding-top:8px;">
+    <button class="btn btn-start btn-all" onclick="action('all','start')" style="background:#22c55e;">⚡ 全部启动</button>
+    <button class="btn btn-stop btn-all" onclick="action('all','stop')">⬛ 全部停止</button>
+  </div>
+
+  <div style="margin-top:24px;padding-top:20px;border-top:2px solid #22c55e44;">
+    <h2 style="font-size:17px;color:#22c55e;margin-bottom:14px;display:flex;align-items:center;gap:8px;">
+      <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;"></span>形态匹配运算
+    </h2>
+
+    <div class="app-row" style="flex-wrap:wrap;">
+      <div style="display:flex;gap:4px;background:#0a0a0a;border-radius:6px;padding:2px;">
+        <button class="btn btn-sm" style="background:#3b82f6;color:#fff;min-width:60px;" id="mktA" onclick="setMarket('A')">A股</button>
+        <button class="btn btn-sm" style="background:transparent;color:#94a3b8;min-width:60px;" id="mktUS" onclick="setMarket('US')">美股</button>
+      </div>
+
+      <div style="position:relative;display:inline-block;flex:1;min-width:160px;">
+        <input type="text" id="runCode" placeholder="输入股票代码搜索..." style="background:#0a0a0a;border:1px solid #333;border-radius:6px;color:#fff;padding:7px 12px;width:100%;font-size:13px;outline:none;">
+        <div id="runDropdown" style="position:absolute;top:100%;left:0;right:0;margin-top:4px;background:#1a1a1a;border:1px solid #333;border-radius:6px;max-height:200px;overflow-y:auto;display:none;z-index:10;"></div>
+      </div>
+    </div>
+
+    <div class="app-row" style="flex-wrap:wrap;">
+      <span style="font-size:12px;color:#94a3b8;">匹配长度</span>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="font-size:12px;color:#555;">Min</span>
+        <input type="range" id="lenMin" min="5" max="30" value="9" style="width:100px;accent-color:#22c55e;">
+        <span style="color:#00ffcc;font-weight:700;font-size:13px;min-width:20px;text-align:center;" id="lenMinVal">9</span>
+        <span style="font-size:12px;color:#555;">Max</span>
+        <input type="range" id="lenMax" min="5" max="30" value="12" style="width:100px;accent-color:#22c55e;">
+        <span style="color:#00ffcc;font-weight:700;font-size:13px;min-width:20px;text-align:center;" id="lenMaxVal">12</span>
+      </div>
+      <button class="btn" style="background:#22c55e;color:#000;font-weight:700;padding:7px 22px;" onclick="runMatch()">▶ 运行</button>
+    </div>
+
+    <div id="runResult" style="display:none;margin-top:8px;padding:12px 16px;background:#0a0a0a;border:1px solid #22c55e33;border-radius:8px;">
+      <div id="runMsg" style="font-size:13px;color:#22c55e;margin-bottom:8px;"></div>
+      <a id="runLink" target="_blank" style="display:none;align-items:center;gap:6px;padding:8px 16px;background:#22c55e;color:#000;border-radius:6px;text-decoration:none;font-weight:600;font-size:13px;">📊 查看报告</a>
+      <span id="runLoading" style="display:none;align-items:center;gap:8px;color:#94a3b8;font-size:13px;">
+        <span class="spinner" style="width:14px;height:14px;border:2px solid #333;border-top-color:#3b82f6;border-radius:50%;display:inline-block;animation:spin 0.8s linear infinite;"></span>
+        正在全市场比对...
+      </span>
+    </div>
+  </div>
+
+  <!-- ===== 数据管理 ===== -->
+  <div style="margin-top:24px;padding-top:20px;border-top:2px solid #3b82f644;">
+    <h2 style="font-size:17px;color:#3b82f6;margin-bottom:14px;display:flex;align-items:center;gap:8px;">
+      <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#3b82f6;"></span>数据管理
+    </h2>
+
+    <!-- 数据概览 -->
+    <div style="background:#0a0a0a;border:1px solid #222;border-radius:8px;padding:12px;margin-bottom:6px;font-size:12px;text-align:left;">
+      <div style="color:#3b82f6;font-weight:600;margin-bottom:4px;">A股</div>
+      <div id="dataOverviewA" style="color:#94a3b8;">加载中...</div>
+    </div>
+    <div style="background:#0a0a0a;border:1px solid #222;border-radius:8px;padding:12px;margin-bottom:10px;font-size:12px;text-align:left;">
+      <div style="color:#22c55e;font-weight:600;margin-bottom:4px;">美股</div>
+      <div id="dataOverviewUS" style="color:#94a3b8;">加载中...</div>
+    </div>
+
+    <!-- 进度显示 -->
+    <div id="crawlProgress" style="display:none;background:#0a0a0a;border:1px solid #222;border-radius:8px;padding:14px;margin-bottom:10px;text-align:left;">
+      <!-- 状态行 -->
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+        <span id="crawlStatusDot" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#f59e0b;"></span>
+        <span id="crawlStatusText" style="font-size:14px;font-weight:600;color:#e2e8f0;">运行中</span>
+        <span id="crawlProgressCount" style="font-size:12px;color:#94a3b8;"></span>
+      </div>
+
+      <!-- 进度条 -->
+      <div style="background:#1a1a1a;border-radius:6px;height:22px;overflow:hidden;position:relative;">
+        <div id="progressBar" style="background:linear-gradient(90deg,#22c55e,#16a34a);height:100%;width:0%;border-radius:6px;transition:width 0.5s ease;"></div>
+        <div id="progressPct" style="position:absolute;top:0;left:0;right:0;height:22px;line-height:22px;text-align:center;font-size:12px;font-weight:700;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,0.5);">0%</div>
+      </div>
+
+      <!-- 错误/警告 -->
+      <div id="crawlErrors" style="margin-top:6px;font-size:12px;"></div>
+
+      <!-- 折叠日志 -->
+      <div style="margin-top:8px;">
+        <button id="logToggleBtn" onclick="toggleLog()" style="background:transparent;border:1px solid #333;border-radius:4px;color:#94a3b8;font-size:11px;padding:3px 12px;cursor:pointer;">▶ 查看原始日志</button>
+      </div>
+      <div id="crawlLog" style="display:none;margin-top:6px;background:#0d0d0d;border:1px solid #333;border-radius:6px;padding:10px;max-height:200px;overflow-y:auto;font-family:'Cascadia Code','Consolas',monospace;font-size:11px;line-height:1.5;text-align:left;white-space:pre-wrap;"></div>
+    </div>
+
+    <!-- 控制区 -->
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
+      <span style="font-size:12px;color:#3b82f6;font-weight:600;">A股</span>
+      <input type="text" id="extendDate" placeholder="YYYYMMDD" style="background:#0a0a0a;border:1px solid #333;border-radius:6px;color:#fff;padding:7px 10px;width:125px;font-size:13px;outline:none;">
+      <button class="btn" id="btnExtend" onclick="startExtend('A')" style="background:#3b82f6;color:#fff;">↩ 扩展</button>
+      <button class="btn" id="btnUpdate" onclick="startUpdate('A')" style="background:#a855f7;color:#fff;">⟳ 更新</button>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+      <span style="font-size:12px;color:#22c55e;font-weight:600;">美股</span>
+      <input type="text" id="extendDateUS" placeholder="YYYYMMDD" style="background:#0a0a0a;border:1px solid #333;border-radius:6px;color:#fff;padding:7px 10px;width:125px;font-size:13px;outline:none;">
+      <button class="btn" onclick="startExtend('US')" style="background:#22c55e;color:#000;">↩ 扩展</button>
+      <button class="btn" onclick="startUpdate('US')" style="background:#a855f7;color:#fff;">⟳ 更新</button>
+      <button class="btn" id="btnStopCrawl" onclick="stopCrawl()" style="background:#ef4444;color:#fff;display:none;">⬛ 停止</button>
+    </div>
+  </div>
+
+</div>
+<script>
+async function refresh() {
+  const r = await fetch('/api/status');
+  const s = await r.json();
+  let html = '';
+  for (const [mkt, info] of Object.entries(s)) {
+    html += '<div class="app-row">' +
+      '<div class="app-info">' +
+        '<div class="app-name"><span class="status-dot ' + (info.running ? 'on' : 'off') + '"></span>' + info.label + '</div>' +
+        '<div class="app-detail">Port ' + info.port + ' · ' + (info.running ? '运行中' : '已停止') + '</div>' +
+      '</div>' +
+      '<div class="actions">' +
+        (info.running
+          ? '<button class="btn btn-open" onclick="window.open(\'http://127.0.0.1:' + info.port + '\')">打开</button>' +
+            '<button class="btn btn-stop" onclick="action(\'' + mkt + '\',\'stop\')">停止</button>'
+          : '<button class="btn btn-start" onclick="action(\'' + mkt + '\',\'start\')">启动</button>') +
+      '</div>' +
+    '</div>';
+  }
+  document.getElementById('appList').innerHTML = html;
+}
+async function action(mkt, act) {
+  await fetch('/api/' + act + '/' + mkt, {method:'POST'});
+  refresh();
+}
+refresh();
+setInterval(refresh, 3000);
+
+// ========== 形态匹配运算 ==========
+let runMarket = 'A';
+let selectedRunCode = '';
+
+function setMarket(mkt) {
+  runMarket = mkt;
+  document.getElementById('mktA').style.background = mkt === 'A' ? '#3b82f6' : 'transparent';
+  document.getElementById('mktA').style.color = mkt === 'A' ? '#fff' : '#94a3b8';
+  document.getElementById('mktUS').style.background = mkt === 'US' ? '#3b82f6' : 'transparent';
+  document.getElementById('mktUS').style.color = mkt === 'US' ? '#fff' : '#94a3b8';
+}
+
+// 滑块显示
+document.getElementById('lenMin').addEventListener('input', function() {
+  document.getElementById('lenMinVal').textContent = this.value;
+  if (+this.value > +document.getElementById('lenMax').value) document.getElementById('lenMax').value = this.value;
+});
+document.getElementById('lenMax').addEventListener('input', function() {
+  document.getElementById('lenMaxVal').textContent = this.value;
+  if (+this.value < +document.getElementById('lenMin').value) document.getElementById('lenMin').value = this.value;
+});
+
+// 股票搜索
+const runCodeInput = document.getElementById('runCode');
+const runDropdown = document.getElementById('runDropdown');
+
+runCodeInput.addEventListener('input', async function() {
+  const q = this.value.trim();
+  if (q.length < 1) { runDropdown.style.display = 'none'; return; }
+  try {
+    const r = await fetch('/api/proxy/' + runMarket + '/api/stocks?q=' + encodeURIComponent(q));
+    if (!r.ok) { runDropdown.style.display = 'none'; return; }
+    const list = await r.json();
+    runDropdown.innerHTML = '';
+    if (list.length === 0) {
+      runDropdown.innerHTML = '<div style="padding:8px 12px;color:#555;font-size:13px;">无匹配</div>';
+    } else {
+      list.forEach(item => {
+        const div = document.createElement('div');
+        div.style.cssText = 'padding:8px 12px;cursor:pointer;font-size:13px;color:#cbd5e1;border-bottom:1px solid #222;';
+        div.innerHTML = '<span style="color:#3b82f6;">' + item.code + '</span> <span style="color:#94a3b8;">' + (item.name || '') + '</span>';
+        div.onclick = function() {
+          selectedRunCode = item.code;
+          runCodeInput.value = item.code + (item.name ? ' · ' + item.name : '');
+          runDropdown.style.display = 'none';
+        };
+        div.onmouseover = function() { this.style.background = '#222'; };
+        div.onmouseout = function() { this.style.background = ''; };
+        runDropdown.appendChild(div);
+      });
+    }
+    runDropdown.style.display = 'block';
+  } catch(e) { runDropdown.style.display = 'none'; }
+});
+
+runCodeInput.addEventListener('blur', function() {
+  setTimeout(function() { runDropdown.style.display = 'none'; }, 200);
+});
+runCodeInput.addEventListener('focus', function() {
+  if (this.value.trim().length >= 1) runDropdown.style.display = 'block';
+});
+
+async function runMatch() {
+  if (!selectedRunCode) { alert('请先搜索并选择股票代码'); return; }
+  const resultDiv = document.getElementById('runResult');
+  const msg = document.getElementById('runMsg');
+  const link = document.getElementById('runLink');
+  const loading = document.getElementById('runLoading');
+
+  resultDiv.style.display = 'block';
+  msg.textContent = '';
+  link.style.display = 'none';
+  loading.style.display = 'inline-flex';
+
+  try {
+    const r = await fetch('/api/proxy/' + runMarket + '/api/run', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        code: selectedRunCode,
+        min_len: parseInt(document.getElementById('lenMin').value),
+        max_len: parseInt(document.getElementById('lenMax').value)
+      })
+    });
+    const result = await r.json();
+    loading.style.display = 'none';
+
+    if (result.status === 'ok') {
+      msg.textContent = result.message;
+      msg.style.color = '#22c55e';
+      if (result.report && result.report.url) {
+        link.href = '/api/proxy/report/' + runMarket + '/' + encodeURIComponent(result.report.file_name);
+        link.style.display = 'inline-flex';
+      } else {
+        link.style.display = 'none';
+      }
+    } else {
+      msg.textContent = '❌ ' + (result.message || '运行失败');
+      msg.style.color = '#ef4444';
+      link.style.display = 'none';
+    }
+  } catch(e) {
+    loading.style.display = 'none';
+    msg.textContent = '❌ 请求失败: ' + e.message;
+    msg.style.color = '#ef4444';
+    link.style.display = 'none';
+  }
+}
+
+// ========== 数据管理 (进度条版) ==========
+let crawlRunning = false;
+let progressTimer = null;
+let logExpanded = false;
+let lastPhase = 'idle';
+
+async function refreshDataStatus() {
+  const r = await fetch('/api/data/status');
+  const d = await r.json();
+
+  function renderOverview(market, id, data) {
+    const el = document.getElementById(id);
+    if (!data.has_data) {
+      el.innerHTML = '<div style="color:#94a3b8;">📭 暂无数据，请先运行首次爬取</div>';
+    } else {
+      el.innerHTML =
+        '<span>📊 <strong style="color:#3b82f6;">' + data.stock_count + '</strong> 只</span>' +
+        '<span style="margin-left:12px;">📅 <strong style="color:#22c55e;">' + (data.earliest_date || '—') + '</strong> ~ <strong style="color:#22c55e;">' + (data.latest_date || '—') + '</strong></span>';
+    }
+  }
+  renderOverview('A', 'dataOverviewA', d.A);
+  renderOverview('US', 'dataOverviewUS', d.US);
+}
+
+async function refreshProgress() {
+  const r = await fetch('/api/data/progress');
+  const p = await r.json();
+
+  const progDiv = document.getElementById('crawlProgress');
+  const isActive = p.phase !== 'idle';
+
+  // 停止按钮状态
+  const isRunning = p.phase === 'snapshot' || p.phase === 'validating' ||
+                    p.phase === 'extending' || p.phase === 'updating' ||
+                    p.phase === 'merging';
+  crawlRunning = isRunning;
+
+  document.getElementById('btnExtend').disabled = isRunning;
+  document.getElementById('btnUpdate').disabled = isRunning;
+  document.getElementById('btnStopCrawl').style.display = isRunning ? '' : 'none';
+
+  if (!isActive) {
+    progDiv.style.display = 'none';
+    if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+    if (lastPhase === 'done' || lastPhase === 'stopped') {
+      // 完成后刷新一次概览
+      refreshDataStatus();
+    }
+    lastPhase = p.phase;
+    return;
+  }
+
+  progDiv.style.display = 'block';
+  lastPhase = p.phase;
+
+  // 状态指示点颜色
+  const dot = document.getElementById('crawlStatusDot');
+  const text = document.getElementById('crawlStatusText');
+  if (p.phase === 'done' || p.phase === 'stopped') {
+    dot.style.background = p.phase === 'done' ? '#22c55e' : '#ef4444';
+    text.textContent = p.phase_label;
+    text.style.color = p.phase === 'done' ? '#22c55e' : '#ef4444';
+    if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+  } else {
+    dot.style.background = '#f59e0b';
+    text.textContent = p.phase_label;
+    text.style.color = '#f59e0b';
+    if (!progressTimer) {
+      progressTimer = setInterval(refreshProgress, 2000);
+    }
+  }
+
+  // 进度条
+  const bar = document.getElementById('progressBar');
+  const pctLabel = document.getElementById('progressPct');
+  const countLabel = document.getElementById('crawlProgressCount');
+  bar.style.width = p.progress_pct + '%';
+  pctLabel.textContent = p.progress_pct + '%';
+
+  if (p.total > 0) {
+    countLabel.textContent = '第 ' + p.current + '/' + p.total + ' 只';
+  } else {
+    countLabel.textContent = '';
+  }
+
+  // 错误/警告
+  const errDiv = document.getElementById('crawlErrors');
+  let chips = '';
+  if (p.warnings > 0) chips += '<span style="display:inline-block;background:#f59e0b22;color:#f59e0b;border:1px solid #f59e0b44;border-radius:4px;padding:1px 8px;margin-right:4px;">⚠ ' + p.warnings + ' 个警告</span>';
+  if (p.errors.length > 0) chips += '<span style="display:inline-block;background:#ef444422;color:#ef4444;border:1px solid #ef444444;border-radius:4px;padding:1px 8px;margin-right:4px;">✗ ' + p.errors.length + ' 个错误</span>';
+  errDiv.innerHTML = chips;
+
+  // 自动更新折叠日志
+  if (logExpanded) {
+    const logR = await fetch('/api/data/log');
+    const logD = await logR.json();
+    const logDiv = document.getElementById('crawlLog');
+    logDiv.textContent = logD.log;
+    logDiv.scrollTop = logDiv.scrollHeight;
+  }
+}
+
+function toggleLog() {
+  logExpanded = !logExpanded;
+  const logDiv = document.getElementById('crawlLog');
+  const btn = document.getElementById('logToggleBtn');
+  logDiv.style.display = logExpanded ? 'block' : 'none';
+  btn.textContent = logExpanded ? '▼ 收起原始日志' : '▶ 查看原始日志';
+  if (logExpanded) {
+    fetch('/api/data/log').then(r => r.json()).then(d => {
+      logDiv.textContent = d.log;
+      logDiv.scrollTop = logDiv.scrollHeight;
+    });
+  }
+}
+
+async function startExtend(market) {
+  const date = document.getElementById(market === 'US' ? 'extendDateUS' : 'extendDate').value.trim();
+  if (!date) { alert('请输入目标日期 (YYYYMMDD)'); return; }
+  if (!/^\d{8}$/.test(date)) { alert('日期格式错误，请输入 8 位数字 YYYYMMDD'); return; }
+  const r = await fetch('/api/data/extend', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({extend_to: date, market: market})
+  });
+  const d = await r.json();
+  if (d.error) { alert(d.error); return; }
+  refreshProgress();
+}
+
+async function startUpdate(market) {
+  const r = await fetch('/api/data/update?market=' + market, {method: 'POST'});
+  const d = await r.json();
+  if (d.error) { alert(d.error); return; }
+  refreshProgress();
+}
+
+async function stopCrawl() {
+  const r = await fetch('/api/data/stop', {method: 'POST'});
+  const d = await r.json();
+  if (d.error) { alert(d.error); return; }
+  refreshProgress();
+}
+
+// 初始化
+refreshDataStatus();
+refreshProgress();
+// 空闲时每 10 秒刷新数据概览，运行中由 refreshProgress 内部定时器接管
+setInterval(function() { if (!crawlRunning) refreshDataStatus(); }, 10000);
+
+</script>
+</body>
+</html>

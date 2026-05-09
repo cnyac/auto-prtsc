@@ -1,0 +1,62 @@
+"""A股形态复盘引擎 — 启动器 (port 5000)"""
+import os, sys, re, threading, webbrowser
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from app_base import create_app, AppConfig
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+def normalize_a_code(code):
+    code = str(code).strip()
+    if re.match(r'^(sh|sz)\d{6}$', code):
+        return code
+    return re.sub(r'\D', '', code).zfill(6)
+
+def search_a_stocks():
+    import akshare as ak
+    import json as _json
+    spot = ak.stock_zh_a_spot_em()
+    results = [{"code": str(r["代码"]).zfill(6), "name": str(r.get("名称", ""))}
+               for _, r in spot.iterrows()]
+    manifest_path = os.path.join(os.path.dirname(BASE_DIR), "quant_data", "index_slice_manifest.json")
+    if os.path.exists(manifest_path):
+        with open(manifest_path, "r", encoding="utf-8") as f:
+            manifest = _json.load(f)
+        for sym, info in manifest.items():
+            results.append({"code": sym, "name": info["name"]})
+    return results
+
+def a_builder(parquet_path):
+    pool_path = os.path.join(BASE_DIR, "stock_pool_filtered.json")
+    from a.build import build_from_universe
+    build_from_universe(pool_path=pool_path, save_path=parquet_path)
+
+def a_updater(parquet_path):
+    pool_path = os.path.join(BASE_DIR, "stock_pool_filtered.json")
+    from a.update import daily_incremental_update
+    daily_incremental_update(parquet_path, pool_path=pool_path)
+
+config = AppConfig(
+    market="A",
+    port=5000,
+    parquet_file=os.path.join(BASE_DIR, "A_Share_Daily_Close_Wide.parquet"),
+    detail_file=os.path.join(BASE_DIR, "A_Share_Daily_Close_Wide_Detail.parquet"),
+    names_file=os.path.join(BASE_DIR, "A_Share_Daily_Close_Wide_Names.json"),
+    pool_file=os.path.join(BASE_DIR, "stock_pool_filtered.json"),
+    etf_sources_file=os.path.join(BASE_DIR, "etf_sources.json"),
+    report_dir=os.path.join(BASE_DIR, "报告"),
+    slices_dir=os.path.join(os.path.dirname(BASE_DIR), "quant_data", "slices"),
+    normalize_code=normalize_a_code,
+    search_all_stocks=search_a_stocks,
+    builder_func=a_builder,
+    updater_func=a_updater,
+)
+
+app = create_app(config)
+
+if __name__ == "__main__":
+    os.makedirs(config.report_dir, exist_ok=True)
+    # LAUNCHER_MODE: 由 launcher.py 启动，禁用 debug 避免 reloader 重复启动
+    is_launcher_mode = os.environ.get("LAUNCHER_MODE") == "1"
+    if not is_launcher_mode and os.environ.get("WERKZEUG_RUN_MAIN") == "true":
+        threading.Timer(1.5, lambda: webbrowser.open("http://127.0.0.1:5000")).start()
+    app.run(host="127.0.0.1", port=5000, debug=not is_launcher_mode, threaded=True)

@@ -1,0 +1,500 @@
+{
+  "name": "自选核心池(美股)",
+  "stocks": [
+    {
+      "code": "AAPL",
+      "name": "Apple Inc.",
+      "market": "US"
+    },
+    {
+      "code": "MSFT",
+      "name": "Microsoft Corp.",
+      "market": "US"
+    },
+    {
+      "code": "GOOGL",
+      "name": "Alphabet Inc.",
+      "market": "US"
+    },
+    {
+      "code": "AMZN",
+      "name": "Amazon.com Inc.",
+      "market": "US"
+    },
+    {
+      "code": "NVDA",
+      "name": "NVIDIA Corp.",
+      "market": "US"
+    },
+    {
+      "code": "META",
+      "name": "Meta Platforms Inc.",
+      "market": "US"
+    },
+    {
+      "code": "TSLA",
+      "name": "Tesla Inc.",
+      "market": "US"
+    },
+    {
+      "code": "BRK.B",
+      "name": "Berkshire Hathaway",
+      "market": "US"
+    },
+    {
+      "code": "JPM",
+      "name": "JPMorgan Chase",
+      "market": "US"
+    },
+    {
+      "code": "V",
+      "name": "Visa Inc.",
+      "market": "US"
+    },
+    {
+      "code": "UNH",
+      "name": "UnitedHealth Group",
+      "market": "US"
+    },
+    {
+      "code": "XOM",
+      "name": "Exxon Mobil",
+      "market": "US"
+    },
+    {
+      "code": "JNJ",
+      "name": "Johnson & Johnson",
+      "market": "US"
+    },
+    {
+      "code": "WMT",
+      "name": "Walmart Inc.",
+      "market": "US"
+    },
+    {
+      "code": "MA",
+      "name": "Mastercard Inc.",
+      "market": "US"
+    },
+    {
+      "code": "PG",
+      "name": "Procter & Gamble",
+      "market": "US"
+    },
+    {
+      "code": "HD",
+      "name": "Home Depot",
+      "market": "US"
+    },
+    {
+      "code": "CVX",
+      "name": "Chevron Corp.",
+      "market": "US"
+    },
+    {
+      "code": "ABBV",
+      "name": "AbbVie Inc.",
+      "market": "US"
+    },
+    {
+      "code": "MRK",
+      "name": "Merck & Co.",
+      "market": "US"
+    },
+    {
+      "code": "PEP",
+      "name": "PepsiCo Inc.",
+      "market": "US"
+    },
+    {
+      "code": "KO",
+      "name": "Coca-Cola Co.",
+      "market": "US"
+    },
+    {
+      "code": "AVGO",
+      "name": "Broadcom Inc.",
+      "market": "US"
+    },
+    {
+      "code": "COST",
+      "name": "Costco Wholesale",
+      "market": "US"
+    },
+    {
+      "code": "TMO",
+      "name": "Thermo Fisher Scientific",
+      "market": "US"
+    },
+    {
+      "code": "BAC",
+      "name": "Bank of America",
+      "market": "US"
+    },
+    {
+      "code": "CSCO",
+      "name": "Cisco Systems",
+      "market": "US"
+    },
+    {
+      "code": "ABT",
+      "name": "Abbott Laboratories",
+      "market": "US"
+    },
+    {
+      "code": "DHR",
+      "name": "Danaher Corp.",
+      "market": "US"
+    },
+    {
+      "code": "NFLX",
+      "name": "Netflix Inc.",
+      "market": "US"
+    },
+    {
+      "code": "CRM",
+      "name": "Salesforce Inc.",
+      "market": "US"
+    },
+    {
+      "code": "DIS",
+      "name": "Walt Disney Co.",
+      "market": "US"
+    },
+    {
+      "code": "ADBE",
+      "name": "Adobe Inc.",
+      "market": "US"
+    },
+    {
+      "code": "AMD",
+      "name": "Advanced Micro Devices",
+      "market": "US"
+    },
+    {
+      "code": "CMCSA",
+      "name": "Comcast Corp.",
+      "market": "US"
+    },
+    {
+      "code": "TXN",
+      "name": "Texas Instruments",
+      "market": "US"
+    },
+    {
+      "code": "ACN",
+      "name": "Accenture PLC",
+      "market": "US"
+    },
+    {
+      "code": "NKE",
+      "name": "Nike Inc.",
+      "market": "US"
+    },
+    {
+      "code": "LLY",
+      "name": "Eli Lilly & Co.",
+      "market": "US"
+    },
+    {
+      "code": "PM",
+      "name": "Philip Morris",
+      "market": "US"
+    },
+    {
+      "code": "ORCL",
+      "name": "Oracle Corp.",
+      "market": "US"
+    },
+    {
+      "code": "WFC",
+      "name": "Wells Fargo",
+      "market": "US"
+    },
+    {
+      "code": "INTC",
+      "name": "Intel Corp.",
+      "market": "US"
+    },
+    {
+      "code": "QCOM",
+      "name": "QUALCOMM Inc.",
+      "market": "US"
+    },
+    {
+      "code": "UPS",
+      "name": "United Parcel Service",
+      "market": "US"
+    },
+    {
+      "code": "LOW",
+      "name": "Lowes Companies",
+      "market": "US"
+    },
+    {
+      "code": "IBM",
+      "name": "IBM",
+      "market": "US"
+    },
+    {
+      "code": "CAT",
+      "name": "Caterpillar Inc.",
+      "market": "US"
+    },
+    {
+      "code": "GE",
+      "name": "General Electric",
+      "market": "US"
+    },
+    {
+      "code": "BA",
+      "name": "Boeing Co.",
+      "market": "US"
+    },
+    {
+      "code": "AMGN",
+      "name": "Amgen Inc.",
+      "market": "US"
+    },
+    {
+      "code": "RTX",
+      "name": "RTX Corp.",
+      "market": "US"
+    },
+    {
+      "code": "GS",
+      "name": "Goldman Sachs",
+      "market": "US"
+    },
+    {
+      "code": "MS",
+      "name": "Morgan Stanley",
+      "market": "US"
+    },
+    {
+      "code": "BLK",
+      "name": "BlackRock Inc.",
+      "market": "US"
+    },
+    {
+      "code": "C",
+      "name": "Citigroup Inc.",
+      "market": "US"
+    },
+    {
+      "code": "AXP",
+      "name": "American Express",
+      "market": "US"
+    },
+    {
+      "code": "SPGI",
+      "name": "S&P Global Inc.",
+      "market": "US"
+    },
+    {
+      "code": "PYPL",
+      "name": "PayPal Holdings",
+      "market": "US"
+    },
+    {
+      "code": "ADP",
+      "name": "ADP Inc.",
+      "market": "US"
+    },
+    {
+      "code": "INTU",
+      "name": "Intuit Inc.",
+      "market": "US"
+    },
+    {
+      "code": "NOW",
+      "name": "ServiceNow Inc.",
+      "market": "US"
+    },
+    {
+      "code": "MU",
+      "name": "Micron Technology",
+      "market": "US"
+    },
+    {
+      "code": "UBER",
+      "name": "Uber Technologies",
+      "market": "US"
+    },
+    {
+      "code": "DE",
+      "name": "Deere & Co.",
+      "market": "US"
+    },
+    {
+      "code": "LMT",
+      "name": "Lockheed Martin",
+      "market": "US"
+    },
+    {
+      "code": "PFE",
+      "name": "Pfizer Inc.",
+      "market": "US"
+    },
+    {
+      "code": "BMY",
+      "name": "Bristol-Myers Squibb",
+      "market": "US"
+    },
+    {
+      "code": "GILD",
+      "name": "Gilead Sciences",
+      "market": "US"
+    },
+    {
+      "code": "VZ",
+      "name": "Verizon Communications",
+      "market": "US"
+    },
+    {
+      "code": "T",
+      "name": "AT&T Inc.",
+      "market": "US"
+    },
+    {
+      "code": "TMUS",
+      "name": "T-Mobile US",
+      "market": "US"
+    },
+    {
+      "code": "SHEL",
+      "name": "Shell PLC",
+      "market": "US"
+    },
+    {
+      "code": "COP",
+      "name": "ConocoPhillips",
+      "market": "US"
+    },
+    {
+      "code": "NEE",
+      "name": "NextEra Energy",
+      "market": "US"
+    },
+    {
+      "code": "SO",
+      "name": "Southern Co.",
+      "market": "US"
+    },
+    {
+      "code": "DUK",
+      "name": "Duke Energy",
+      "market": "US"
+    },
+    {
+      "code": "SBUX",
+      "name": "Starbucks Corp.",
+      "market": "US"
+    },
+    {
+      "code": "MCD",
+      "name": "McDonalds Corp.",
+      "market": "US"
+    },
+    {
+      "code": "BKNG",
+      "name": "Booking Holdings",
+      "market": "US"
+    },
+    {
+      "code": "F",
+      "name": "Ford Motor",
+      "market": "US"
+    },
+    {
+      "code": "GM",
+      "name": "General Motors",
+      "market": "US"
+    },
+    {
+      "code": "PLTR",
+      "name": "Palantir Technologies",
+      "market": "US"
+    },
+    {
+      "code": "SNOW",
+      "name": "Snowflake Inc.",
+      "market": "US"
+    },
+    {
+      "code": "CRWD",
+      "name": "CrowdStrike Holdings",
+      "market": "US"
+    },
+    {
+      "code": "PANW",
+      "name": "Palo Alto Networks",
+      "market": "US"
+    },
+    {
+      "code": "SHOP",
+      "name": "Shopify Inc.",
+      "market": "US"
+    },
+    {
+      "code": "COIN",
+      "name": "Coinbase Global",
+      "market": "US"
+    },
+    {
+      "code": "HON",
+      "name": "Honeywell Intl",
+      "market": "US"
+    },
+    {
+      "code": "MMM",
+      "name": "3M Co.",
+      "market": "US"
+    },
+    {
+      "code": "OXY",
+      "name": "Occidental Petroleum",
+      "market": "US"
+    },
+    {
+      "code": "FIS",
+      "name": "Fidelity National Info",
+      "market": "US"
+    },
+    {
+      "code": "MDT",
+      "name": "Medtronic PLC",
+      "market": "US"
+    },
+    {
+      "code": "ELV",
+      "name": "Elevance Health Inc.",
+      "market": "US"
+    },
+    {
+      "code": "CI",
+      "name": "Cigna Group",
+      "market": "US"
+    },
+    {
+      "code": "CVS",
+      "name": "CVS Health Corp.",
+      "market": "US"
+    },
+    {
+      "code": "MO",
+      "name": "Altria Group Inc.",
+      "market": "US"
+    },
+    {
+      "code": "TGT",
+      "name": "Target Corp.",
+      "market": "US"
+    },
+    {
+      "code": "FDX",
+      "name": "FedEx Corp.",
+      "market": "US"
+    }
+  ]
+}

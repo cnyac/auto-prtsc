@@ -1,0 +1,4691 @@
+{
+  "name": "Russell 1000 (US Top 1000)",
+  "source": "Wikipedia (2026-05-06)",
+  "stocks": [
+    {
+      "code": "A",
+      "name": "A",
+      "market": "US"
+    },
+    {
+      "code": "AA",
+      "name": "AA",
+      "market": "US"
+    },
+    {
+      "code": "AAL",
+      "name": "AAL",
+      "market": "US"
+    },
+    {
+      "code": "AAON",
+      "name": "AAON",
+      "market": "US"
+    },
+    {
+      "code": "AAPL",
+      "name": "AAPL",
+      "market": "US"
+    },
+    {
+      "code": "ABBV",
+      "name": "ABBV",
+      "market": "US"
+    },
+    {
+      "code": "ABNB",
+      "name": "ABNB",
+      "market": "US"
+    },
+    {
+      "code": "ABT",
+      "name": "ABT",
+      "market": "US"
+    },
+    {
+      "code": "ACGL",
+      "name": "ACGL",
+      "market": "US"
+    },
+    {
+      "code": "ACHC",
+      "name": "ACHC",
+      "market": "US"
+    },
+    {
+      "code": "ACI",
+      "name": "ACI",
+      "market": "US"
+    },
+    {
+      "code": "ACM",
+      "name": "ACM",
+      "market": "US"
+    },
+    {
+      "code": "ACN",
+      "name": "ACN",
+      "market": "US"
+    },
+    {
+      "code": "ADBE",
+      "name": "ADBE",
+      "market": "US"
+    },
+    {
+      "code": "ADC",
+      "name": "ADC",
+      "market": "US"
+    },
+    {
+      "code": "ADI",
+      "name": "ADI",
+      "market": "US"
+    },
+    {
+      "code": "ADM",
+      "name": "ADM",
+      "market": "US"
+    },
+    {
+      "code": "ADP",
+      "name": "ADP",
+      "market": "US"
+    },
+    {
+      "code": "ADSK",
+      "name": "ADSK",
+      "market": "US"
+    },
+    {
+      "code": "ADT",
+      "name": "ADT",
+      "market": "US"
+    },
+    {
+      "code": "AEE",
+      "name": "AEE",
+      "market": "US"
+    },
+    {
+      "code": "AEP",
+      "name": "AEP",
+      "market": "US"
+    },
+    {
+      "code": "AES",
+      "name": "AES",
+      "market": "US"
+    },
+    {
+      "code": "AFG",
+      "name": "AFG",
+      "market": "US"
+    },
+    {
+      "code": "AFL",
+      "name": "AFL",
+      "market": "US"
+    },
+    {
+      "code": "AFRM",
+      "name": "AFRM",
+      "market": "US"
+    },
+    {
+      "code": "AGCO",
+      "name": "AGCO",
+      "market": "US"
+    },
+    {
+      "code": "AGNC",
+      "name": "AGNC",
+      "market": "US"
+    },
+    {
+      "code": "AGO",
+      "name": "AGO",
+      "market": "US"
+    },
+    {
+      "code": "AIG",
+      "name": "AIG",
+      "market": "US"
+    },
+    {
+      "code": "AIT",
+      "name": "AIT",
+      "market": "US"
+    },
+    {
+      "code": "AIZ",
+      "name": "AIZ",
+      "market": "US"
+    },
+    {
+      "code": "AJG",
+      "name": "AJG",
+      "market": "US"
+    },
+    {
+      "code": "AKAM",
+      "name": "AKAM",
+      "market": "US"
+    },
+    {
+      "code": "AL",
+      "name": "AL",
+      "market": "US"
+    },
+    {
+      "code": "ALAB",
+      "name": "ALAB",
+      "market": "US"
+    },
+    {
+      "code": "ALB",
+      "name": "ALB",
+      "market": "US"
+    },
+    {
+      "code": "ALGM",
+      "name": "ALGM",
+      "market": "US"
+    },
+    {
+      "code": "ALGN",
+      "name": "ALGN",
+      "market": "US"
+    },
+    {
+      "code": "ALK",
+      "name": "ALK",
+      "market": "US"
+    },
+    {
+      "code": "ALL",
+      "name": "ALL",
+      "market": "US"
+    },
+    {
+      "code": "ALLE",
+      "name": "ALLE",
+      "market": "US"
+    },
+    {
+      "code": "ALLY",
+      "name": "ALLY",
+      "market": "US"
+    },
+    {
+      "code": "ALNY",
+      "name": "ALNY",
+      "market": "US"
+    },
+    {
+      "code": "ALSN",
+      "name": "ALSN",
+      "market": "US"
+    },
+    {
+      "code": "AM",
+      "name": "AM",
+      "market": "US"
+    },
+    {
+      "code": "AMAT",
+      "name": "AMAT",
+      "market": "US"
+    },
+    {
+      "code": "AMCR",
+      "name": "AMCR",
+      "market": "US"
+    },
+    {
+      "code": "AMD",
+      "name": "AMD",
+      "market": "US"
+    },
+    {
+      "code": "AME",
+      "name": "AME",
+      "market": "US"
+    },
+    {
+      "code": "AMG",
+      "name": "AMG",
+      "market": "US"
+    },
+    {
+      "code": "AMGN",
+      "name": "AMGN",
+      "market": "US"
+    },
+    {
+      "code": "AMH",
+      "name": "AMH",
+      "market": "US"
+    },
+    {
+      "code": "AMKR",
+      "name": "AMKR",
+      "market": "US"
+    },
+    {
+      "code": "AMP",
+      "name": "AMP",
+      "market": "US"
+    },
+    {
+      "code": "AMT",
+      "name": "AMT",
+      "market": "US"
+    },
+    {
+      "code": "AMTM",
+      "name": "AMTM",
+      "market": "US"
+    },
+    {
+      "code": "AMZN",
+      "name": "AMZN",
+      "market": "US"
+    },
+    {
+      "code": "AN",
+      "name": "AN",
+      "market": "US"
+    },
+    {
+      "code": "ANET",
+      "name": "ANET",
+      "market": "US"
+    },
+    {
+      "code": "AON",
+      "name": "AON",
+      "market": "US"
+    },
+    {
+      "code": "AOS",
+      "name": "AOS",
+      "market": "US"
+    },
+    {
+      "code": "APA",
+      "name": "APA",
+      "market": "US"
+    },
+    {
+      "code": "APD",
+      "name": "APD",
+      "market": "US"
+    },
+    {
+      "code": "APG",
+      "name": "APG",
+      "market": "US"
+    },
+    {
+      "code": "APH",
+      "name": "APH",
+      "market": "US"
+    },
+    {
+      "code": "APLS",
+      "name": "APLS",
+      "market": "US"
+    },
+    {
+      "code": "APO",
+      "name": "APO",
+      "market": "US"
+    },
+    {
+      "code": "APP",
+      "name": "APP",
+      "market": "US"
+    },
+    {
+      "code": "APPF",
+      "name": "APPF",
+      "market": "US"
+    },
+    {
+      "code": "APTV",
+      "name": "APTV",
+      "market": "US"
+    },
+    {
+      "code": "AR",
+      "name": "AR",
+      "market": "US"
+    },
+    {
+      "code": "ARE",
+      "name": "ARE",
+      "market": "US"
+    },
+    {
+      "code": "ARES",
+      "name": "ARES",
+      "market": "US"
+    },
+    {
+      "code": "ARMK",
+      "name": "ARMK",
+      "market": "US"
+    },
+    {
+      "code": "ARW",
+      "name": "ARW",
+      "market": "US"
+    },
+    {
+      "code": "AS",
+      "name": "AS",
+      "market": "US"
+    },
+    {
+      "code": "ASH",
+      "name": "ASH",
+      "market": "US"
+    },
+    {
+      "code": "ASTS",
+      "name": "ASTS",
+      "market": "US"
+    },
+    {
+      "code": "ATI",
+      "name": "ATI",
+      "market": "US"
+    },
+    {
+      "code": "ATO",
+      "name": "ATO",
+      "market": "US"
+    },
+    {
+      "code": "ATR",
+      "name": "ATR",
+      "market": "US"
+    },
+    {
+      "code": "AU",
+      "name": "AU",
+      "market": "US"
+    },
+    {
+      "code": "AUR",
+      "name": "AUR",
+      "market": "US"
+    },
+    {
+      "code": "AVB",
+      "name": "AVB",
+      "market": "US"
+    },
+    {
+      "code": "AVGO",
+      "name": "AVGO",
+      "market": "US"
+    },
+    {
+      "code": "AVT",
+      "name": "AVT",
+      "market": "US"
+    },
+    {
+      "code": "AVTR",
+      "name": "AVTR",
+      "market": "US"
+    },
+    {
+      "code": "AVY",
+      "name": "AVY",
+      "market": "US"
+    },
+    {
+      "code": "AWI",
+      "name": "AWI",
+      "market": "US"
+    },
+    {
+      "code": "AWK",
+      "name": "AWK",
+      "market": "US"
+    },
+    {
+      "code": "AXON",
+      "name": "AXON",
+      "market": "US"
+    },
+    {
+      "code": "AXP",
+      "name": "AXP",
+      "market": "US"
+    },
+    {
+      "code": "AXS",
+      "name": "AXS",
+      "market": "US"
+    },
+    {
+      "code": "AXTA",
+      "name": "AXTA",
+      "market": "US"
+    },
+    {
+      "code": "AYI",
+      "name": "AYI",
+      "market": "US"
+    },
+    {
+      "code": "AZO",
+      "name": "AZO",
+      "market": "US"
+    },
+    {
+      "code": "BA",
+      "name": "BA",
+      "market": "US"
+    },
+    {
+      "code": "BAC",
+      "name": "BAC",
+      "market": "US"
+    },
+    {
+      "code": "BAH",
+      "name": "BAH",
+      "market": "US"
+    },
+    {
+      "code": "BALL",
+      "name": "BALL",
+      "market": "US"
+    },
+    {
+      "code": "BAM",
+      "name": "BAM",
+      "market": "US"
+    },
+    {
+      "code": "BAX",
+      "name": "BAX",
+      "market": "US"
+    },
+    {
+      "code": "BBWI",
+      "name": "BBWI",
+      "market": "US"
+    },
+    {
+      "code": "BBY",
+      "name": "BBY",
+      "market": "US"
+    },
+    {
+      "code": "BC",
+      "name": "BC",
+      "market": "US"
+    },
+    {
+      "code": "BDX",
+      "name": "BDX",
+      "market": "US"
+    },
+    {
+      "code": "BEN",
+      "name": "BEN",
+      "market": "US"
+    },
+    {
+      "code": "BEPC",
+      "name": "BEPC",
+      "market": "US"
+    },
+    {
+      "code": "BF.A",
+      "name": "BF.A",
+      "market": "US"
+    },
+    {
+      "code": "BF.B",
+      "name": "BF.B",
+      "market": "US"
+    },
+    {
+      "code": "BFAM",
+      "name": "BFAM",
+      "market": "US"
+    },
+    {
+      "code": "BG",
+      "name": "BG",
+      "market": "US"
+    },
+    {
+      "code": "BHF",
+      "name": "BHF",
+      "market": "US"
+    },
+    {
+      "code": "BIIB",
+      "name": "BIIB",
+      "market": "US"
+    },
+    {
+      "code": "BILL",
+      "name": "BILL",
+      "market": "US"
+    },
+    {
+      "code": "BIO",
+      "name": "BIO",
+      "market": "US"
+    },
+    {
+      "code": "BIRK",
+      "name": "BIRK",
+      "market": "US"
+    },
+    {
+      "code": "BJ",
+      "name": "BJ",
+      "market": "US"
+    },
+    {
+      "code": "BK",
+      "name": "BK",
+      "market": "US"
+    },
+    {
+      "code": "BKNG",
+      "name": "BKNG",
+      "market": "US"
+    },
+    {
+      "code": "BKR",
+      "name": "BKR",
+      "market": "US"
+    },
+    {
+      "code": "BLDR",
+      "name": "BLDR",
+      "market": "US"
+    },
+    {
+      "code": "BLK",
+      "name": "BLK",
+      "market": "US"
+    },
+    {
+      "code": "BLSH",
+      "name": "BLSH",
+      "market": "US"
+    },
+    {
+      "code": "BMRN",
+      "name": "BMRN",
+      "market": "US"
+    },
+    {
+      "code": "BMY",
+      "name": "BMY",
+      "market": "US"
+    },
+    {
+      "code": "BOKF",
+      "name": "BOKF",
+      "market": "US"
+    },
+    {
+      "code": "BPOP",
+      "name": "BPOP",
+      "market": "US"
+    },
+    {
+      "code": "BR",
+      "name": "BR",
+      "market": "US"
+    },
+    {
+      "code": "BRBR",
+      "name": "BRBR",
+      "market": "US"
+    },
+    {
+      "code": "BRK.B",
+      "name": "BRK.B",
+      "market": "US"
+    },
+    {
+      "code": "BRKR",
+      "name": "BRKR",
+      "market": "US"
+    },
+    {
+      "code": "BRO",
+      "name": "BRO",
+      "market": "US"
+    },
+    {
+      "code": "BROS",
+      "name": "BROS",
+      "market": "US"
+    },
+    {
+      "code": "BRX",
+      "name": "BRX",
+      "market": "US"
+    },
+    {
+      "code": "BSX",
+      "name": "BSX",
+      "market": "US"
+    },
+    {
+      "code": "BSY",
+      "name": "BSY",
+      "market": "US"
+    },
+    {
+      "code": "BURL",
+      "name": "BURL",
+      "market": "US"
+    },
+    {
+      "code": "BWA",
+      "name": "BWA",
+      "market": "US"
+    },
+    {
+      "code": "BWXT",
+      "name": "BWXT",
+      "market": "US"
+    },
+    {
+      "code": "BX",
+      "name": "BX",
+      "market": "US"
+    },
+    {
+      "code": "BXP",
+      "name": "BXP",
+      "market": "US"
+    },
+    {
+      "code": "BYD",
+      "name": "BYD",
+      "market": "US"
+    },
+    {
+      "code": "C",
+      "name": "C",
+      "market": "US"
+    },
+    {
+      "code": "CACC",
+      "name": "CACC",
+      "market": "US"
+    },
+    {
+      "code": "CACI",
+      "name": "CACI",
+      "market": "US"
+    },
+    {
+      "code": "CAG",
+      "name": "CAG",
+      "market": "US"
+    },
+    {
+      "code": "CAH",
+      "name": "CAH",
+      "market": "US"
+    },
+    {
+      "code": "CAI",
+      "name": "CAI",
+      "market": "US"
+    },
+    {
+      "code": "CAR",
+      "name": "CAR",
+      "market": "US"
+    },
+    {
+      "code": "CARR",
+      "name": "CARR",
+      "market": "US"
+    },
+    {
+      "code": "CART",
+      "name": "CART",
+      "market": "US"
+    },
+    {
+      "code": "CASY",
+      "name": "CASY",
+      "market": "US"
+    },
+    {
+      "code": "CAT",
+      "name": "CAT",
+      "market": "US"
+    },
+    {
+      "code": "CAVA",
+      "name": "CAVA",
+      "market": "US"
+    },
+    {
+      "code": "CB",
+      "name": "CB",
+      "market": "US"
+    },
+    {
+      "code": "CBC",
+      "name": "CBC",
+      "market": "US"
+    },
+    {
+      "code": "CBOE",
+      "name": "CBOE",
+      "market": "US"
+    },
+    {
+      "code": "CBRE",
+      "name": "CBRE",
+      "market": "US"
+    },
+    {
+      "code": "CBSH",
+      "name": "CBSH",
+      "market": "US"
+    },
+    {
+      "code": "CCC",
+      "name": "CCC",
+      "market": "US"
+    },
+    {
+      "code": "CCI",
+      "name": "CCI",
+      "market": "US"
+    },
+    {
+      "code": "CCK",
+      "name": "CCK",
+      "market": "US"
+    },
+    {
+      "code": "CCL",
+      "name": "CCL",
+      "market": "US"
+    },
+    {
+      "code": "CDNS",
+      "name": "CDNS",
+      "market": "US"
+    },
+    {
+      "code": "CDW",
+      "name": "CDW",
+      "market": "US"
+    },
+    {
+      "code": "CE",
+      "name": "CE",
+      "market": "US"
+    },
+    {
+      "code": "CEG",
+      "name": "CEG",
+      "market": "US"
+    },
+    {
+      "code": "CELH",
+      "name": "CELH",
+      "market": "US"
+    },
+    {
+      "code": "CERT",
+      "name": "CERT",
+      "market": "US"
+    },
+    {
+      "code": "CF",
+      "name": "CF",
+      "market": "US"
+    },
+    {
+      "code": "CFG",
+      "name": "CFG",
+      "market": "US"
+    },
+    {
+      "code": "CFR",
+      "name": "CFR",
+      "market": "US"
+    },
+    {
+      "code": "CG",
+      "name": "CG",
+      "market": "US"
+    },
+    {
+      "code": "CGNX",
+      "name": "CGNX",
+      "market": "US"
+    },
+    {
+      "code": "CHD",
+      "name": "CHD",
+      "market": "US"
+    },
+    {
+      "code": "CHDN",
+      "name": "CHDN",
+      "market": "US"
+    },
+    {
+      "code": "CHE",
+      "name": "CHE",
+      "market": "US"
+    },
+    {
+      "code": "CHH",
+      "name": "CHH",
+      "market": "US"
+    },
+    {
+      "code": "CHRD",
+      "name": "CHRD",
+      "market": "US"
+    },
+    {
+      "code": "CHRW",
+      "name": "CHRW",
+      "market": "US"
+    },
+    {
+      "code": "CHTR",
+      "name": "CHTR",
+      "market": "US"
+    },
+    {
+      "code": "CHWY",
+      "name": "CHWY",
+      "market": "US"
+    },
+    {
+      "code": "CI",
+      "name": "CI",
+      "market": "US"
+    },
+    {
+      "code": "CIEN",
+      "name": "CIEN",
+      "market": "US"
+    },
+    {
+      "code": "CINF",
+      "name": "CINF",
+      "market": "US"
+    },
+    {
+      "code": "CL",
+      "name": "CL",
+      "market": "US"
+    },
+    {
+      "code": "CLF",
+      "name": "CLF",
+      "market": "US"
+    },
+    {
+      "code": "CLH",
+      "name": "CLH",
+      "market": "US"
+    },
+    {
+      "code": "CLVT",
+      "name": "CLVT",
+      "market": "US"
+    },
+    {
+      "code": "CLX",
+      "name": "CLX",
+      "market": "US"
+    },
+    {
+      "code": "CMCSA",
+      "name": "CMCSA",
+      "market": "US"
+    },
+    {
+      "code": "CME",
+      "name": "CME",
+      "market": "US"
+    },
+    {
+      "code": "CMG",
+      "name": "CMG",
+      "market": "US"
+    },
+    {
+      "code": "CMI",
+      "name": "CMI",
+      "market": "US"
+    },
+    {
+      "code": "CMS",
+      "name": "CMS",
+      "market": "US"
+    },
+    {
+      "code": "CNA",
+      "name": "CNA",
+      "market": "US"
+    },
+    {
+      "code": "CNC",
+      "name": "CNC",
+      "market": "US"
+    },
+    {
+      "code": "CNH",
+      "name": "CNH",
+      "market": "US"
+    },
+    {
+      "code": "CNM",
+      "name": "CNM",
+      "market": "US"
+    },
+    {
+      "code": "CNP",
+      "name": "CNP",
+      "market": "US"
+    },
+    {
+      "code": "CNXC",
+      "name": "CNXC",
+      "market": "US"
+    },
+    {
+      "code": "COF",
+      "name": "COF",
+      "market": "US"
+    },
+    {
+      "code": "COHR",
+      "name": "COHR",
+      "market": "US"
+    },
+    {
+      "code": "COIN",
+      "name": "COIN",
+      "market": "US"
+    },
+    {
+      "code": "COKE",
+      "name": "COKE",
+      "market": "US"
+    },
+    {
+      "code": "COLB",
+      "name": "COLB",
+      "market": "US"
+    },
+    {
+      "code": "COLD",
+      "name": "COLD",
+      "market": "US"
+    },
+    {
+      "code": "COLM",
+      "name": "COLM",
+      "market": "US"
+    },
+    {
+      "code": "COO",
+      "name": "COO",
+      "market": "US"
+    },
+    {
+      "code": "COP",
+      "name": "COP",
+      "market": "US"
+    },
+    {
+      "code": "COR",
+      "name": "COR",
+      "market": "US"
+    },
+    {
+      "code": "CORT",
+      "name": "CORT",
+      "market": "US"
+    },
+    {
+      "code": "COST",
+      "name": "COST",
+      "market": "US"
+    },
+    {
+      "code": "COTY",
+      "name": "COTY",
+      "market": "US"
+    },
+    {
+      "code": "CPAY",
+      "name": "CPAY",
+      "market": "US"
+    },
+    {
+      "code": "CPB",
+      "name": "CPB",
+      "market": "US"
+    },
+    {
+      "code": "CPNG",
+      "name": "CPNG",
+      "market": "US"
+    },
+    {
+      "code": "CPRT",
+      "name": "CPRT",
+      "market": "US"
+    },
+    {
+      "code": "CPT",
+      "name": "CPT",
+      "market": "US"
+    },
+    {
+      "code": "CR",
+      "name": "CR",
+      "market": "US"
+    },
+    {
+      "code": "CRCL",
+      "name": "CRCL",
+      "market": "US"
+    },
+    {
+      "code": "CRH",
+      "name": "CRH",
+      "market": "US"
+    },
+    {
+      "code": "CRL",
+      "name": "CRL",
+      "market": "US"
+    },
+    {
+      "code": "CRM",
+      "name": "CRM",
+      "market": "US"
+    },
+    {
+      "code": "CROX",
+      "name": "CROX",
+      "market": "US"
+    },
+    {
+      "code": "CRS",
+      "name": "CRS",
+      "market": "US"
+    },
+    {
+      "code": "CRUS",
+      "name": "CRUS",
+      "market": "US"
+    },
+    {
+      "code": "CRWD",
+      "name": "CRWD",
+      "market": "US"
+    },
+    {
+      "code": "CSCO",
+      "name": "CSCO",
+      "market": "US"
+    },
+    {
+      "code": "CSGP",
+      "name": "CSGP",
+      "market": "US"
+    },
+    {
+      "code": "CSL",
+      "name": "CSL",
+      "market": "US"
+    },
+    {
+      "code": "CSX",
+      "name": "CSX",
+      "market": "US"
+    },
+    {
+      "code": "CTAS",
+      "name": "CTAS",
+      "market": "US"
+    },
+    {
+      "code": "CTRA",
+      "name": "CTRA",
+      "market": "US"
+    },
+    {
+      "code": "CTSH",
+      "name": "CTSH",
+      "market": "US"
+    },
+    {
+      "code": "CTVA",
+      "name": "CTVA",
+      "market": "US"
+    },
+    {
+      "code": "CUBE",
+      "name": "CUBE",
+      "market": "US"
+    },
+    {
+      "code": "CUZ",
+      "name": "CUZ",
+      "market": "US"
+    },
+    {
+      "code": "CVNA",
+      "name": "CVNA",
+      "market": "US"
+    },
+    {
+      "code": "CVS",
+      "name": "CVS",
+      "market": "US"
+    },
+    {
+      "code": "CVX",
+      "name": "CVX",
+      "market": "US"
+    },
+    {
+      "code": "CW",
+      "name": "CW",
+      "market": "US"
+    },
+    {
+      "code": "CWEN",
+      "name": "CWEN",
+      "market": "US"
+    },
+    {
+      "code": "CWEN.A",
+      "name": "CWEN.A",
+      "market": "US"
+    },
+    {
+      "code": "CXT",
+      "name": "CXT",
+      "market": "US"
+    },
+    {
+      "code": "CZR",
+      "name": "CZR",
+      "market": "US"
+    },
+    {
+      "code": "D",
+      "name": "D",
+      "market": "US"
+    },
+    {
+      "code": "DAL",
+      "name": "DAL",
+      "market": "US"
+    },
+    {
+      "code": "DAR",
+      "name": "DAR",
+      "market": "US"
+    },
+    {
+      "code": "DASH",
+      "name": "DASH",
+      "market": "US"
+    },
+    {
+      "code": "DBX",
+      "name": "DBX",
+      "market": "US"
+    },
+    {
+      "code": "DCI",
+      "name": "DCI",
+      "market": "US"
+    },
+    {
+      "code": "DD",
+      "name": "DD",
+      "market": "US"
+    },
+    {
+      "code": "DDOG",
+      "name": "DDOG",
+      "market": "US"
+    },
+    {
+      "code": "DDS",
+      "name": "DDS",
+      "market": "US"
+    },
+    {
+      "code": "DE",
+      "name": "DE",
+      "market": "US"
+    },
+    {
+      "code": "DECK",
+      "name": "DECK",
+      "market": "US"
+    },
+    {
+      "code": "DELL",
+      "name": "DELL",
+      "market": "US"
+    },
+    {
+      "code": "DG",
+      "name": "DG",
+      "market": "US"
+    },
+    {
+      "code": "DGX",
+      "name": "DGX",
+      "market": "US"
+    },
+    {
+      "code": "DHI",
+      "name": "DHI",
+      "market": "US"
+    },
+    {
+      "code": "DHR",
+      "name": "DHR",
+      "market": "US"
+    },
+    {
+      "code": "DINO",
+      "name": "DINO",
+      "market": "US"
+    },
+    {
+      "code": "DIS",
+      "name": "DIS",
+      "market": "US"
+    },
+    {
+      "code": "DKNG",
+      "name": "DKNG",
+      "market": "US"
+    },
+    {
+      "code": "DKS",
+      "name": "DKS",
+      "market": "US"
+    },
+    {
+      "code": "DLB",
+      "name": "DLB",
+      "market": "US"
+    },
+    {
+      "code": "DLR",
+      "name": "DLR",
+      "market": "US"
+    },
+    {
+      "code": "DLTR",
+      "name": "DLTR",
+      "market": "US"
+    },
+    {
+      "code": "DOC",
+      "name": "DOC",
+      "market": "US"
+    },
+    {
+      "code": "DOCS",
+      "name": "DOCS",
+      "market": "US"
+    },
+    {
+      "code": "DOCU",
+      "name": "DOCU",
+      "market": "US"
+    },
+    {
+      "code": "DOV",
+      "name": "DOV",
+      "market": "US"
+    },
+    {
+      "code": "DOW",
+      "name": "DOW",
+      "market": "US"
+    },
+    {
+      "code": "DOX",
+      "name": "DOX",
+      "market": "US"
+    },
+    {
+      "code": "DPZ",
+      "name": "DPZ",
+      "market": "US"
+    },
+    {
+      "code": "DRI",
+      "name": "DRI",
+      "market": "US"
+    },
+    {
+      "code": "DRS",
+      "name": "DRS",
+      "market": "US"
+    },
+    {
+      "code": "DT",
+      "name": "DT",
+      "market": "US"
+    },
+    {
+      "code": "DTE",
+      "name": "DTE",
+      "market": "US"
+    },
+    {
+      "code": "DTM",
+      "name": "DTM",
+      "market": "US"
+    },
+    {
+      "code": "DUK",
+      "name": "DUK",
+      "market": "US"
+    },
+    {
+      "code": "DUOL",
+      "name": "DUOL",
+      "market": "US"
+    },
+    {
+      "code": "DV",
+      "name": "DV",
+      "market": "US"
+    },
+    {
+      "code": "DVA",
+      "name": "DVA",
+      "market": "US"
+    },
+    {
+      "code": "DVN",
+      "name": "DVN",
+      "market": "US"
+    },
+    {
+      "code": "DXC",
+      "name": "DXC",
+      "market": "US"
+    },
+    {
+      "code": "DXCM",
+      "name": "DXCM",
+      "market": "US"
+    },
+    {
+      "code": "EA",
+      "name": "EA",
+      "market": "US"
+    },
+    {
+      "code": "EBAY",
+      "name": "EBAY",
+      "market": "US"
+    },
+    {
+      "code": "ECG",
+      "name": "ECG",
+      "market": "US"
+    },
+    {
+      "code": "ECL",
+      "name": "ECL",
+      "market": "US"
+    },
+    {
+      "code": "ED",
+      "name": "ED",
+      "market": "US"
+    },
+    {
+      "code": "EEFT",
+      "name": "EEFT",
+      "market": "US"
+    },
+    {
+      "code": "EFX",
+      "name": "EFX",
+      "market": "US"
+    },
+    {
+      "code": "EG",
+      "name": "EG",
+      "market": "US"
+    },
+    {
+      "code": "EGP",
+      "name": "EGP",
+      "market": "US"
+    },
+    {
+      "code": "EHC",
+      "name": "EHC",
+      "market": "US"
+    },
+    {
+      "code": "EIX",
+      "name": "EIX",
+      "market": "US"
+    },
+    {
+      "code": "EL",
+      "name": "EL",
+      "market": "US"
+    },
+    {
+      "code": "ELAN",
+      "name": "ELAN",
+      "market": "US"
+    },
+    {
+      "code": "ELF",
+      "name": "ELF",
+      "market": "US"
+    },
+    {
+      "code": "ELS",
+      "name": "ELS",
+      "market": "US"
+    },
+    {
+      "code": "ELV",
+      "name": "ELV",
+      "market": "US"
+    },
+    {
+      "code": "EME",
+      "name": "EME",
+      "market": "US"
+    },
+    {
+      "code": "EMN",
+      "name": "EMN",
+      "market": "US"
+    },
+    {
+      "code": "EMR",
+      "name": "EMR",
+      "market": "US"
+    },
+    {
+      "code": "ENPH",
+      "name": "ENPH",
+      "market": "US"
+    },
+    {
+      "code": "ENTG",
+      "name": "ENTG",
+      "market": "US"
+    },
+    {
+      "code": "EOG",
+      "name": "EOG",
+      "market": "US"
+    },
+    {
+      "code": "EPAM",
+      "name": "EPAM",
+      "market": "US"
+    },
+    {
+      "code": "EPR",
+      "name": "EPR",
+      "market": "US"
+    },
+    {
+      "code": "EQH",
+      "name": "EQH",
+      "market": "US"
+    },
+    {
+      "code": "EQIX",
+      "name": "EQIX",
+      "market": "US"
+    },
+    {
+      "code": "EQR",
+      "name": "EQR",
+      "market": "US"
+    },
+    {
+      "code": "EQT",
+      "name": "EQT",
+      "market": "US"
+    },
+    {
+      "code": "ERIE",
+      "name": "ERIE",
+      "market": "US"
+    },
+    {
+      "code": "ES",
+      "name": "ES",
+      "market": "US"
+    },
+    {
+      "code": "ESAB",
+      "name": "ESAB",
+      "market": "US"
+    },
+    {
+      "code": "ESI",
+      "name": "ESI",
+      "market": "US"
+    },
+    {
+      "code": "ESS",
+      "name": "ESS",
+      "market": "US"
+    },
+    {
+      "code": "ESTC",
+      "name": "ESTC",
+      "market": "US"
+    },
+    {
+      "code": "ETN",
+      "name": "ETN",
+      "market": "US"
+    },
+    {
+      "code": "ETR",
+      "name": "ETR",
+      "market": "US"
+    },
+    {
+      "code": "ETSY",
+      "name": "ETSY",
+      "market": "US"
+    },
+    {
+      "code": "EVR",
+      "name": "EVR",
+      "market": "US"
+    },
+    {
+      "code": "EVRG",
+      "name": "EVRG",
+      "market": "US"
+    },
+    {
+      "code": "EW",
+      "name": "EW",
+      "market": "US"
+    },
+    {
+      "code": "EWBC",
+      "name": "EWBC",
+      "market": "US"
+    },
+    {
+      "code": "EXC",
+      "name": "EXC",
+      "market": "US"
+    },
+    {
+      "code": "EXE",
+      "name": "EXE",
+      "market": "US"
+    },
+    {
+      "code": "EXEL",
+      "name": "EXEL",
+      "market": "US"
+    },
+    {
+      "code": "EXLS",
+      "name": "EXLS",
+      "market": "US"
+    },
+    {
+      "code": "EXP",
+      "name": "EXP",
+      "market": "US"
+    },
+    {
+      "code": "EXPD",
+      "name": "EXPD",
+      "market": "US"
+    },
+    {
+      "code": "EXPE",
+      "name": "EXPE",
+      "market": "US"
+    },
+    {
+      "code": "EXR",
+      "name": "EXR",
+      "market": "US"
+    },
+    {
+      "code": "F",
+      "name": "F",
+      "market": "US"
+    },
+    {
+      "code": "FAF",
+      "name": "FAF",
+      "market": "US"
+    },
+    {
+      "code": "FANG",
+      "name": "FANG",
+      "market": "US"
+    },
+    {
+      "code": "FAST",
+      "name": "FAST",
+      "market": "US"
+    },
+    {
+      "code": "FBIN",
+      "name": "FBIN",
+      "market": "US"
+    },
+    {
+      "code": "FCN",
+      "name": "FCN",
+      "market": "US"
+    },
+    {
+      "code": "FCNCA",
+      "name": "FCNCA",
+      "market": "US"
+    },
+    {
+      "code": "FCX",
+      "name": "FCX",
+      "market": "US"
+    },
+    {
+      "code": "FDS",
+      "name": "FDS",
+      "market": "US"
+    },
+    {
+      "code": "FDX",
+      "name": "FDX",
+      "market": "US"
+    },
+    {
+      "code": "FE",
+      "name": "FE",
+      "market": "US"
+    },
+    {
+      "code": "FERG",
+      "name": "FERG",
+      "market": "US"
+    },
+    {
+      "code": "FFIV",
+      "name": "FFIV",
+      "market": "US"
+    },
+    {
+      "code": "FHB",
+      "name": "FHB",
+      "market": "US"
+    },
+    {
+      "code": "FHN",
+      "name": "FHN",
+      "market": "US"
+    },
+    {
+      "code": "FICO",
+      "name": "FICO",
+      "market": "US"
+    },
+    {
+      "code": "FIGR",
+      "name": "FIGR",
+      "market": "US"
+    },
+    {
+      "code": "FIS",
+      "name": "FIS",
+      "market": "US"
+    },
+    {
+      "code": "FISV",
+      "name": "FISV",
+      "market": "US"
+    },
+    {
+      "code": "FITB",
+      "name": "FITB",
+      "market": "US"
+    },
+    {
+      "code": "FIVE",
+      "name": "FIVE",
+      "market": "US"
+    },
+    {
+      "code": "FIX",
+      "name": "FIX",
+      "market": "US"
+    },
+    {
+      "code": "FLEX",
+      "name": "FLEX",
+      "market": "US"
+    },
+    {
+      "code": "FLO",
+      "name": "FLO",
+      "market": "US"
+    },
+    {
+      "code": "FLS",
+      "name": "FLS",
+      "market": "US"
+    },
+    {
+      "code": "FLUT",
+      "name": "FLUT",
+      "market": "US"
+    },
+    {
+      "code": "FMC",
+      "name": "FMC",
+      "market": "US"
+    },
+    {
+      "code": "FNB",
+      "name": "FNB",
+      "market": "US"
+    },
+    {
+      "code": "FND",
+      "name": "FND",
+      "market": "US"
+    },
+    {
+      "code": "FNF",
+      "name": "FNF",
+      "market": "US"
+    },
+    {
+      "code": "FOUR",
+      "name": "FOUR",
+      "market": "US"
+    },
+    {
+      "code": "FOX",
+      "name": "FOX",
+      "market": "US"
+    },
+    {
+      "code": "FOXA",
+      "name": "FOXA",
+      "market": "US"
+    },
+    {
+      "code": "FR",
+      "name": "FR",
+      "market": "US"
+    },
+    {
+      "code": "FRHC",
+      "name": "FRHC",
+      "market": "US"
+    },
+    {
+      "code": "FRMI",
+      "name": "FRMI",
+      "market": "US"
+    },
+    {
+      "code": "FRPT",
+      "name": "FRPT",
+      "market": "US"
+    },
+    {
+      "code": "FRT",
+      "name": "FRT",
+      "market": "US"
+    },
+    {
+      "code": "FSLR",
+      "name": "FSLR",
+      "market": "US"
+    },
+    {
+      "code": "FTAI",
+      "name": "FTAI",
+      "market": "US"
+    },
+    {
+      "code": "FTNT",
+      "name": "FTNT",
+      "market": "US"
+    },
+    {
+      "code": "FTV",
+      "name": "FTV",
+      "market": "US"
+    },
+    {
+      "code": "FWONA",
+      "name": "FWONA",
+      "market": "US"
+    },
+    {
+      "code": "FWONK",
+      "name": "FWONK",
+      "market": "US"
+    },
+    {
+      "code": "G",
+      "name": "G",
+      "market": "US"
+    },
+    {
+      "code": "GAP",
+      "name": "GAP",
+      "market": "US"
+    },
+    {
+      "code": "GD",
+      "name": "GD",
+      "market": "US"
+    },
+    {
+      "code": "GDDY",
+      "name": "GDDY",
+      "market": "US"
+    },
+    {
+      "code": "GE",
+      "name": "GE",
+      "market": "US"
+    },
+    {
+      "code": "GEHC",
+      "name": "GEHC",
+      "market": "US"
+    },
+    {
+      "code": "GEN",
+      "name": "GEN",
+      "market": "US"
+    },
+    {
+      "code": "GEV",
+      "name": "GEV",
+      "market": "US"
+    },
+    {
+      "code": "GFS",
+      "name": "GFS",
+      "market": "US"
+    },
+    {
+      "code": "GGG",
+      "name": "GGG",
+      "market": "US"
+    },
+    {
+      "code": "GILD",
+      "name": "GILD",
+      "market": "US"
+    },
+    {
+      "code": "GIS",
+      "name": "GIS",
+      "market": "US"
+    },
+    {
+      "code": "GL",
+      "name": "GL",
+      "market": "US"
+    },
+    {
+      "code": "GLIBA",
+      "name": "GLIBA",
+      "market": "US"
+    },
+    {
+      "code": "GLIBK",
+      "name": "GLIBK",
+      "market": "US"
+    },
+    {
+      "code": "GLOB",
+      "name": "GLOB",
+      "market": "US"
+    },
+    {
+      "code": "GLPI",
+      "name": "GLPI",
+      "market": "US"
+    },
+    {
+      "code": "GLW",
+      "name": "GLW",
+      "market": "US"
+    },
+    {
+      "code": "GM",
+      "name": "GM",
+      "market": "US"
+    },
+    {
+      "code": "GME",
+      "name": "GME",
+      "market": "US"
+    },
+    {
+      "code": "GMED",
+      "name": "GMED",
+      "market": "US"
+    },
+    {
+      "code": "GNRC",
+      "name": "GNRC",
+      "market": "US"
+    },
+    {
+      "code": "GNTX",
+      "name": "GNTX",
+      "market": "US"
+    },
+    {
+      "code": "GOOG",
+      "name": "GOOG",
+      "market": "US"
+    },
+    {
+      "code": "GOOGL",
+      "name": "GOOGL",
+      "market": "US"
+    },
+    {
+      "code": "GPC",
+      "name": "GPC",
+      "market": "US"
+    },
+    {
+      "code": "GPK",
+      "name": "GPK",
+      "market": "US"
+    },
+    {
+      "code": "GPN",
+      "name": "GPN",
+      "market": "US"
+    },
+    {
+      "code": "GRMN",
+      "name": "GRMN",
+      "market": "US"
+    },
+    {
+      "code": "GS",
+      "name": "GS",
+      "market": "US"
+    },
+    {
+      "code": "GTES",
+      "name": "GTES",
+      "market": "US"
+    },
+    {
+      "code": "GTLB",
+      "name": "GTLB",
+      "market": "US"
+    },
+    {
+      "code": "GWRE",
+      "name": "GWRE",
+      "market": "US"
+    },
+    {
+      "code": "GXO",
+      "name": "GXO",
+      "market": "US"
+    },
+    {
+      "code": "H",
+      "name": "H",
+      "market": "US"
+    },
+    {
+      "code": "HAL",
+      "name": "HAL",
+      "market": "US"
+    },
+    {
+      "code": "HALO",
+      "name": "HALO",
+      "market": "US"
+    },
+    {
+      "code": "HAS",
+      "name": "HAS",
+      "market": "US"
+    },
+    {
+      "code": "HAYW",
+      "name": "HAYW",
+      "market": "US"
+    },
+    {
+      "code": "HBAN",
+      "name": "HBAN",
+      "market": "US"
+    },
+    {
+      "code": "HCA",
+      "name": "HCA",
+      "market": "US"
+    },
+    {
+      "code": "HD",
+      "name": "HD",
+      "market": "US"
+    },
+    {
+      "code": "HEI",
+      "name": "HEI",
+      "market": "US"
+    },
+    {
+      "code": "HEI.A",
+      "name": "HEI.A",
+      "market": "US"
+    },
+    {
+      "code": "HHH",
+      "name": "HHH",
+      "market": "US"
+    },
+    {
+      "code": "HIG",
+      "name": "HIG",
+      "market": "US"
+    },
+    {
+      "code": "HII",
+      "name": "HII",
+      "market": "US"
+    },
+    {
+      "code": "HIW",
+      "name": "HIW",
+      "market": "US"
+    },
+    {
+      "code": "HLI",
+      "name": "HLI",
+      "market": "US"
+    },
+    {
+      "code": "HLNE",
+      "name": "HLNE",
+      "market": "US"
+    },
+    {
+      "code": "HLT",
+      "name": "HLT",
+      "market": "US"
+    },
+    {
+      "code": "HOG",
+      "name": "HOG",
+      "market": "US"
+    },
+    {
+      "code": "HON",
+      "name": "HON",
+      "market": "US"
+    },
+    {
+      "code": "HOOD",
+      "name": "HOOD",
+      "market": "US"
+    },
+    {
+      "code": "HPE",
+      "name": "HPE",
+      "market": "US"
+    },
+    {
+      "code": "HPQ",
+      "name": "HPQ",
+      "market": "US"
+    },
+    {
+      "code": "HR",
+      "name": "HR",
+      "market": "US"
+    },
+    {
+      "code": "HRB",
+      "name": "HRB",
+      "market": "US"
+    },
+    {
+      "code": "HRL",
+      "name": "HRL",
+      "market": "US"
+    },
+    {
+      "code": "HSIC",
+      "name": "HSIC",
+      "market": "US"
+    },
+    {
+      "code": "HST",
+      "name": "HST",
+      "market": "US"
+    },
+    {
+      "code": "HSY",
+      "name": "HSY",
+      "market": "US"
+    },
+    {
+      "code": "HUBB",
+      "name": "HUBB",
+      "market": "US"
+    },
+    {
+      "code": "HUBS",
+      "name": "HUBS",
+      "market": "US"
+    },
+    {
+      "code": "HUM",
+      "name": "HUM",
+      "market": "US"
+    },
+    {
+      "code": "HUN",
+      "name": "HUN",
+      "market": "US"
+    },
+    {
+      "code": "HWM",
+      "name": "HWM",
+      "market": "US"
+    },
+    {
+      "code": "HXL",
+      "name": "HXL",
+      "market": "US"
+    },
+    {
+      "code": "IAC",
+      "name": "IAC",
+      "market": "US"
+    },
+    {
+      "code": "IBKR",
+      "name": "IBKR",
+      "market": "US"
+    },
+    {
+      "code": "IBM",
+      "name": "IBM",
+      "market": "US"
+    },
+    {
+      "code": "ICE",
+      "name": "ICE",
+      "market": "US"
+    },
+    {
+      "code": "IDA",
+      "name": "IDA",
+      "market": "US"
+    },
+    {
+      "code": "IDXX",
+      "name": "IDXX",
+      "market": "US"
+    },
+    {
+      "code": "IEX",
+      "name": "IEX",
+      "market": "US"
+    },
+    {
+      "code": "IFF",
+      "name": "IFF",
+      "market": "US"
+    },
+    {
+      "code": "ILMN",
+      "name": "ILMN",
+      "market": "US"
+    },
+    {
+      "code": "INCY",
+      "name": "INCY",
+      "market": "US"
+    },
+    {
+      "code": "INGM",
+      "name": "INGM",
+      "market": "US"
+    },
+    {
+      "code": "INGR",
+      "name": "INGR",
+      "market": "US"
+    },
+    {
+      "code": "INSM",
+      "name": "INSM",
+      "market": "US"
+    },
+    {
+      "code": "INSP",
+      "name": "INSP",
+      "market": "US"
+    },
+    {
+      "code": "INTC",
+      "name": "INTC",
+      "market": "US"
+    },
+    {
+      "code": "INTU",
+      "name": "INTU",
+      "market": "US"
+    },
+    {
+      "code": "INVH",
+      "name": "INVH",
+      "market": "US"
+    },
+    {
+      "code": "IONS",
+      "name": "IONS",
+      "market": "US"
+    },
+    {
+      "code": "IOT",
+      "name": "IOT",
+      "market": "US"
+    },
+    {
+      "code": "IP",
+      "name": "IP",
+      "market": "US"
+    },
+    {
+      "code": "IPGP",
+      "name": "IPGP",
+      "market": "US"
+    },
+    {
+      "code": "IQV",
+      "name": "IQV",
+      "market": "US"
+    },
+    {
+      "code": "IR",
+      "name": "IR",
+      "market": "US"
+    },
+    {
+      "code": "IRDM",
+      "name": "IRDM",
+      "market": "US"
+    },
+    {
+      "code": "IRM",
+      "name": "IRM",
+      "market": "US"
+    },
+    {
+      "code": "ISRG",
+      "name": "ISRG",
+      "market": "US"
+    },
+    {
+      "code": "IT",
+      "name": "IT",
+      "market": "US"
+    },
+    {
+      "code": "ITT",
+      "name": "ITT",
+      "market": "US"
+    },
+    {
+      "code": "ITW",
+      "name": "ITW",
+      "market": "US"
+    },
+    {
+      "code": "IVZ",
+      "name": "IVZ",
+      "market": "US"
+    },
+    {
+      "code": "J",
+      "name": "J",
+      "market": "US"
+    },
+    {
+      "code": "JAZZ",
+      "name": "JAZZ",
+      "market": "US"
+    },
+    {
+      "code": "JBHT",
+      "name": "JBHT",
+      "market": "US"
+    },
+    {
+      "code": "JBL",
+      "name": "JBL",
+      "market": "US"
+    },
+    {
+      "code": "JCI",
+      "name": "JCI",
+      "market": "US"
+    },
+    {
+      "code": "JEF",
+      "name": "JEF",
+      "market": "US"
+    },
+    {
+      "code": "JHG",
+      "name": "JHG",
+      "market": "US"
+    },
+    {
+      "code": "JHX",
+      "name": "JHX",
+      "market": "US"
+    },
+    {
+      "code": "JKHY",
+      "name": "JKHY",
+      "market": "US"
+    },
+    {
+      "code": "JLL",
+      "name": "JLL",
+      "market": "US"
+    },
+    {
+      "code": "JNJ",
+      "name": "JNJ",
+      "market": "US"
+    },
+    {
+      "code": "JPM",
+      "name": "JPM",
+      "market": "US"
+    },
+    {
+      "code": "KBR",
+      "name": "KBR",
+      "market": "US"
+    },
+    {
+      "code": "KD",
+      "name": "KD",
+      "market": "US"
+    },
+    {
+      "code": "KDP",
+      "name": "KDP",
+      "market": "US"
+    },
+    {
+      "code": "KEX",
+      "name": "KEX",
+      "market": "US"
+    },
+    {
+      "code": "KEY",
+      "name": "KEY",
+      "market": "US"
+    },
+    {
+      "code": "KEYS",
+      "name": "KEYS",
+      "market": "US"
+    },
+    {
+      "code": "KHC",
+      "name": "KHC",
+      "market": "US"
+    },
+    {
+      "code": "KIM",
+      "name": "KIM",
+      "market": "US"
+    },
+    {
+      "code": "KKR",
+      "name": "KKR",
+      "market": "US"
+    },
+    {
+      "code": "KLAC",
+      "name": "KLAC",
+      "market": "US"
+    },
+    {
+      "code": "KMB",
+      "name": "KMB",
+      "market": "US"
+    },
+    {
+      "code": "KMI",
+      "name": "KMI",
+      "market": "US"
+    },
+    {
+      "code": "KMPR",
+      "name": "KMPR",
+      "market": "US"
+    },
+    {
+      "code": "KMX",
+      "name": "KMX",
+      "market": "US"
+    },
+    {
+      "code": "KNSL",
+      "name": "KNSL",
+      "market": "US"
+    },
+    {
+      "code": "KNX",
+      "name": "KNX",
+      "market": "US"
+    },
+    {
+      "code": "KO",
+      "name": "KO",
+      "market": "US"
+    },
+    {
+      "code": "KR",
+      "name": "KR",
+      "market": "US"
+    },
+    {
+      "code": "KRC",
+      "name": "KRC",
+      "market": "US"
+    },
+    {
+      "code": "KRMN",
+      "name": "KRMN",
+      "market": "US"
+    },
+    {
+      "code": "KVUE",
+      "name": "KVUE",
+      "market": "US"
+    },
+    {
+      "code": "L",
+      "name": "L",
+      "market": "US"
+    },
+    {
+      "code": "LAD",
+      "name": "LAD",
+      "market": "US"
+    },
+    {
+      "code": "LAMR",
+      "name": "LAMR",
+      "market": "US"
+    },
+    {
+      "code": "LAZ",
+      "name": "LAZ",
+      "market": "US"
+    },
+    {
+      "code": "LBRDA",
+      "name": "LBRDA",
+      "market": "US"
+    },
+    {
+      "code": "LBRDK",
+      "name": "LBRDK",
+      "market": "US"
+    },
+    {
+      "code": "LBTYA",
+      "name": "LBTYA",
+      "market": "US"
+    },
+    {
+      "code": "LBTYK",
+      "name": "LBTYK",
+      "market": "US"
+    },
+    {
+      "code": "LCID",
+      "name": "LCID",
+      "market": "US"
+    },
+    {
+      "code": "LDOS",
+      "name": "LDOS",
+      "market": "US"
+    },
+    {
+      "code": "LEA",
+      "name": "LEA",
+      "market": "US"
+    },
+    {
+      "code": "LECO",
+      "name": "LECO",
+      "market": "US"
+    },
+    {
+      "code": "LEN",
+      "name": "LEN",
+      "market": "US"
+    },
+    {
+      "code": "LEN.B",
+      "name": "LEN.B",
+      "market": "US"
+    },
+    {
+      "code": "LFUS",
+      "name": "LFUS",
+      "market": "US"
+    },
+    {
+      "code": "LH",
+      "name": "LH",
+      "market": "US"
+    },
+    {
+      "code": "LHX",
+      "name": "LHX",
+      "market": "US"
+    },
+    {
+      "code": "LII",
+      "name": "LII",
+      "market": "US"
+    },
+    {
+      "code": "LIN",
+      "name": "LIN",
+      "market": "US"
+    },
+    {
+      "code": "LINE",
+      "name": "LINE",
+      "market": "US"
+    },
+    {
+      "code": "LITE",
+      "name": "LITE",
+      "market": "US"
+    },
+    {
+      "code": "LKQ",
+      "name": "LKQ",
+      "market": "US"
+    },
+    {
+      "code": "LLY",
+      "name": "LLY",
+      "market": "US"
+    },
+    {
+      "code": "LLYVA",
+      "name": "LLYVA",
+      "market": "US"
+    },
+    {
+      "code": "LLYVK",
+      "name": "LLYVK",
+      "market": "US"
+    },
+    {
+      "code": "LMT",
+      "name": "LMT",
+      "market": "US"
+    },
+    {
+      "code": "LNC",
+      "name": "LNC",
+      "market": "US"
+    },
+    {
+      "code": "LNG",
+      "name": "LNG",
+      "market": "US"
+    },
+    {
+      "code": "LNT",
+      "name": "LNT",
+      "market": "US"
+    },
+    {
+      "code": "LOAR",
+      "name": "LOAR",
+      "market": "US"
+    },
+    {
+      "code": "LOPE",
+      "name": "LOPE",
+      "market": "US"
+    },
+    {
+      "code": "LOW",
+      "name": "LOW",
+      "market": "US"
+    },
+    {
+      "code": "LPLA",
+      "name": "LPLA",
+      "market": "US"
+    },
+    {
+      "code": "LPX",
+      "name": "LPX",
+      "market": "US"
+    },
+    {
+      "code": "LRCX",
+      "name": "LRCX",
+      "market": "US"
+    },
+    {
+      "code": "LSCC",
+      "name": "LSCC",
+      "market": "US"
+    },
+    {
+      "code": "LSTR",
+      "name": "LSTR",
+      "market": "US"
+    },
+    {
+      "code": "LULU",
+      "name": "LULU",
+      "market": "US"
+    },
+    {
+      "code": "LUV",
+      "name": "LUV",
+      "market": "US"
+    },
+    {
+      "code": "LVS",
+      "name": "LVS",
+      "market": "US"
+    },
+    {
+      "code": "LW",
+      "name": "LW",
+      "market": "US"
+    },
+    {
+      "code": "LYB",
+      "name": "LYB",
+      "market": "US"
+    },
+    {
+      "code": "LYFT",
+      "name": "LYFT",
+      "market": "US"
+    },
+    {
+      "code": "LYV",
+      "name": "LYV",
+      "market": "US"
+    },
+    {
+      "code": "M",
+      "name": "M",
+      "market": "US"
+    },
+    {
+      "code": "MA",
+      "name": "MA",
+      "market": "US"
+    },
+    {
+      "code": "MAA",
+      "name": "MAA",
+      "market": "US"
+    },
+    {
+      "code": "MAN",
+      "name": "MAN",
+      "market": "US"
+    },
+    {
+      "code": "MANH",
+      "name": "MANH",
+      "market": "US"
+    },
+    {
+      "code": "MAR",
+      "name": "MAR",
+      "market": "US"
+    },
+    {
+      "code": "MAS",
+      "name": "MAS",
+      "market": "US"
+    },
+    {
+      "code": "MASI",
+      "name": "MASI",
+      "market": "US"
+    },
+    {
+      "code": "MAT",
+      "name": "MAT",
+      "market": "US"
+    },
+    {
+      "code": "MCD",
+      "name": "MCD",
+      "market": "US"
+    },
+    {
+      "code": "MCHP",
+      "name": "MCHP",
+      "market": "US"
+    },
+    {
+      "code": "MCK",
+      "name": "MCK",
+      "market": "US"
+    },
+    {
+      "code": "MCO",
+      "name": "MCO",
+      "market": "US"
+    },
+    {
+      "code": "MDB",
+      "name": "MDB",
+      "market": "US"
+    },
+    {
+      "code": "MDLN",
+      "name": "MDLN",
+      "market": "US"
+    },
+    {
+      "code": "MDLZ",
+      "name": "MDLZ",
+      "market": "US"
+    },
+    {
+      "code": "MDT",
+      "name": "MDT",
+      "market": "US"
+    },
+    {
+      "code": "MDU",
+      "name": "MDU",
+      "market": "US"
+    },
+    {
+      "code": "MEDP",
+      "name": "MEDP",
+      "market": "US"
+    },
+    {
+      "code": "MET",
+      "name": "MET",
+      "market": "US"
+    },
+    {
+      "code": "META",
+      "name": "META",
+      "market": "US"
+    },
+    {
+      "code": "MGM",
+      "name": "MGM",
+      "market": "US"
+    },
+    {
+      "code": "MHK",
+      "name": "MHK",
+      "market": "US"
+    },
+    {
+      "code": "MIDD",
+      "name": "MIDD",
+      "market": "US"
+    },
+    {
+      "code": "MKC",
+      "name": "MKC",
+      "market": "US"
+    },
+    {
+      "code": "MKL",
+      "name": "MKL",
+      "market": "US"
+    },
+    {
+      "code": "MKSI",
+      "name": "MKSI",
+      "market": "US"
+    },
+    {
+      "code": "MKTX",
+      "name": "MKTX",
+      "market": "US"
+    },
+    {
+      "code": "MLI",
+      "name": "MLI",
+      "market": "US"
+    },
+    {
+      "code": "MLM",
+      "name": "MLM",
+      "market": "US"
+    },
+    {
+      "code": "MMM",
+      "name": "MMM",
+      "market": "US"
+    },
+    {
+      "code": "MNST",
+      "name": "MNST",
+      "market": "US"
+    },
+    {
+      "code": "MO",
+      "name": "MO",
+      "market": "US"
+    },
+    {
+      "code": "MOH",
+      "name": "MOH",
+      "market": "US"
+    },
+    {
+      "code": "MORN",
+      "name": "MORN",
+      "market": "US"
+    },
+    {
+      "code": "MOS",
+      "name": "MOS",
+      "market": "US"
+    },
+    {
+      "code": "MP",
+      "name": "MP",
+      "market": "US"
+    },
+    {
+      "code": "MPC",
+      "name": "MPC",
+      "market": "US"
+    },
+    {
+      "code": "MPT",
+      "name": "MPT",
+      "market": "US"
+    },
+    {
+      "code": "MPWR",
+      "name": "MPWR",
+      "market": "US"
+    },
+    {
+      "code": "MRK",
+      "name": "MRK",
+      "market": "US"
+    },
+    {
+      "code": "MRNA",
+      "name": "MRNA",
+      "market": "US"
+    },
+    {
+      "code": "MRP",
+      "name": "MRP",
+      "market": "US"
+    },
+    {
+      "code": "MRSH",
+      "name": "MRSH",
+      "market": "US"
+    },
+    {
+      "code": "MRVL",
+      "name": "MRVL",
+      "market": "US"
+    },
+    {
+      "code": "MS",
+      "name": "MS",
+      "market": "US"
+    },
+    {
+      "code": "MSA",
+      "name": "MSA",
+      "market": "US"
+    },
+    {
+      "code": "MSCI",
+      "name": "MSCI",
+      "market": "US"
+    },
+    {
+      "code": "MSFT",
+      "name": "MSFT",
+      "market": "US"
+    },
+    {
+      "code": "MSGS",
+      "name": "MSGS",
+      "market": "US"
+    },
+    {
+      "code": "MSI",
+      "name": "MSI",
+      "market": "US"
+    },
+    {
+      "code": "MSM",
+      "name": "MSM",
+      "market": "US"
+    },
+    {
+      "code": "MSTR",
+      "name": "MSTR",
+      "market": "US"
+    },
+    {
+      "code": "MTB",
+      "name": "MTB",
+      "market": "US"
+    },
+    {
+      "code": "MTCH",
+      "name": "MTCH",
+      "market": "US"
+    },
+    {
+      "code": "MTD",
+      "name": "MTD",
+      "market": "US"
+    },
+    {
+      "code": "MTDR",
+      "name": "MTDR",
+      "market": "US"
+    },
+    {
+      "code": "MTG",
+      "name": "MTG",
+      "market": "US"
+    },
+    {
+      "code": "MTSI",
+      "name": "MTSI",
+      "market": "US"
+    },
+    {
+      "code": "MTZ",
+      "name": "MTZ",
+      "market": "US"
+    },
+    {
+      "code": "MU",
+      "name": "MU",
+      "market": "US"
+    },
+    {
+      "code": "MUSA",
+      "name": "MUSA",
+      "market": "US"
+    },
+    {
+      "code": "NBIX",
+      "name": "NBIX",
+      "market": "US"
+    },
+    {
+      "code": "NCLH",
+      "name": "NCLH",
+      "market": "US"
+    },
+    {
+      "code": "NCNO",
+      "name": "NCNO",
+      "market": "US"
+    },
+    {
+      "code": "NDAQ",
+      "name": "NDAQ",
+      "market": "US"
+    },
+    {
+      "code": "NDSN",
+      "name": "NDSN",
+      "market": "US"
+    },
+    {
+      "code": "NEE",
+      "name": "NEE",
+      "market": "US"
+    },
+    {
+      "code": "NEM",
+      "name": "NEM",
+      "market": "US"
+    },
+    {
+      "code": "NET",
+      "name": "NET",
+      "market": "US"
+    },
+    {
+      "code": "NEU",
+      "name": "NEU",
+      "market": "US"
+    },
+    {
+      "code": "NFG",
+      "name": "NFG",
+      "market": "US"
+    },
+    {
+      "code": "NFLX",
+      "name": "NFLX",
+      "market": "US"
+    },
+    {
+      "code": "NI",
+      "name": "NI",
+      "market": "US"
+    },
+    {
+      "code": "NIQ",
+      "name": "NIQ",
+      "market": "US"
+    },
+    {
+      "code": "NKE",
+      "name": "NKE",
+      "market": "US"
+    },
+    {
+      "code": "NLY",
+      "name": "NLY",
+      "market": "US"
+    },
+    {
+      "code": "NNN",
+      "name": "NNN",
+      "market": "US"
+    },
+    {
+      "code": "NOC",
+      "name": "NOC",
+      "market": "US"
+    },
+    {
+      "code": "NOV",
+      "name": "NOV",
+      "market": "US"
+    },
+    {
+      "code": "NOW",
+      "name": "NOW",
+      "market": "US"
+    },
+    {
+      "code": "NRG",
+      "name": "NRG",
+      "market": "US"
+    },
+    {
+      "code": "NSA",
+      "name": "NSA",
+      "market": "US"
+    },
+    {
+      "code": "NSC",
+      "name": "NSC",
+      "market": "US"
+    },
+    {
+      "code": "NTAP",
+      "name": "NTAP",
+      "market": "US"
+    },
+    {
+      "code": "NTNX",
+      "name": "NTNX",
+      "market": "US"
+    },
+    {
+      "code": "NTRA",
+      "name": "NTRA",
+      "market": "US"
+    },
+    {
+      "code": "NTRS",
+      "name": "NTRS",
+      "market": "US"
+    },
+    {
+      "code": "NU",
+      "name": "NU",
+      "market": "US"
+    },
+    {
+      "code": "NUE",
+      "name": "NUE",
+      "market": "US"
+    },
+    {
+      "code": "NVDA",
+      "name": "NVDA",
+      "market": "US"
+    },
+    {
+      "code": "NVR",
+      "name": "NVR",
+      "market": "US"
+    },
+    {
+      "code": "NVST",
+      "name": "NVST",
+      "market": "US"
+    },
+    {
+      "code": "NVT",
+      "name": "NVT",
+      "market": "US"
+    },
+    {
+      "code": "NWL",
+      "name": "NWL",
+      "market": "US"
+    },
+    {
+      "code": "NWS",
+      "name": "NWS",
+      "market": "US"
+    },
+    {
+      "code": "NWSA",
+      "name": "NWSA",
+      "market": "US"
+    },
+    {
+      "code": "NXPI",
+      "name": "NXPI",
+      "market": "US"
+    },
+    {
+      "code": "NXST",
+      "name": "NXST",
+      "market": "US"
+    },
+    {
+      "code": "NYT",
+      "name": "NYT",
+      "market": "US"
+    },
+    {
+      "code": "O",
+      "name": "O",
+      "market": "US"
+    },
+    {
+      "code": "OC",
+      "name": "OC",
+      "market": "US"
+    },
+    {
+      "code": "ODFL",
+      "name": "ODFL",
+      "market": "US"
+    },
+    {
+      "code": "OGE",
+      "name": "OGE",
+      "market": "US"
+    },
+    {
+      "code": "OGN",
+      "name": "OGN",
+      "market": "US"
+    },
+    {
+      "code": "OHI",
+      "name": "OHI",
+      "market": "US"
+    },
+    {
+      "code": "OKE",
+      "name": "OKE",
+      "market": "US"
+    },
+    {
+      "code": "OKTA",
+      "name": "OKTA",
+      "market": "US"
+    },
+    {
+      "code": "OLLI",
+      "name": "OLLI",
+      "market": "US"
+    },
+    {
+      "code": "OLN",
+      "name": "OLN",
+      "market": "US"
+    },
+    {
+      "code": "OMC",
+      "name": "OMC",
+      "market": "US"
+    },
+    {
+      "code": "OMF",
+      "name": "OMF",
+      "market": "US"
+    },
+    {
+      "code": "ON",
+      "name": "ON",
+      "market": "US"
+    },
+    {
+      "code": "ONON",
+      "name": "ONON",
+      "market": "US"
+    },
+    {
+      "code": "ONTO",
+      "name": "ONTO",
+      "market": "US"
+    },
+    {
+      "code": "ORCL",
+      "name": "ORCL",
+      "market": "US"
+    },
+    {
+      "code": "ORI",
+      "name": "ORI",
+      "market": "US"
+    },
+    {
+      "code": "ORLY",
+      "name": "ORLY",
+      "market": "US"
+    },
+    {
+      "code": "OSK",
+      "name": "OSK",
+      "market": "US"
+    },
+    {
+      "code": "OTIS",
+      "name": "OTIS",
+      "market": "US"
+    },
+    {
+      "code": "OVV",
+      "name": "OVV",
+      "market": "US"
+    },
+    {
+      "code": "OWL",
+      "name": "OWL",
+      "market": "US"
+    },
+    {
+      "code": "OXY",
+      "name": "OXY",
+      "market": "US"
+    },
+    {
+      "code": "OZK",
+      "name": "OZK",
+      "market": "US"
+    },
+    {
+      "code": "PAG",
+      "name": "PAG",
+      "market": "US"
+    },
+    {
+      "code": "PANW",
+      "name": "PANW",
+      "market": "US"
+    },
+    {
+      "code": "PAYC",
+      "name": "PAYC",
+      "market": "US"
+    },
+    {
+      "code": "PAYX",
+      "name": "PAYX",
+      "market": "US"
+    },
+    {
+      "code": "PB",
+      "name": "PB",
+      "market": "US"
+    },
+    {
+      "code": "PCAR",
+      "name": "PCAR",
+      "market": "US"
+    },
+    {
+      "code": "PCG",
+      "name": "PCG",
+      "market": "US"
+    },
+    {
+      "code": "PCOR",
+      "name": "PCOR",
+      "market": "US"
+    },
+    {
+      "code": "PCTY",
+      "name": "PCTY",
+      "market": "US"
+    },
+    {
+      "code": "PEG",
+      "name": "PEG",
+      "market": "US"
+    },
+    {
+      "code": "PEGA",
+      "name": "PEGA",
+      "market": "US"
+    },
+    {
+      "code": "PEN",
+      "name": "PEN",
+      "market": "US"
+    },
+    {
+      "code": "PENN",
+      "name": "PENN",
+      "market": "US"
+    },
+    {
+      "code": "PEP",
+      "name": "PEP",
+      "market": "US"
+    },
+    {
+      "code": "PFE",
+      "name": "PFE",
+      "market": "US"
+    },
+    {
+      "code": "PFG",
+      "name": "PFG",
+      "market": "US"
+    },
+    {
+      "code": "PFGC",
+      "name": "PFGC",
+      "market": "US"
+    },
+    {
+      "code": "PG",
+      "name": "PG",
+      "market": "US"
+    },
+    {
+      "code": "PGR",
+      "name": "PGR",
+      "market": "US"
+    },
+    {
+      "code": "PH",
+      "name": "PH",
+      "market": "US"
+    },
+    {
+      "code": "PHM",
+      "name": "PHM",
+      "market": "US"
+    },
+    {
+      "code": "PINS",
+      "name": "PINS",
+      "market": "US"
+    },
+    {
+      "code": "PK",
+      "name": "PK",
+      "market": "US"
+    },
+    {
+      "code": "PKG",
+      "name": "PKG",
+      "market": "US"
+    },
+    {
+      "code": "PLD",
+      "name": "PLD",
+      "market": "US"
+    },
+    {
+      "code": "PLNT",
+      "name": "PLNT",
+      "market": "US"
+    },
+    {
+      "code": "PLTR",
+      "name": "PLTR",
+      "market": "US"
+    },
+    {
+      "code": "PM",
+      "name": "PM",
+      "market": "US"
+    },
+    {
+      "code": "PNC",
+      "name": "PNC",
+      "market": "US"
+    },
+    {
+      "code": "PNFP",
+      "name": "PNFP",
+      "market": "US"
+    },
+    {
+      "code": "PNR",
+      "name": "PNR",
+      "market": "US"
+    },
+    {
+      "code": "PNW",
+      "name": "PNW",
+      "market": "US"
+    },
+    {
+      "code": "PODD",
+      "name": "PODD",
+      "market": "US"
+    },
+    {
+      "code": "POOL",
+      "name": "POOL",
+      "market": "US"
+    },
+    {
+      "code": "POST",
+      "name": "POST",
+      "market": "US"
+    },
+    {
+      "code": "PPC",
+      "name": "PPC",
+      "market": "US"
+    },
+    {
+      "code": "PPG",
+      "name": "PPG",
+      "market": "US"
+    },
+    {
+      "code": "PPL",
+      "name": "PPL",
+      "market": "US"
+    },
+    {
+      "code": "PR",
+      "name": "PR",
+      "market": "US"
+    },
+    {
+      "code": "PRGO",
+      "name": "PRGO",
+      "market": "US"
+    },
+    {
+      "code": "PRI",
+      "name": "PRI",
+      "market": "US"
+    },
+    {
+      "code": "PRMB",
+      "name": "PRMB",
+      "market": "US"
+    },
+    {
+      "code": "PRU",
+      "name": "PRU",
+      "market": "US"
+    },
+    {
+      "code": "PSA",
+      "name": "PSA",
+      "market": "US"
+    },
+    {
+      "code": "PSKY",
+      "name": "PSKY",
+      "market": "US"
+    },
+    {
+      "code": "PSN",
+      "name": "PSN",
+      "market": "US"
+    },
+    {
+      "code": "PSTG",
+      "name": "PSTG",
+      "market": "US"
+    },
+    {
+      "code": "PSX",
+      "name": "PSX",
+      "market": "US"
+    },
+    {
+      "code": "PTC",
+      "name": "PTC",
+      "market": "US"
+    },
+    {
+      "code": "PVH",
+      "name": "PVH",
+      "market": "US"
+    },
+    {
+      "code": "PWR",
+      "name": "PWR",
+      "market": "US"
+    },
+    {
+      "code": "PYPL",
+      "name": "PYPL",
+      "market": "US"
+    },
+    {
+      "code": "Q",
+      "name": "Q",
+      "market": "US"
+    },
+    {
+      "code": "QCOM",
+      "name": "QCOM",
+      "market": "US"
+    },
+    {
+      "code": "QGEN",
+      "name": "QGEN",
+      "market": "US"
+    },
+    {
+      "code": "QRVO",
+      "name": "QRVO",
+      "market": "US"
+    },
+    {
+      "code": "QS",
+      "name": "QS",
+      "market": "US"
+    },
+    {
+      "code": "QSR",
+      "name": "QSR",
+      "market": "US"
+    },
+    {
+      "code": "QXO",
+      "name": "QXO",
+      "market": "US"
+    },
+    {
+      "code": "R",
+      "name": "R",
+      "market": "US"
+    },
+    {
+      "code": "RAL",
+      "name": "RAL",
+      "market": "US"
+    },
+    {
+      "code": "RBA",
+      "name": "RBA",
+      "market": "US"
+    },
+    {
+      "code": "RBC",
+      "name": "RBC",
+      "market": "US"
+    },
+    {
+      "code": "RBLX",
+      "name": "RBLX",
+      "market": "US"
+    },
+    {
+      "code": "RBRK",
+      "name": "RBRK",
+      "market": "US"
+    },
+    {
+      "code": "RCL",
+      "name": "RCL",
+      "market": "US"
+    },
+    {
+      "code": "RDDT",
+      "name": "RDDT",
+      "market": "US"
+    },
+    {
+      "code": "REG",
+      "name": "REG",
+      "market": "US"
+    },
+    {
+      "code": "REGN",
+      "name": "REGN",
+      "market": "US"
+    },
+    {
+      "code": "REXR",
+      "name": "REXR",
+      "market": "US"
+    },
+    {
+      "code": "REYN",
+      "name": "REYN",
+      "market": "US"
+    },
+    {
+      "code": "RF",
+      "name": "RF",
+      "market": "US"
+    },
+    {
+      "code": "RGA",
+      "name": "RGA",
+      "market": "US"
+    },
+    {
+      "code": "RGEN",
+      "name": "RGEN",
+      "market": "US"
+    },
+    {
+      "code": "RGLD",
+      "name": "RGLD",
+      "market": "US"
+    },
+    {
+      "code": "RH",
+      "name": "RH",
+      "market": "US"
+    },
+    {
+      "code": "RHI",
+      "name": "RHI",
+      "market": "US"
+    },
+    {
+      "code": "RITM",
+      "name": "RITM",
+      "market": "US"
+    },
+    {
+      "code": "RIVN",
+      "name": "RIVN",
+      "market": "US"
+    },
+    {
+      "code": "RJF",
+      "name": "RJF",
+      "market": "US"
+    },
+    {
+      "code": "RKLB",
+      "name": "RKLB",
+      "market": "US"
+    },
+    {
+      "code": "RKT",
+      "name": "RKT",
+      "market": "US"
+    },
+    {
+      "code": "RL",
+      "name": "RL",
+      "market": "US"
+    },
+    {
+      "code": "RLI",
+      "name": "RLI",
+      "market": "US"
+    },
+    {
+      "code": "RMD",
+      "name": "RMD",
+      "market": "US"
+    },
+    {
+      "code": "RNG",
+      "name": "RNG",
+      "market": "US"
+    },
+    {
+      "code": "RNR",
+      "name": "RNR",
+      "market": "US"
+    },
+    {
+      "code": "ROIV",
+      "name": "ROIV",
+      "market": "US"
+    },
+    {
+      "code": "ROK",
+      "name": "ROK",
+      "market": "US"
+    },
+    {
+      "code": "ROKU",
+      "name": "ROKU",
+      "market": "US"
+    },
+    {
+      "code": "ROL",
+      "name": "ROL",
+      "market": "US"
+    },
+    {
+      "code": "ROP",
+      "name": "ROP",
+      "market": "US"
+    },
+    {
+      "code": "ROST",
+      "name": "ROST",
+      "market": "US"
+    },
+    {
+      "code": "RPM",
+      "name": "RPM",
+      "market": "US"
+    },
+    {
+      "code": "RPRX",
+      "name": "RPRX",
+      "market": "US"
+    },
+    {
+      "code": "RRC",
+      "name": "RRC",
+      "market": "US"
+    },
+    {
+      "code": "RRX",
+      "name": "RRX",
+      "market": "US"
+    },
+    {
+      "code": "RS",
+      "name": "RS",
+      "market": "US"
+    },
+    {
+      "code": "RSG",
+      "name": "RSG",
+      "market": "US"
+    },
+    {
+      "code": "RTX",
+      "name": "RTX",
+      "market": "US"
+    },
+    {
+      "code": "RVMD",
+      "name": "RVMD",
+      "market": "US"
+    },
+    {
+      "code": "RVTY",
+      "name": "RVTY",
+      "market": "US"
+    },
+    {
+      "code": "RYAN",
+      "name": "RYAN",
+      "market": "US"
+    },
+    {
+      "code": "RYN",
+      "name": "RYN",
+      "market": "US"
+    },
+    {
+      "code": "S",
+      "name": "S",
+      "market": "US"
+    },
+    {
+      "code": "SAIA",
+      "name": "SAIA",
+      "market": "US"
+    },
+    {
+      "code": "SAIC",
+      "name": "SAIC",
+      "market": "US"
+    },
+    {
+      "code": "SAIL",
+      "name": "SAIL",
+      "market": "US"
+    },
+    {
+      "code": "SAM",
+      "name": "SAM",
+      "market": "US"
+    },
+    {
+      "code": "SARO",
+      "name": "SARO",
+      "market": "US"
+    },
+    {
+      "code": "SATS",
+      "name": "SATS",
+      "market": "US"
+    },
+    {
+      "code": "SBAC",
+      "name": "SBAC",
+      "market": "US"
+    },
+    {
+      "code": "SBUX",
+      "name": "SBUX",
+      "market": "US"
+    },
+    {
+      "code": "SCCO",
+      "name": "SCCO",
+      "market": "US"
+    },
+    {
+      "code": "SCHW",
+      "name": "SCHW",
+      "market": "US"
+    },
+    {
+      "code": "SCI",
+      "name": "SCI",
+      "market": "US"
+    },
+    {
+      "code": "SEB",
+      "name": "SEB",
+      "market": "US"
+    },
+    {
+      "code": "SEE",
+      "name": "SEE",
+      "market": "US"
+    },
+    {
+      "code": "SEIC",
+      "name": "SEIC",
+      "market": "US"
+    },
+    {
+      "code": "SF",
+      "name": "SF",
+      "market": "US"
+    },
+    {
+      "code": "SFD",
+      "name": "SFD",
+      "market": "US"
+    },
+    {
+      "code": "SFM",
+      "name": "SFM",
+      "market": "US"
+    },
+    {
+      "code": "SGI",
+      "name": "SGI",
+      "market": "US"
+    },
+    {
+      "code": "SHC",
+      "name": "SHC",
+      "market": "US"
+    },
+    {
+      "code": "SHOP",
+      "name": "SHOP",
+      "market": "US"
+    },
+    {
+      "code": "SHW",
+      "name": "SHW",
+      "market": "US"
+    },
+    {
+      "code": "SIRI",
+      "name": "SIRI",
+      "market": "US"
+    },
+    {
+      "code": "SITE",
+      "name": "SITE",
+      "market": "US"
+    },
+    {
+      "code": "SJM",
+      "name": "SJM",
+      "market": "US"
+    },
+    {
+      "code": "SLB",
+      "name": "SLB",
+      "market": "US"
+    },
+    {
+      "code": "SLGN",
+      "name": "SLGN",
+      "market": "US"
+    },
+    {
+      "code": "SLM",
+      "name": "SLM",
+      "market": "US"
+    },
+    {
+      "code": "SMCI",
+      "name": "SMCI",
+      "market": "US"
+    },
+    {
+      "code": "SMG",
+      "name": "SMG",
+      "market": "US"
+    },
+    {
+      "code": "SMMT",
+      "name": "SMMT",
+      "market": "US"
+    },
+    {
+      "code": "SN",
+      "name": "SN",
+      "market": "US"
+    },
+    {
+      "code": "SNA",
+      "name": "SNA",
+      "market": "US"
+    },
+    {
+      "code": "SNDK",
+      "name": "SNDK",
+      "market": "US"
+    },
+    {
+      "code": "SNDR",
+      "name": "SNDR",
+      "market": "US"
+    },
+    {
+      "code": "SNOW",
+      "name": "SNOW",
+      "market": "US"
+    },
+    {
+      "code": "SNPS",
+      "name": "SNPS",
+      "market": "US"
+    },
+    {
+      "code": "SO",
+      "name": "SO",
+      "market": "US"
+    },
+    {
+      "code": "SOFI",
+      "name": "SOFI",
+      "market": "US"
+    },
+    {
+      "code": "SOLS",
+      "name": "SOLS",
+      "market": "US"
+    },
+    {
+      "code": "SOLV",
+      "name": "SOLV",
+      "market": "US"
+    },
+    {
+      "code": "SON",
+      "name": "SON",
+      "market": "US"
+    },
+    {
+      "code": "SPG",
+      "name": "SPG",
+      "market": "US"
+    },
+    {
+      "code": "SPGI",
+      "name": "SPGI",
+      "market": "US"
+    },
+    {
+      "code": "SPOT",
+      "name": "SPOT",
+      "market": "US"
+    },
+    {
+      "code": "SRE",
+      "name": "SRE",
+      "market": "US"
+    },
+    {
+      "code": "SRPT",
+      "name": "SRPT",
+      "market": "US"
+    },
+    {
+      "code": "SSB",
+      "name": "SSB",
+      "market": "US"
+    },
+    {
+      "code": "SSD",
+      "name": "SSD",
+      "market": "US"
+    },
+    {
+      "code": "SSNC",
+      "name": "SSNC",
+      "market": "US"
+    },
+    {
+      "code": "ST",
+      "name": "ST",
+      "market": "US"
+    },
+    {
+      "code": "STAG",
+      "name": "STAG",
+      "market": "US"
+    },
+    {
+      "code": "STE",
+      "name": "STE",
+      "market": "US"
+    },
+    {
+      "code": "STLD",
+      "name": "STLD",
+      "market": "US"
+    },
+    {
+      "code": "STT",
+      "name": "STT",
+      "market": "US"
+    },
+    {
+      "code": "STWD",
+      "name": "STWD",
+      "market": "US"
+    },
+    {
+      "code": "STX",
+      "name": "STX",
+      "market": "US"
+    },
+    {
+      "code": "STZ",
+      "name": "STZ",
+      "market": "US"
+    },
+    {
+      "code": "SUI",
+      "name": "SUI",
+      "market": "US"
+    },
+    {
+      "code": "SW",
+      "name": "SW",
+      "market": "US"
+    },
+    {
+      "code": "SWK",
+      "name": "SWK",
+      "market": "US"
+    },
+    {
+      "code": "SWKS",
+      "name": "SWKS",
+      "market": "US"
+    },
+    {
+      "code": "SYF",
+      "name": "SYF",
+      "market": "US"
+    },
+    {
+      "code": "SYK",
+      "name": "SYK",
+      "market": "US"
+    },
+    {
+      "code": "SYY",
+      "name": "SYY",
+      "market": "US"
+    },
+    {
+      "code": "T",
+      "name": "T",
+      "market": "US"
+    },
+    {
+      "code": "TAP",
+      "name": "TAP",
+      "market": "US"
+    },
+    {
+      "code": "TDG",
+      "name": "TDG",
+      "market": "US"
+    },
+    {
+      "code": "TDY",
+      "name": "TDY",
+      "market": "US"
+    },
+    {
+      "code": "TEAM",
+      "name": "TEAM",
+      "market": "US"
+    },
+    {
+      "code": "TECH",
+      "name": "TECH",
+      "market": "US"
+    },
+    {
+      "code": "TEL",
+      "name": "TEL",
+      "market": "US"
+    },
+    {
+      "code": "TFC",
+      "name": "TFC",
+      "market": "US"
+    },
+    {
+      "code": "TFX",
+      "name": "TFX",
+      "market": "US"
+    },
+    {
+      "code": "TGT",
+      "name": "TGT",
+      "market": "US"
+    },
+    {
+      "code": "THG",
+      "name": "THG",
+      "market": "US"
+    },
+    {
+      "code": "TIGO",
+      "name": "TIGO",
+      "market": "US"
+    },
+    {
+      "code": "TJX",
+      "name": "TJX",
+      "market": "US"
+    },
+    {
+      "code": "TMO",
+      "name": "TMO",
+      "market": "US"
+    },
+    {
+      "code": "TMUS",
+      "name": "TMUS",
+      "market": "US"
+    },
+    {
+      "code": "TPR",
+      "name": "TPR",
+      "market": "US"
+    },
+    {
+      "code": "TRGP",
+      "name": "TRGP",
+      "market": "US"
+    },
+    {
+      "code": "TRI",
+      "name": "TRI",
+      "market": "US"
+    },
+    {
+      "code": "TRMB",
+      "name": "TRMB",
+      "market": "US"
+    },
+    {
+      "code": "TROW",
+      "name": "TROW",
+      "market": "US"
+    },
+    {
+      "code": "TRV",
+      "name": "TRV",
+      "market": "US"
+    },
+    {
+      "code": "TSCO",
+      "name": "TSCO",
+      "market": "US"
+    },
+    {
+      "code": "TSLA",
+      "name": "TSLA",
+      "market": "US"
+    },
+    {
+      "code": "TSN",
+      "name": "TSN",
+      "market": "US"
+    },
+    {
+      "code": "TTWO",
+      "name": "TTWO",
+      "market": "US"
+    },
+    {
+      "code": "TXN",
+      "name": "TXN",
+      "market": "US"
+    },
+    {
+      "code": "TXT",
+      "name": "TXT",
+      "market": "US"
+    },
+    {
+      "code": "TYL",
+      "name": "TYL",
+      "market": "US"
+    },
+    {
+      "code": "UAL",
+      "name": "UAL",
+      "market": "US"
+    },
+    {
+      "code": "UBER",
+      "name": "UBER",
+      "market": "US"
+    },
+    {
+      "code": "UDR",
+      "name": "UDR",
+      "market": "US"
+    },
+    {
+      "code": "UHS",
+      "name": "UHS",
+      "market": "US"
+    },
+    {
+      "code": "ULTA",
+      "name": "ULTA",
+      "market": "US"
+    },
+    {
+      "code": "UNH",
+      "name": "UNH",
+      "market": "US"
+    },
+    {
+      "code": "UNP",
+      "name": "UNP",
+      "market": "US"
+    },
+    {
+      "code": "UPS",
+      "name": "UPS",
+      "market": "US"
+    },
+    {
+      "code": "URI",
+      "name": "URI",
+      "market": "US"
+    },
+    {
+      "code": "USB",
+      "name": "USB",
+      "market": "US"
+    },
+    {
+      "code": "V",
+      "name": "V",
+      "market": "US"
+    },
+    {
+      "code": "VICI",
+      "name": "VICI",
+      "market": "US"
+    },
+    {
+      "code": "VLO",
+      "name": "VLO",
+      "market": "US"
+    },
+    {
+      "code": "VLTO",
+      "name": "VLTO",
+      "market": "US"
+    },
+    {
+      "code": "VMC",
+      "name": "VMC",
+      "market": "US"
+    },
+    {
+      "code": "VRSK",
+      "name": "VRSK",
+      "market": "US"
+    },
+    {
+      "code": "VRTX",
+      "name": "VRTX",
+      "market": "US"
+    },
+    {
+      "code": "VTR",
+      "name": "VTR",
+      "market": "US"
+    },
+    {
+      "code": "VTRS",
+      "name": "VTRS",
+      "market": "US"
+    },
+    {
+      "code": "VZ",
+      "name": "VZ",
+      "market": "US"
+    },
+    {
+      "code": "WAB",
+      "name": "WAB",
+      "market": "US"
+    },
+    {
+      "code": "WAL",
+      "name": "WAL",
+      "market": "US"
+    },
+    {
+      "code": "WAT",
+      "name": "WAT",
+      "market": "US"
+    },
+    {
+      "code": "WBA",
+      "name": "WBA",
+      "market": "US"
+    },
+    {
+      "code": "WBD",
+      "name": "WBD",
+      "market": "US"
+    },
+    {
+      "code": "WDAY",
+      "name": "WDAY",
+      "market": "US"
+    },
+    {
+      "code": "WDC",
+      "name": "WDC",
+      "market": "US"
+    },
+    {
+      "code": "WEC",
+      "name": "WEC",
+      "market": "US"
+    },
+    {
+      "code": "WELL",
+      "name": "WELL",
+      "market": "US"
+    },
+    {
+      "code": "WFC",
+      "name": "WFC",
+      "market": "US"
+    },
+    {
+      "code": "WHR",
+      "name": "WHR",
+      "market": "US"
+    },
+    {
+      "code": "WING",
+      "name": "WING",
+      "market": "US"
+    },
+    {
+      "code": "WM",
+      "name": "WM",
+      "market": "US"
+    },
+    {
+      "code": "WMB",
+      "name": "WMB",
+      "market": "US"
+    },
+    {
+      "code": "WMS",
+      "name": "WMS",
+      "market": "US"
+    },
+    {
+      "code": "WMT",
+      "name": "WMT",
+      "market": "US"
+    },
+    {
+      "code": "WPC",
+      "name": "WPC",
+      "market": "US"
+    },
+    {
+      "code": "WRB",
+      "name": "WRB",
+      "market": "US"
+    },
+    {
+      "code": "WS",
+      "name": "WS",
+      "market": "US"
+    },
+    {
+      "code": "WSM",
+      "name": "WSM",
+      "market": "US"
+    },
+    {
+      "code": "WST",
+      "name": "WST",
+      "market": "US"
+    },
+    {
+      "code": "WTRG",
+      "name": "WTRG",
+      "market": "US"
+    },
+    {
+      "code": "WTW",
+      "name": "WTW",
+      "market": "US"
+    },
+    {
+      "code": "WU",
+      "name": "WU",
+      "market": "US"
+    },
+    {
+      "code": "WY",
+      "name": "WY",
+      "market": "US"
+    },
+    {
+      "code": "WYNN",
+      "name": "WYNN",
+      "market": "US"
+    },
+    {
+      "code": "XEL",
+      "name": "XEL",
+      "market": "US"
+    },
+    {
+      "code": "XOM",
+      "name": "XOM",
+      "market": "US"
+    },
+    {
+      "code": "XPO",
+      "name": "XPO",
+      "market": "US"
+    },
+    {
+      "code": "XRAY",
+      "name": "XRAY",
+      "market": "US"
+    },
+    {
+      "code": "XYL",
+      "name": "XYL",
+      "market": "US"
+    },
+    {
+      "code": "XYZ",
+      "name": "XYZ",
+      "market": "US"
+    },
+    {
+      "code": "YUM",
+      "name": "YUM",
+      "market": "US"
+    },
+    {
+      "code": "ZBH",
+      "name": "ZBH",
+      "market": "US"
+    },
+    {
+      "code": "ZBRA",
+      "name": "ZBRA",
+      "market": "US"
+    },
+    {
+      "code": "ZION",
+      "name": "ZION",
+      "market": "US"
+    },
+    {
+      "code": "ZM",
+      "name": "ZM",
+      "market": "US"
+    },
+    {
+      "code": "ZS",
+      "name": "ZS",
+      "market": "US"
+    }
+  ]
+}

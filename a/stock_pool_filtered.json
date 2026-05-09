@@ -1,0 +1,7118 @@
+{
+  "name": "核心运算池(A股)",
+  "stocks": [
+    {
+      "code": "601939",
+      "name": "建设银行",
+      "market": "A"
+    },
+    {
+      "code": "601288",
+      "name": "农业银行",
+      "market": "A"
+    },
+    {
+      "code": "601857",
+      "name": "中国石油",
+      "market": "A"
+    },
+    {
+      "code": "300750",
+      "name": "宁德时代",
+      "market": "A"
+    },
+    {
+      "code": "600941",
+      "name": "中国移动",
+      "market": "A"
+    },
+    {
+      "code": "600938",
+      "name": "中国海油",
+      "market": "A"
+    },
+    {
+      "code": "601988",
+      "name": "中国银行",
+      "market": "A"
+    },
+    {
+      "code": "600519",
+      "name": "贵州茅台",
+      "market": "A"
+    },
+    {
+      "code": "601138",
+      "name": "工业富联",
+      "market": "A"
+    },
+    {
+      "code": "601318",
+      "name": "中国平安",
+      "market": "A"
+    },
+    {
+      "code": "601628",
+      "name": "中国人寿",
+      "market": "A"
+    },
+    {
+      "code": "601088",
+      "name": "中国神华",
+      "market": "A"
+    },
+    {
+      "code": "688981",
+      "name": "中芯国际",
+      "market": "A"
+    },
+    {
+      "code": "300308",
+      "name": "中际旭创",
+      "market": "A"
+    },
+    {
+      "code": "600036",
+      "name": "招商银行",
+      "market": "A"
+    },
+    {
+      "code": "002594",
+      "name": "比亚迪",
+      "market": "A"
+    },
+    {
+      "code": "601899",
+      "name": "紫金矿业",
+      "market": "A"
+    },
+    {
+      "code": "688041",
+      "name": "海光信息",
+      "market": "A"
+    },
+    {
+      "code": "688256",
+      "name": "寒武纪",
+      "market": "A"
+    },
+    {
+      "code": "600900",
+      "name": "长江电力",
+      "market": "A"
+    },
+    {
+      "code": "600028",
+      "name": "中国石化",
+      "market": "A"
+    },
+    {
+      "code": "000333",
+      "name": "美的集团",
+      "market": "A"
+    },
+    {
+      "code": "601658",
+      "name": "邮储银行",
+      "market": "A"
+    },
+    {
+      "code": "601328",
+      "name": "交通银行",
+      "market": "A"
+    },
+    {
+      "code": "601728",
+      "name": "中国电信",
+      "market": "A"
+    },
+    {
+      "code": "300502",
+      "name": "新易盛",
+      "market": "A"
+    },
+    {
+      "code": "002475",
+      "name": "立讯精密",
+      "market": "A"
+    },
+    {
+      "code": "601998",
+      "name": "中信银行",
+      "market": "A"
+    },
+    {
+      "code": "600030",
+      "name": "中信证券",
+      "market": "A"
+    },
+    {
+      "code": "603993",
+      "name": "洛阳钼业",
+      "market": "A"
+    },
+    {
+      "code": "002371",
+      "name": "北方华创",
+      "market": "A"
+    },
+    {
+      "code": "601166",
+      "name": "兴业银行",
+      "market": "A"
+    },
+    {
+      "code": "688235",
+      "name": "百济神州",
+      "market": "A"
+    },
+    {
+      "code": "002384",
+      "name": "东山精密",
+      "market": "A"
+    },
+    {
+      "code": "000858",
+      "name": "五 粮 液",
+      "market": "A"
+    },
+    {
+      "code": "601601",
+      "name": "中国太保",
+      "market": "A"
+    },
+    {
+      "code": "600276",
+      "name": "恒瑞医药",
+      "market": "A"
+    },
+    {
+      "code": "002415",
+      "name": "海康威视",
+      "market": "A"
+    },
+    {
+      "code": "300059",
+      "name": "东方财富",
+      "market": "A"
+    },
+    {
+      "code": "603259",
+      "name": "药明康德",
+      "market": "A"
+    },
+    {
+      "code": "300476",
+      "name": "胜宏科技",
+      "market": "A"
+    },
+    {
+      "code": "002379",
+      "name": "宏桥控股",
+      "market": "A"
+    },
+    {
+      "code": "601319",
+      "name": "中国人保",
+      "market": "A"
+    },
+    {
+      "code": "600150",
+      "name": "中国船舶",
+      "market": "A"
+    },
+    {
+      "code": "600000",
+      "name": "浦发银行",
+      "market": "A"
+    },
+    {
+      "code": "601869",
+      "name": "长飞光纤",
+      "market": "A"
+    },
+    {
+      "code": "000338",
+      "name": "潍柴动力",
+      "market": "A"
+    },
+    {
+      "code": "300274",
+      "name": "阳光电源",
+      "market": "A"
+    },
+    {
+      "code": "601211",
+      "name": "国泰海通",
+      "market": "A"
+    },
+    {
+      "code": "600309",
+      "name": "万华化学",
+      "market": "A"
+    },
+    {
+      "code": "688347",
+      "name": "华虹公司",
+      "market": "A"
+    },
+    {
+      "code": "300394",
+      "name": "天孚通信",
+      "market": "A"
+    },
+    {
+      "code": "002714",
+      "name": "牧原股份",
+      "market": "A"
+    },
+    {
+      "code": "688008",
+      "name": "澜起科技",
+      "market": "A"
+    },
+    {
+      "code": "688012",
+      "name": "中微公司",
+      "market": "A"
+    },
+    {
+      "code": "601225",
+      "name": "陕西煤业",
+      "market": "A"
+    },
+    {
+      "code": "601898",
+      "name": "中煤能源",
+      "market": "A"
+    },
+    {
+      "code": "603986",
+      "name": "兆易创新",
+      "market": "A"
+    },
+    {
+      "code": "601816",
+      "name": "京沪高铁",
+      "market": "A"
+    },
+    {
+      "code": "003816",
+      "name": "中国广核",
+      "market": "A"
+    },
+    {
+      "code": "600188",
+      "name": "兖矿能源",
+      "market": "A"
+    },
+    {
+      "code": "603288",
+      "name": "海天味业",
+      "market": "A"
+    },
+    {
+      "code": "002916",
+      "name": "深南电路",
+      "market": "A"
+    },
+    {
+      "code": "000651",
+      "name": "格力电器",
+      "market": "A"
+    },
+    {
+      "code": "000001",
+      "name": "平安银行",
+      "market": "A"
+    },
+    {
+      "code": "600989",
+      "name": "宝丰能源",
+      "market": "A"
+    },
+    {
+      "code": "601919",
+      "name": "中远海控",
+      "market": "A"
+    },
+    {
+      "code": "002142",
+      "name": "宁波银行",
+      "market": "A"
+    },
+    {
+      "code": "600406",
+      "name": "国电南瑞",
+      "market": "A"
+    },
+    {
+      "code": "000792",
+      "name": "盐湖股份",
+      "market": "A"
+    },
+    {
+      "code": "300760",
+      "name": "迈瑞医疗",
+      "market": "A"
+    },
+    {
+      "code": "601600",
+      "name": "中国铝业",
+      "market": "A"
+    },
+    {
+      "code": "600919",
+      "name": "江苏银行",
+      "market": "A"
+    },
+    {
+      "code": "002050",
+      "name": "三花智控",
+      "market": "A"
+    },
+    {
+      "code": "002463",
+      "name": "沪电股份",
+      "market": "A"
+    },
+    {
+      "code": "601668",
+      "name": "中国建筑",
+      "market": "A"
+    },
+    {
+      "code": "301308",
+      "name": "江波龙",
+      "market": "A"
+    },
+    {
+      "code": "601336",
+      "name": "新华保险",
+      "market": "A"
+    },
+    {
+      "code": "600690",
+      "name": "海尔智家",
+      "market": "A"
+    },
+    {
+      "code": "600183",
+      "name": "生益科技",
+      "market": "A"
+    },
+    {
+      "code": "600111",
+      "name": "北方稀土",
+      "market": "A"
+    },
+    {
+      "code": "300124",
+      "name": "汇川技术",
+      "market": "A"
+    },
+    {
+      "code": "002460",
+      "name": "赣锋锂业",
+      "market": "A"
+    },
+    {
+      "code": "600031",
+      "name": "三一重工",
+      "market": "A"
+    },
+    {
+      "code": "300033",
+      "name": "同花顺",
+      "market": "A"
+    },
+    {
+      "code": "002352",
+      "name": "顺丰控股",
+      "market": "A"
+    },
+    {
+      "code": "000063",
+      "name": "中兴通讯",
+      "market": "A"
+    },
+    {
+      "code": "601818",
+      "name": "光大银行",
+      "market": "A"
+    },
+    {
+      "code": "601985",
+      "name": "中国核电",
+      "market": "A"
+    },
+    {
+      "code": "302132",
+      "name": "中航成飞",
+      "market": "A"
+    },
+    {
+      "code": "601066",
+      "name": "中信建投",
+      "market": "A"
+    },
+    {
+      "code": "600487",
+      "name": "亨通光电",
+      "market": "A"
+    },
+    {
+      "code": "601688",
+      "name": "华泰证券",
+      "market": "A"
+    },
+    {
+      "code": "600887",
+      "name": "伊利股份",
+      "market": "A"
+    },
+    {
+      "code": "600809",
+      "name": "山西汾酒",
+      "market": "A"
+    },
+    {
+      "code": "601766",
+      "name": "中国中车",
+      "market": "A"
+    },
+    {
+      "code": "601633",
+      "name": "长城汽车",
+      "market": "A"
+    },
+    {
+      "code": "002938",
+      "name": "鹏鼎控股",
+      "market": "A"
+    },
+    {
+      "code": "601995",
+      "name": "中金公司",
+      "market": "A"
+    },
+    {
+      "code": "000776",
+      "name": "广发证券",
+      "market": "A"
+    },
+    {
+      "code": "300408",
+      "name": "三环集团",
+      "market": "A"
+    },
+    {
+      "code": "300014",
+      "name": "亿纬锂能",
+      "market": "A"
+    },
+    {
+      "code": "600016",
+      "name": "民生银行",
+      "market": "A"
+    },
+    {
+      "code": "002028",
+      "name": "思源电气",
+      "market": "A"
+    },
+    {
+      "code": "600346",
+      "name": "恒力石化",
+      "market": "A"
+    },
+    {
+      "code": "600547",
+      "name": "山东黄金",
+      "market": "A"
+    },
+    {
+      "code": "300442",
+      "name": "润泽科技",
+      "market": "A"
+    },
+    {
+      "code": "600362",
+      "name": "江西铜业",
+      "market": "A"
+    },
+    {
+      "code": "601698",
+      "name": "中国卫通",
+      "market": "A"
+    },
+    {
+      "code": "600660",
+      "name": "福耀玻璃",
+      "market": "A"
+    },
+    {
+      "code": "600104",
+      "name": "上汽集团",
+      "market": "A"
+    },
+    {
+      "code": "000725",
+      "name": "京东方Ａ",
+      "market": "A"
+    },
+    {
+      "code": "002353",
+      "name": "杰瑞股份",
+      "market": "A"
+    },
+    {
+      "code": "601127",
+      "name": "赛力斯",
+      "market": "A"
+    },
+    {
+      "code": "688521",
+      "name": "芯原股份",
+      "market": "A"
+    },
+    {
+      "code": "600176",
+      "name": "中国巨石",
+      "market": "A"
+    },
+    {
+      "code": "603019",
+      "name": "中科曙光",
+      "market": "A"
+    },
+    {
+      "code": "688525",
+      "name": "佰维存储",
+      "market": "A"
+    },
+    {
+      "code": "603268",
+      "name": "松发股份",
+      "market": "A"
+    },
+    {
+      "code": "605117",
+      "name": "德业股份",
+      "market": "A"
+    },
+    {
+      "code": "601009",
+      "name": "南京银行",
+      "market": "A"
+    },
+    {
+      "code": "601872",
+      "name": "招商轮船",
+      "market": "A"
+    },
+    {
+      "code": "000568",
+      "name": "泸州老窖",
+      "market": "A"
+    },
+    {
+      "code": "000408",
+      "name": "藏格矿业",
+      "market": "A"
+    },
+    {
+      "code": "601881",
+      "name": "中国银河",
+      "market": "A"
+    },
+    {
+      "code": "300433",
+      "name": "蓝思科技",
+      "market": "A"
+    },
+    {
+      "code": "600089",
+      "name": "特变电工",
+      "market": "A"
+    },
+    {
+      "code": "600875",
+      "name": "东方电气",
+      "market": "A"
+    },
+    {
+      "code": "002466",
+      "name": "天齐锂业",
+      "market": "A"
+    },
+    {
+      "code": "600050",
+      "name": "中国联通",
+      "market": "A"
+    },
+    {
+      "code": "601100",
+      "name": "恒立液压",
+      "market": "A"
+    },
+    {
+      "code": "600999",
+      "name": "招商证券",
+      "market": "A"
+    },
+    {
+      "code": "688702",
+      "name": "盛科通信-U",
+      "market": "A"
+    },
+    {
+      "code": "002493",
+      "name": "荣盛石化",
+      "market": "A"
+    },
+    {
+      "code": "600019",
+      "name": "宝钢股份",
+      "market": "A"
+    },
+    {
+      "code": "600760",
+      "name": "中航沈飞",
+      "market": "A"
+    },
+    {
+      "code": "300857",
+      "name": "协创数据",
+      "market": "A"
+    },
+    {
+      "code": "688498",
+      "name": "源杰科技",
+      "market": "A"
+    },
+    {
+      "code": "688072",
+      "name": "拓荆科技",
+      "market": "A"
+    },
+    {
+      "code": "000657",
+      "name": "中钨高新",
+      "market": "A"
+    },
+    {
+      "code": "601229",
+      "name": "上海银行",
+      "market": "A"
+    },
+    {
+      "code": "601888",
+      "name": "中国中免",
+      "market": "A"
+    },
+    {
+      "code": "001309",
+      "name": "德明利",
+      "market": "A"
+    },
+    {
+      "code": "603501",
+      "name": "豪威集团",
+      "market": "A"
+    },
+    {
+      "code": "600489",
+      "name": "中金黄金",
+      "market": "A"
+    },
+    {
+      "code": "600118",
+      "name": "中国卫星",
+      "market": "A"
+    },
+    {
+      "code": "000988",
+      "name": "华工科技",
+      "market": "A"
+    },
+    {
+      "code": "603799",
+      "name": "华友钴业",
+      "market": "A"
+    },
+    {
+      "code": "600893",
+      "name": "航发动力",
+      "market": "A"
+    },
+    {
+      "code": "601727",
+      "name": "上海电气",
+      "market": "A"
+    },
+    {
+      "code": "600010",
+      "name": "包钢股份",
+      "market": "A"
+    },
+    {
+      "code": "601868",
+      "name": "中国能建",
+      "market": "A"
+    },
+    {
+      "code": "002709",
+      "name": "天赐材料",
+      "market": "A"
+    },
+    {
+      "code": "002281",
+      "name": "光迅科技",
+      "market": "A"
+    },
+    {
+      "code": "601390",
+      "name": "中国中铁",
+      "market": "A"
+    },
+    {
+      "code": "601012",
+      "name": "隆基绿能",
+      "market": "A"
+    },
+    {
+      "code": "600926",
+      "name": "杭州银行",
+      "market": "A"
+    },
+    {
+      "code": "688111",
+      "name": "金山办公",
+      "market": "A"
+    },
+    {
+      "code": "601111",
+      "name": "中国国航",
+      "market": "A"
+    },
+    {
+      "code": "002230",
+      "name": "科大讯飞",
+      "market": "A"
+    },
+    {
+      "code": "002202",
+      "name": "金风科技",
+      "market": "A"
+    },
+    {
+      "code": "000617",
+      "name": "中油资本",
+      "market": "A"
+    },
+    {
+      "code": "603296",
+      "name": "华勤技术",
+      "market": "A"
+    },
+    {
+      "code": "600522",
+      "name": "中天科技",
+      "market": "A"
+    },
+    {
+      "code": "000425",
+      "name": "徐工机械",
+      "market": "A"
+    },
+    {
+      "code": "603256",
+      "name": "宏和科技",
+      "market": "A"
+    },
+    {
+      "code": "002602",
+      "name": "世纪华通",
+      "market": "A"
+    },
+    {
+      "code": "600673",
+      "name": "东阳光",
+      "market": "A"
+    },
+    {
+      "code": "600026",
+      "name": "中远海能",
+      "market": "A"
+    },
+    {
+      "code": "300604",
+      "name": "长川科技",
+      "market": "A"
+    },
+    {
+      "code": "605499",
+      "name": "东鹏饮料",
+      "market": "A"
+    },
+    {
+      "code": "601169",
+      "name": "北京银行",
+      "market": "A"
+    },
+    {
+      "code": "600011",
+      "name": "华能国际",
+      "market": "A"
+    },
+    {
+      "code": "600585",
+      "name": "海螺水泥",
+      "market": "A"
+    },
+    {
+      "code": "000807",
+      "name": "云铝股份",
+      "market": "A"
+    },
+    {
+      "code": "002736",
+      "name": "国信证券",
+      "market": "A"
+    },
+    {
+      "code": "600418",
+      "name": "江淮汽车",
+      "market": "A"
+    },
+    {
+      "code": "600886",
+      "name": "国投电力",
+      "market": "A"
+    },
+    {
+      "code": "601689",
+      "name": "拓普集团",
+      "market": "A"
+    },
+    {
+      "code": "300498",
+      "name": "温氏股份",
+      "market": "A"
+    },
+    {
+      "code": "000977",
+      "name": "浪潮信息",
+      "market": "A"
+    },
+    {
+      "code": "600015",
+      "name": "华夏银行",
+      "market": "A"
+    },
+    {
+      "code": "002008",
+      "name": "大族激光",
+      "market": "A"
+    },
+    {
+      "code": "601006",
+      "name": "大秦铁路",
+      "market": "A"
+    },
+    {
+      "code": "002600",
+      "name": "领益智造",
+      "market": "A"
+    },
+    {
+      "code": "002001",
+      "name": "新 和 成",
+      "market": "A"
+    },
+    {
+      "code": "002080",
+      "name": "中材科技",
+      "market": "A"
+    },
+    {
+      "code": "300015",
+      "name": "爱尔眼科",
+      "market": "A"
+    },
+    {
+      "code": "600029",
+      "name": "南方航空",
+      "market": "A"
+    },
+    {
+      "code": "600160",
+      "name": "巨化股份",
+      "market": "A"
+    },
+    {
+      "code": "301377",
+      "name": "鼎泰高科",
+      "market": "A"
+    },
+    {
+      "code": "002648",
+      "name": "卫星化学",
+      "market": "A"
+    },
+    {
+      "code": "600115",
+      "name": "中国东航",
+      "market": "A"
+    },
+    {
+      "code": "002837",
+      "name": "英维克",
+      "market": "A"
+    },
+    {
+      "code": "601669",
+      "name": "中国电建",
+      "market": "A"
+    },
+    {
+      "code": "300136",
+      "name": "信维通信",
+      "market": "A"
+    },
+    {
+      "code": "300450",
+      "name": "先导智能",
+      "market": "A"
+    },
+    {
+      "code": "000538",
+      "name": "云南白药",
+      "market": "A"
+    },
+    {
+      "code": "601231",
+      "name": "环旭电子",
+      "market": "A"
+    },
+    {
+      "code": "000625",
+      "name": "长安汽车",
+      "market": "A"
+    },
+    {
+      "code": "300390",
+      "name": "天华新能",
+      "market": "A"
+    },
+    {
+      "code": "600549",
+      "name": "厦门钨业",
+      "market": "A"
+    },
+    {
+      "code": "000938",
+      "name": "紫光股份",
+      "market": "A"
+    },
+    {
+      "code": "300475",
+      "name": "香农芯创",
+      "market": "A"
+    },
+    {
+      "code": "002027",
+      "name": "分众传媒",
+      "market": "A"
+    },
+    {
+      "code": "601186",
+      "name": "中国铁建",
+      "market": "A"
+    },
+    {
+      "code": "688271",
+      "name": "联影医疗",
+      "market": "A"
+    },
+    {
+      "code": "301200",
+      "name": "大族数控",
+      "market": "A"
+    },
+    {
+      "code": "688183",
+      "name": "生益电子",
+      "market": "A"
+    },
+    {
+      "code": "600482",
+      "name": "中国动力",
+      "market": "A"
+    },
+    {
+      "code": "002241",
+      "name": "歌尔股份",
+      "market": "A"
+    },
+    {
+      "code": "601179",
+      "name": "中国西电",
+      "market": "A"
+    },
+    {
+      "code": "301358",
+      "name": "湖南裕能",
+      "market": "A"
+    },
+    {
+      "code": "000100",
+      "name": "TCL科技",
+      "market": "A"
+    },
+    {
+      "code": "000301",
+      "name": "东方盛虹",
+      "market": "A"
+    },
+    {
+      "code": "600584",
+      "name": "长电科技",
+      "market": "A"
+    },
+    {
+      "code": "002156",
+      "name": "通富微电",
+      "market": "A"
+    },
+    {
+      "code": "002625",
+      "name": "光启技术",
+      "market": "A"
+    },
+    {
+      "code": "600600",
+      "name": "青岛啤酒",
+      "market": "A"
+    },
+    {
+      "code": "600436",
+      "name": "片仔癀",
+      "market": "A"
+    },
+    {
+      "code": "002812",
+      "name": "恩捷股份",
+      "market": "A"
+    },
+    {
+      "code": "000630",
+      "name": "铜陵有色",
+      "market": "A"
+    },
+    {
+      "code": "001389",
+      "name": "广合科技",
+      "market": "A"
+    },
+    {
+      "code": "601991",
+      "name": "大唐发电",
+      "market": "A"
+    },
+    {
+      "code": "600795",
+      "name": "国电电力",
+      "market": "A"
+    },
+    {
+      "code": "600879",
+      "name": "航天电子",
+      "market": "A"
+    },
+    {
+      "code": "300757",
+      "name": "罗博特科",
+      "market": "A"
+    },
+    {
+      "code": "001203",
+      "name": "大中矿业",
+      "market": "A"
+    },
+    {
+      "code": "001979",
+      "name": "招商蛇口",
+      "market": "A"
+    },
+    {
+      "code": "600426",
+      "name": "华鲁恒升",
+      "market": "A"
+    },
+    {
+      "code": "601360",
+      "name": "三六零",
+      "market": "A"
+    },
+    {
+      "code": "601838",
+      "name": "成都银行",
+      "market": "A"
+    },
+    {
+      "code": "002311",
+      "name": "海大集团",
+      "market": "A"
+    },
+    {
+      "code": "603659",
+      "name": "璞泰来",
+      "market": "A"
+    },
+    {
+      "code": "301165",
+      "name": "锐捷网络",
+      "market": "A"
+    },
+    {
+      "code": "600958",
+      "name": "东方证券",
+      "market": "A"
+    },
+    {
+      "code": "600066",
+      "name": "宇通客车",
+      "market": "A"
+    },
+    {
+      "code": "603195",
+      "name": "公牛集团",
+      "market": "A"
+    },
+    {
+      "code": "002532",
+      "name": "天山铝业",
+      "market": "A"
+    },
+    {
+      "code": "000426",
+      "name": "兴业银锡",
+      "market": "A"
+    },
+    {
+      "code": "002179",
+      "name": "中航光电",
+      "market": "A"
+    },
+    {
+      "code": "600438",
+      "name": "通威股份",
+      "market": "A"
+    },
+    {
+      "code": "603893",
+      "name": "瑞芯微",
+      "market": "A"
+    },
+    {
+      "code": "688396",
+      "name": "华润微",
+      "market": "A"
+    },
+    {
+      "code": "688082",
+      "name": "盛美上海",
+      "market": "A"
+    },
+    {
+      "code": "300548",
+      "name": "长芯博创",
+      "market": "A"
+    },
+    {
+      "code": "688047",
+      "name": "龙芯中科",
+      "market": "A"
+    },
+    {
+      "code": "600703",
+      "name": "三安光电",
+      "market": "A"
+    },
+    {
+      "code": "600048",
+      "name": "保利发展",
+      "market": "A"
+    },
+    {
+      "code": "688375",
+      "name": "国博电子",
+      "market": "A"
+    },
+    {
+      "code": "002128",
+      "name": "电投能源",
+      "market": "A"
+    },
+    {
+      "code": "000975",
+      "name": "山金国际",
+      "market": "A"
+    },
+    {
+      "code": "600988",
+      "name": "赤峰黄金",
+      "market": "A"
+    },
+    {
+      "code": "600233",
+      "name": "圆通速递",
+      "market": "A"
+    },
+    {
+      "code": "000933",
+      "name": "神火股份",
+      "market": "A"
+    },
+    {
+      "code": "688331",
+      "name": "荣昌生物",
+      "market": "A"
+    },
+    {
+      "code": "600415",
+      "name": "小商品城",
+      "market": "A"
+    },
+    {
+      "code": "601168",
+      "name": "西部矿业",
+      "market": "A"
+    },
+    {
+      "code": "688126",
+      "name": "沪硅产业",
+      "market": "A"
+    },
+    {
+      "code": "000039",
+      "name": "中集集团",
+      "market": "A"
+    },
+    {
+      "code": "601877",
+      "name": "正泰电器",
+      "market": "A"
+    },
+    {
+      "code": "688387",
+      "name": "信科移动-U",
+      "market": "A"
+    },
+    {
+      "code": "688120",
+      "name": "华海清科",
+      "market": "A"
+    },
+    {
+      "code": "301526",
+      "name": "国际复材",
+      "market": "A"
+    },
+    {
+      "code": "601788",
+      "name": "光大证券",
+      "market": "A"
+    },
+    {
+      "code": "000066",
+      "name": "中国长城",
+      "market": "A"
+    },
+    {
+      "code": "603228",
+      "name": "景旺电子",
+      "market": "A"
+    },
+    {
+      "code": "688361",
+      "name": "中科飞测",
+      "market": "A"
+    },
+    {
+      "code": "688002",
+      "name": "睿创微纳",
+      "market": "A"
+    },
+    {
+      "code": "002851",
+      "name": "麦格米特",
+      "market": "A"
+    },
+    {
+      "code": "300751",
+      "name": "迈为股份",
+      "market": "A"
+    },
+    {
+      "code": "688110",
+      "name": "东芯股份",
+      "market": "A"
+    },
+    {
+      "code": "688313",
+      "name": "仕佳光子",
+      "market": "A"
+    },
+    {
+      "code": "600845",
+      "name": "宝信软件",
+      "market": "A"
+    },
+    {
+      "code": "000703",
+      "name": "恒逸石化",
+      "market": "A"
+    },
+    {
+      "code": "002074",
+      "name": "国轩高科",
+      "market": "A"
+    },
+    {
+      "code": "000157",
+      "name": "中联重科",
+      "market": "A"
+    },
+    {
+      "code": "688249",
+      "name": "晶合集成",
+      "market": "A"
+    },
+    {
+      "code": "002049",
+      "name": "紫光国微",
+      "market": "A"
+    },
+    {
+      "code": "301217",
+      "name": "铜冠铜箔",
+      "market": "A"
+    },
+    {
+      "code": "688223",
+      "name": "晶科能源",
+      "market": "A"
+    },
+    {
+      "code": "002738",
+      "name": "中矿资源",
+      "market": "A"
+    },
+    {
+      "code": "300919",
+      "name": "中伟新材",
+      "market": "A"
+    },
+    {
+      "code": "688629",
+      "name": "华丰科技",
+      "market": "A"
+    },
+    {
+      "code": "300223",
+      "name": "北京君正",
+      "market": "A"
+    },
+    {
+      "code": "688036",
+      "name": "传音控股",
+      "market": "A"
+    },
+    {
+      "code": "600498",
+      "name": "烽火通信",
+      "market": "A"
+    },
+    {
+      "code": "688048",
+      "name": "长光华芯",
+      "market": "A"
+    },
+    {
+      "code": "300866",
+      "name": "安克创新",
+      "market": "A"
+    },
+    {
+      "code": "688777",
+      "name": "中控技术",
+      "market": "A"
+    },
+    {
+      "code": "600196",
+      "name": "复星医药",
+      "market": "A"
+    },
+    {
+      "code": "300418",
+      "name": "昆仑万维",
+      "market": "A"
+    },
+    {
+      "code": "601958",
+      "name": "金钼股份",
+      "market": "A"
+    },
+    {
+      "code": "002653",
+      "name": "海思科",
+      "market": "A"
+    },
+    {
+      "code": "000768",
+      "name": "中航西飞",
+      "market": "A"
+    },
+    {
+      "code": "300058",
+      "name": "蓝色光标",
+      "market": "A"
+    },
+    {
+      "code": "600096",
+      "name": "云天化",
+      "market": "A"
+    },
+    {
+      "code": "002414",
+      "name": "高德红外",
+      "market": "A"
+    },
+    {
+      "code": "600221",
+      "name": "海航控股",
+      "market": "A"
+    },
+    {
+      "code": "688172",
+      "name": "燕东微",
+      "market": "A"
+    },
+    {
+      "code": "600105",
+      "name": "永鼎股份",
+      "market": "A"
+    },
+    {
+      "code": "600372",
+      "name": "中航机载",
+      "market": "A"
+    },
+    {
+      "code": "603083",
+      "name": "剑桥科技",
+      "market": "A"
+    },
+    {
+      "code": "300803",
+      "name": "指南针",
+      "market": "A"
+    },
+    {
+      "code": "300054",
+      "name": "鼎龙股份",
+      "market": "A"
+    },
+    {
+      "code": "300620",
+      "name": "光库科技",
+      "market": "A"
+    },
+    {
+      "code": "688027",
+      "name": "国盾量子",
+      "market": "A"
+    },
+    {
+      "code": "002920",
+      "name": "德赛西威",
+      "market": "A"
+    },
+    {
+      "code": "600219",
+      "name": "南山铝业",
+      "market": "A"
+    },
+    {
+      "code": "000960",
+      "name": "锡业股份",
+      "market": "A"
+    },
+    {
+      "code": "002558",
+      "name": "巨人网络",
+      "market": "A"
+    },
+    {
+      "code": "000688",
+      "name": "国城矿业",
+      "market": "A"
+    },
+    {
+      "code": "300395",
+      "name": "菲利华",
+      "market": "A"
+    },
+    {
+      "code": "600580",
+      "name": "卧龙电驱",
+      "market": "A"
+    },
+    {
+      "code": "688385",
+      "name": "复旦微电",
+      "market": "A"
+    },
+    {
+      "code": "002236",
+      "name": "大华股份",
+      "market": "A"
+    },
+    {
+      "code": "601901",
+      "name": "方正证券",
+      "market": "A"
+    },
+    {
+      "code": "600895",
+      "name": "张江高科",
+      "market": "A"
+    },
+    {
+      "code": "688469",
+      "name": "芯联集成-U",
+      "market": "A"
+    },
+    {
+      "code": "000831",
+      "name": "中国稀土",
+      "market": "A"
+    },
+    {
+      "code": "601212",
+      "name": "白银有色",
+      "market": "A"
+    },
+    {
+      "code": "300782",
+      "name": "卓胜微",
+      "market": "A"
+    },
+    {
+      "code": "600027",
+      "name": "华电国际",
+      "market": "A"
+    },
+    {
+      "code": "000963",
+      "name": "华东医药",
+      "market": "A"
+    },
+    {
+      "code": "002064",
+      "name": "华峰化学",
+      "market": "A"
+    },
+    {
+      "code": "600741",
+      "name": "华域汽车",
+      "market": "A"
+    },
+    {
+      "code": "300316",
+      "name": "晶盛机电",
+      "market": "A"
+    },
+    {
+      "code": "601233",
+      "name": "桐昆股份",
+      "market": "A"
+    },
+    {
+      "code": "003031",
+      "name": "中瓷电子",
+      "market": "A"
+    },
+    {
+      "code": "002240",
+      "name": "盛新锂能",
+      "market": "A"
+    },
+    {
+      "code": "300661",
+      "name": "圣邦股份",
+      "market": "A"
+    },
+    {
+      "code": "603308",
+      "name": "应流股份",
+      "market": "A"
+    },
+    {
+      "code": "000559",
+      "name": "万向钱潮",
+      "market": "A"
+    },
+    {
+      "code": "300454",
+      "name": "深信服",
+      "market": "A"
+    },
+    {
+      "code": "002487",
+      "name": "大金重工",
+      "market": "A"
+    },
+    {
+      "code": "002850",
+      "name": "科达利",
+      "market": "A"
+    },
+    {
+      "code": "688472",
+      "name": "阿特斯",
+      "market": "A"
+    },
+    {
+      "code": "301511",
+      "name": "德福科技",
+      "market": "A"
+    },
+    {
+      "code": "300037",
+      "name": "新宙邦",
+      "market": "A"
+    },
+    {
+      "code": "002422",
+      "name": "科伦药业",
+      "market": "A"
+    },
+    {
+      "code": "601377",
+      "name": "兴业证券",
+      "market": "A"
+    },
+    {
+      "code": "688295",
+      "name": "中复神鹰",
+      "market": "A"
+    },
+    {
+      "code": "600726",
+      "name": "华电能源",
+      "market": "A"
+    },
+    {
+      "code": "000973",
+      "name": "佛塑科技",
+      "market": "A"
+    },
+    {
+      "code": "688234",
+      "name": "天岳先进",
+      "market": "A"
+    },
+    {
+      "code": "002429",
+      "name": "兆驰股份",
+      "market": "A"
+    },
+    {
+      "code": "600570",
+      "name": "恒生电子",
+      "market": "A"
+    },
+    {
+      "code": "601117",
+      "name": "中国化学",
+      "market": "A"
+    },
+    {
+      "code": "603156",
+      "name": "养元饮品",
+      "market": "A"
+    },
+    {
+      "code": "301396",
+      "name": "宏景科技",
+      "market": "A"
+    },
+    {
+      "code": "000893",
+      "name": "亚钾国际",
+      "market": "A"
+    },
+    {
+      "code": "300759",
+      "name": "康龙化成",
+      "market": "A"
+    },
+    {
+      "code": "300207",
+      "name": "欣旺达",
+      "market": "A"
+    },
+    {
+      "code": "603699",
+      "name": "纽威股份",
+      "market": "A"
+    },
+    {
+      "code": "600885",
+      "name": "宏发股份",
+      "market": "A"
+    },
+    {
+      "code": "002436",
+      "name": "兴森科技",
+      "market": "A"
+    },
+    {
+      "code": "600601",
+      "name": "方正科技",
+      "market": "A"
+    },
+    {
+      "code": "601126",
+      "name": "四方股份",
+      "market": "A"
+    },
+    {
+      "code": "601777",
+      "name": "千里科技",
+      "market": "A"
+    },
+    {
+      "code": "300666",
+      "name": "江丰电子",
+      "market": "A"
+    },
+    {
+      "code": "002195",
+      "name": "岩山科技",
+      "market": "A"
+    },
+    {
+      "code": "301269",
+      "name": "华大九天",
+      "market": "A"
+    },
+    {
+      "code": "002428",
+      "name": "云南锗业",
+      "market": "A"
+    },
+    {
+      "code": "600460",
+      "name": "士兰微",
+      "market": "A"
+    },
+    {
+      "code": "688568",
+      "name": "中科星图",
+      "market": "A"
+    },
+    {
+      "code": "600021",
+      "name": "上海电力",
+      "market": "A"
+    },
+    {
+      "code": "603806",
+      "name": "福斯特",
+      "market": "A"
+    },
+    {
+      "code": "688037",
+      "name": "芯源微",
+      "market": "A"
+    },
+    {
+      "code": "000021",
+      "name": "深科技",
+      "market": "A"
+    },
+    {
+      "code": "000783",
+      "name": "长江证券",
+      "market": "A"
+    },
+    {
+      "code": "301611",
+      "name": "珂玛科技",
+      "market": "A"
+    },
+    {
+      "code": "601699",
+      "name": "潞安环能",
+      "market": "A"
+    },
+    {
+      "code": "002555",
+      "name": "三七互娱",
+      "market": "A"
+    },
+    {
+      "code": "000878",
+      "name": "云南铜业",
+      "market": "A"
+    },
+    {
+      "code": "300432",
+      "name": "富临精工",
+      "market": "A"
+    },
+    {
+      "code": "002756",
+      "name": "永兴材料",
+      "market": "A"
+    },
+    {
+      "code": "002261",
+      "name": "拓维信息",
+      "market": "A"
+    },
+    {
+      "code": "000967",
+      "name": "盈峰环境",
+      "market": "A"
+    },
+    {
+      "code": "688411",
+      "name": "海博思创",
+      "market": "A"
+    },
+    {
+      "code": "688200",
+      "name": "华峰测控",
+      "market": "A"
+    },
+    {
+      "code": "000002",
+      "name": "万  科Ａ",
+      "market": "A"
+    },
+    {
+      "code": "600331",
+      "name": "宏达股份",
+      "market": "A"
+    },
+    {
+      "code": "600378",
+      "name": "昊华科技",
+      "market": "A"
+    },
+    {
+      "code": "688099",
+      "name": "晶晨股份",
+      "market": "A"
+    },
+    {
+      "code": "002340",
+      "name": "格林美",
+      "market": "A"
+    },
+    {
+      "code": "300748",
+      "name": "金力永磁",
+      "market": "A"
+    },
+    {
+      "code": "688019",
+      "name": "安集科技",
+      "market": "A"
+    },
+    {
+      "code": "300115",
+      "name": "长盈精密",
+      "market": "A"
+    },
+    {
+      "code": "688766",
+      "name": "普冉股份",
+      "market": "A"
+    },
+    {
+      "code": "002155",
+      "name": "湖南黄金",
+      "market": "A"
+    },
+    {
+      "code": "300347",
+      "name": "泰格医药",
+      "market": "A"
+    },
+    {
+      "code": "002273",
+      "name": "水晶光电",
+      "market": "A"
+    },
+    {
+      "code": "600392",
+      "name": "盛和资源",
+      "market": "A"
+    },
+    {
+      "code": "600497",
+      "name": "驰宏锌锗",
+      "market": "A"
+    },
+    {
+      "code": "002131",
+      "name": "利欧股份",
+      "market": "A"
+    },
+    {
+      "code": "600143",
+      "name": "金发科技",
+      "market": "A"
+    },
+    {
+      "code": "600685",
+      "name": "中船防务",
+      "market": "A"
+    },
+    {
+      "code": "600699",
+      "name": "均胜电子",
+      "market": "A"
+    },
+    {
+      "code": "000987",
+      "name": "越秀资本",
+      "market": "A"
+    },
+    {
+      "code": "002185",
+      "name": "华天科技",
+      "market": "A"
+    },
+    {
+      "code": "601878",
+      "name": "浙商证券",
+      "market": "A"
+    },
+    {
+      "code": "601058",
+      "name": "赛轮轮胎",
+      "market": "A"
+    },
+    {
+      "code": "688195",
+      "name": "腾景科技",
+      "market": "A"
+    },
+    {
+      "code": "300870",
+      "name": "欧陆通",
+      "market": "A"
+    },
+    {
+      "code": "002821",
+      "name": "凯莱英",
+      "market": "A"
+    },
+    {
+      "code": "002222",
+      "name": "福晶科技",
+      "market": "A"
+    },
+    {
+      "code": "002407",
+      "name": "多氟多",
+      "market": "A"
+    },
+    {
+      "code": "603929",
+      "name": "亚翔集成",
+      "market": "A"
+    },
+    {
+      "code": "600801",
+      "name": "华新建材",
+      "market": "A"
+    },
+    {
+      "code": "300017",
+      "name": "网宿科技",
+      "market": "A"
+    },
+    {
+      "code": "002409",
+      "name": "雅克科技",
+      "market": "A"
+    },
+    {
+      "code": "300972",
+      "name": "万辰集团",
+      "market": "A"
+    },
+    {
+      "code": "603606",
+      "name": "东方电缆",
+      "market": "A"
+    },
+    {
+      "code": "300438",
+      "name": "鹏辉能源",
+      "market": "A"
+    },
+    {
+      "code": "002203",
+      "name": "海亮股份",
+      "market": "A"
+    },
+    {
+      "code": "300251",
+      "name": "光线传媒",
+      "market": "A"
+    },
+    {
+      "code": "688578",
+      "name": "艾力斯",
+      "market": "A"
+    },
+    {
+      "code": "688122",
+      "name": "西部超导",
+      "market": "A"
+    },
+    {
+      "code": "688220",
+      "name": "翱捷科技-U",
+      "market": "A"
+    },
+    {
+      "code": "688141",
+      "name": "杰华特",
+      "market": "A"
+    },
+    {
+      "code": "300373",
+      "name": "扬杰科技",
+      "market": "A"
+    },
+    {
+      "code": "600711",
+      "name": "盛屯矿业",
+      "market": "A"
+    },
+    {
+      "code": "301236",
+      "name": "软通动力",
+      "market": "A"
+    },
+    {
+      "code": "688519",
+      "name": "南亚新材",
+      "market": "A"
+    },
+    {
+      "code": "600256",
+      "name": "广汇能源",
+      "market": "A"
+    },
+    {
+      "code": "600352",
+      "name": "浙江龙盛",
+      "market": "A"
+    },
+    {
+      "code": "300672",
+      "name": "国科微",
+      "market": "A"
+    },
+    {
+      "code": "688778",
+      "name": "厦钨新能",
+      "market": "A"
+    },
+    {
+      "code": "300255",
+      "name": "常山药业",
+      "market": "A"
+    },
+    {
+      "code": "688017",
+      "name": "绿的谐波",
+      "market": "A"
+    },
+    {
+      "code": "601208",
+      "name": "东材科技",
+      "market": "A"
+    },
+    {
+      "code": "001267",
+      "name": "汇绿生态",
+      "market": "A"
+    },
+    {
+      "code": "688599",
+      "name": "天合光能",
+      "market": "A"
+    },
+    {
+      "code": "002126",
+      "name": "银轮股份",
+      "market": "A"
+    },
+    {
+      "code": "603629",
+      "name": "利通电子",
+      "market": "A"
+    },
+    {
+      "code": "300567",
+      "name": "精测电子",
+      "market": "A"
+    },
+    {
+      "code": "688146",
+      "name": "中船特气",
+      "market": "A"
+    },
+    {
+      "code": "688676",
+      "name": "金盘科技",
+      "market": "A"
+    },
+    {
+      "code": "002465",
+      "name": "海格通信",
+      "market": "A"
+    },
+    {
+      "code": "600869",
+      "name": "远东股份",
+      "market": "A"
+    },
+    {
+      "code": "600588",
+      "name": "用友网络",
+      "market": "A"
+    },
+    {
+      "code": "688180",
+      "name": "君实生物-U",
+      "market": "A"
+    },
+    {
+      "code": "600839",
+      "name": "四川长虹",
+      "market": "A"
+    },
+    {
+      "code": "000983",
+      "name": "山西焦煤",
+      "market": "A"
+    },
+    {
+      "code": "000062",
+      "name": "深圳华强",
+      "market": "A"
+    },
+    {
+      "code": "601555",
+      "name": "东吴证券",
+      "market": "A"
+    },
+    {
+      "code": "688548",
+      "name": "广钢气体",
+      "market": "A"
+    },
+    {
+      "code": "000547",
+      "name": "航天发展",
+      "market": "A"
+    },
+    {
+      "code": "002378",
+      "name": "章源钨业",
+      "market": "A"
+    },
+    {
+      "code": "688409",
+      "name": "富创精密",
+      "market": "A"
+    },
+    {
+      "code": "600515",
+      "name": "海南机场",
+      "market": "A"
+    },
+    {
+      "code": "300953",
+      "name": "震裕科技",
+      "market": "A"
+    },
+    {
+      "code": "603979",
+      "name": "金诚信",
+      "market": "A"
+    },
+    {
+      "code": "300763",
+      "name": "锦浪科技",
+      "market": "A"
+    },
+    {
+      "code": "600141",
+      "name": "兴发集团",
+      "market": "A"
+    },
+    {
+      "code": "600208",
+      "name": "衢州发展",
+      "market": "A"
+    },
+    {
+      "code": "603920",
+      "name": "世运电路",
+      "market": "A"
+    },
+    {
+      "code": "002517",
+      "name": "恺英网络",
+      "market": "A"
+    },
+    {
+      "code": "600884",
+      "name": "杉杉股份",
+      "market": "A"
+    },
+    {
+      "code": "688205",
+      "name": "德科立",
+      "market": "A"
+    },
+    {
+      "code": "000981",
+      "name": "山子高科",
+      "market": "A"
+    },
+    {
+      "code": "603379",
+      "name": "三美股份",
+      "market": "A"
+    },
+    {
+      "code": "600157",
+      "name": "永泰能源",
+      "market": "A"
+    },
+    {
+      "code": "301550",
+      "name": "斯菱智驱",
+      "market": "A"
+    },
+    {
+      "code": "300456",
+      "name": "赛微电子",
+      "market": "A"
+    },
+    {
+      "code": "601108",
+      "name": "财通证券",
+      "market": "A"
+    },
+    {
+      "code": "601162",
+      "name": "天风证券",
+      "market": "A"
+    },
+    {
+      "code": "002271",
+      "name": "东方雨虹",
+      "market": "A"
+    },
+    {
+      "code": "600499",
+      "name": "科达制造",
+      "market": "A"
+    },
+    {
+      "code": "300346",
+      "name": "南大光电",
+      "market": "A"
+    },
+    {
+      "code": "600348",
+      "name": "华阳股份",
+      "market": "A"
+    },
+    {
+      "code": "603486",
+      "name": "科沃斯",
+      "market": "A"
+    },
+    {
+      "code": "000729",
+      "name": "燕京啤酒",
+      "market": "A"
+    },
+    {
+      "code": "300339",
+      "name": "润和软件",
+      "market": "A"
+    },
+    {
+      "code": "300285",
+      "name": "国瓷材料",
+      "market": "A"
+    },
+    {
+      "code": "688728",
+      "name": "格科微",
+      "market": "A"
+    },
+    {
+      "code": "688147",
+      "name": "微导纳米",
+      "market": "A"
+    },
+    {
+      "code": "300806",
+      "name": "斯迪克",
+      "market": "A"
+    },
+    {
+      "code": "688213",
+      "name": "思特威-W",
+      "market": "A"
+    },
+    {
+      "code": "301536",
+      "name": "星宸科技",
+      "market": "A"
+    },
+    {
+      "code": "600536",
+      "name": "中国软件",
+      "market": "A"
+    },
+    {
+      "code": "000539",
+      "name": "粤电力Ａ",
+      "market": "A"
+    },
+    {
+      "code": "002497",
+      "name": "雅化集团",
+      "market": "A"
+    },
+    {
+      "code": "300458",
+      "name": "全志科技",
+      "market": "A"
+    },
+    {
+      "code": "603345",
+      "name": "安井食品",
+      "market": "A"
+    },
+    {
+      "code": "002459",
+      "name": "晶澳科技",
+      "market": "A"
+    },
+    {
+      "code": "688536",
+      "name": "思瑞浦",
+      "market": "A"
+    },
+    {
+      "code": "300474",
+      "name": "景嘉微",
+      "market": "A"
+    },
+    {
+      "code": "601615",
+      "name": "明阳智能",
+      "market": "A"
+    },
+    {
+      "code": "000629",
+      "name": "钒钛股份",
+      "market": "A"
+    },
+    {
+      "code": "688630",
+      "name": "芯碁微装",
+      "market": "A"
+    },
+    {
+      "code": "300677",
+      "name": "英科医疗",
+      "market": "A"
+    },
+    {
+      "code": "002129",
+      "name": "TCL中环",
+      "market": "A"
+    },
+    {
+      "code": "601696",
+      "name": "中银证券",
+      "market": "A"
+    },
+    {
+      "code": "300073",
+      "name": "当升科技",
+      "market": "A"
+    },
+    {
+      "code": "002025",
+      "name": "航天电器",
+      "market": "A"
+    },
+    {
+      "code": "603650",
+      "name": "彤程新材",
+      "market": "A"
+    },
+    {
+      "code": "301205",
+      "name": "联特科技",
+      "market": "A"
+    },
+    {
+      "code": "002831",
+      "name": "裕同科技",
+      "market": "A"
+    },
+    {
+      "code": "600637",
+      "name": "东方明珠",
+      "market": "A"
+    },
+    {
+      "code": "002484",
+      "name": "江海股份",
+      "market": "A"
+    },
+    {
+      "code": "002716",
+      "name": "湖南白银",
+      "market": "A"
+    },
+    {
+      "code": "002149",
+      "name": "西部材料",
+      "market": "A"
+    },
+    {
+      "code": "000423",
+      "name": "东阿阿胶",
+      "market": "A"
+    },
+    {
+      "code": "600737",
+      "name": "中粮糖业",
+      "market": "A"
+    },
+    {
+      "code": "002472",
+      "name": "双环传动",
+      "market": "A"
+    },
+    {
+      "code": "002636",
+      "name": "金安国纪",
+      "market": "A"
+    },
+    {
+      "code": "600330",
+      "name": "天通股份",
+      "market": "A"
+    },
+    {
+      "code": "605376",
+      "name": "博迁新材",
+      "market": "A"
+    },
+    {
+      "code": "605589",
+      "name": "圣泉集团",
+      "market": "A"
+    },
+    {
+      "code": "600301",
+      "name": "华锡有色",
+      "market": "A"
+    },
+    {
+      "code": "688102",
+      "name": "斯瑞新材",
+      "market": "A"
+    },
+    {
+      "code": "002432",
+      "name": "九安医疗",
+      "market": "A"
+    },
+    {
+      "code": "301626",
+      "name": "苏州天脉",
+      "market": "A"
+    },
+    {
+      "code": "300570",
+      "name": "太辰光",
+      "market": "A"
+    },
+    {
+      "code": "688322",
+      "name": "奥比中光-W",
+      "market": "A"
+    },
+    {
+      "code": "000564",
+      "name": "供销大集",
+      "market": "A"
+    },
+    {
+      "code": "002130",
+      "name": "沃尔核材",
+      "market": "A"
+    },
+    {
+      "code": "003022",
+      "name": "联泓新科",
+      "market": "A"
+    },
+    {
+      "code": "600060",
+      "name": "海信视像",
+      "market": "A"
+    },
+    {
+      "code": "688248",
+      "name": "南网科技",
+      "market": "A"
+    },
+    {
+      "code": "000683",
+      "name": "博源化工",
+      "market": "A"
+    },
+    {
+      "code": "688025",
+      "name": "杰普特",
+      "market": "A"
+    },
+    {
+      "code": "301297",
+      "name": "富乐德",
+      "market": "A"
+    },
+    {
+      "code": "603179",
+      "name": "新泉股份",
+      "market": "A"
+    },
+    {
+      "code": "603306",
+      "name": "华懋科技",
+      "market": "A"
+    },
+    {
+      "code": "688343",
+      "name": "云天励飞-U",
+      "market": "A"
+    },
+    {
+      "code": "002335",
+      "name": "科华数据",
+      "market": "A"
+    },
+    {
+      "code": "300724",
+      "name": "捷佳伟创",
+      "market": "A"
+    },
+    {
+      "code": "688052",
+      "name": "纳芯微",
+      "market": "A"
+    },
+    {
+      "code": "002157",
+      "name": "正邦科技",
+      "market": "A"
+    },
+    {
+      "code": "002797",
+      "name": "第一创业",
+      "market": "A"
+    },
+    {
+      "code": "601717",
+      "name": "中创智领",
+      "market": "A"
+    },
+    {
+      "code": "688167",
+      "name": "炬光科技",
+      "market": "A"
+    },
+    {
+      "code": "600259",
+      "name": "中稀有色",
+      "market": "A"
+    },
+    {
+      "code": "603225",
+      "name": "新凤鸣",
+      "market": "A"
+    },
+    {
+      "code": "600732",
+      "name": "爱旭股份",
+      "market": "A"
+    },
+    {
+      "code": "601118",
+      "name": "海南橡胶",
+      "market": "A"
+    },
+    {
+      "code": "002056",
+      "name": "横店东磁",
+      "market": "A"
+    },
+    {
+      "code": "000155",
+      "name": "川能动力",
+      "market": "A"
+    },
+    {
+      "code": "301018",
+      "name": "申菱环境",
+      "market": "A"
+    },
+    {
+      "code": "601001",
+      "name": "晋控煤业",
+      "market": "A"
+    },
+    {
+      "code": "300001",
+      "name": "特锐德",
+      "market": "A"
+    },
+    {
+      "code": "002015",
+      "name": "协鑫能科",
+      "market": "A"
+    },
+    {
+      "code": "300257",
+      "name": "开山股份",
+      "market": "A"
+    },
+    {
+      "code": "605090",
+      "name": "九丰能源",
+      "market": "A"
+    },
+    {
+      "code": "600595",
+      "name": "中孚实业",
+      "market": "A"
+    },
+    {
+      "code": "300102",
+      "name": "乾照光电",
+      "market": "A"
+    },
+    {
+      "code": "000830",
+      "name": "鲁西化工",
+      "market": "A"
+    },
+    {
+      "code": "000932",
+      "name": "华菱钢铁",
+      "market": "A"
+    },
+    {
+      "code": "300383",
+      "name": "光环新网",
+      "market": "A"
+    },
+    {
+      "code": "002624",
+      "name": "完美世界",
+      "market": "A"
+    },
+    {
+      "code": "300342",
+      "name": "天银机电",
+      "market": "A"
+    },
+    {
+      "code": "688127",
+      "name": "蓝特光学",
+      "market": "A"
+    },
+    {
+      "code": "601106",
+      "name": "中国一重",
+      "market": "A"
+    },
+    {
+      "code": "603688",
+      "name": "石英股份",
+      "market": "A"
+    },
+    {
+      "code": "600602",
+      "name": "云赛智联",
+      "market": "A"
+    },
+    {
+      "code": "000060",
+      "name": "中金岭南",
+      "market": "A"
+    },
+    {
+      "code": "603160",
+      "name": "汇顶科技",
+      "market": "A"
+    },
+    {
+      "code": "689009",
+      "name": "九号公司-WD",
+      "market": "A"
+    },
+    {
+      "code": "002430",
+      "name": "杭氧股份",
+      "market": "A"
+    },
+    {
+      "code": "002244",
+      "name": "滨江集团",
+      "market": "A"
+    },
+    {
+      "code": "688692",
+      "name": "达梦数据",
+      "market": "A"
+    },
+    {
+      "code": "603119",
+      "name": "浙江荣泰",
+      "market": "A"
+    },
+    {
+      "code": "300236",
+      "name": "上海新阳",
+      "market": "A"
+    },
+    {
+      "code": "601016",
+      "name": "节能风电",
+      "market": "A"
+    },
+    {
+      "code": "002545",
+      "name": "东方铁塔",
+      "market": "A"
+    },
+    {
+      "code": "600126",
+      "name": "杭钢股份",
+      "market": "A"
+    },
+    {
+      "code": "688318",
+      "name": "财富趋势",
+      "market": "A"
+    },
+    {
+      "code": "688668",
+      "name": "鼎通科技",
+      "market": "A"
+    },
+    {
+      "code": "300496",
+      "name": "中科创达",
+      "market": "A"
+    },
+    {
+      "code": "688400",
+      "name": "凌云光",
+      "market": "A"
+    },
+    {
+      "code": "000582",
+      "name": "北部湾港",
+      "market": "A"
+    },
+    {
+      "code": "601069",
+      "name": "西部黄金",
+      "market": "A"
+    },
+    {
+      "code": "600312",
+      "name": "平高电气",
+      "market": "A"
+    },
+    {
+      "code": "002402",
+      "name": "和而泰",
+      "market": "A"
+    },
+    {
+      "code": "688169",
+      "name": "石头科技",
+      "market": "A"
+    },
+    {
+      "code": "002498",
+      "name": "汉缆股份",
+      "market": "A"
+    },
+    {
+      "code": "002046",
+      "name": "国机精工",
+      "market": "A"
+    },
+    {
+      "code": "600598",
+      "name": "北大荒",
+      "market": "A"
+    },
+    {
+      "code": "688502",
+      "name": "茂莱光学",
+      "market": "A"
+    },
+    {
+      "code": "688608",
+      "name": "恒玄科技",
+      "market": "A"
+    },
+    {
+      "code": "600707",
+      "name": "彩虹股份",
+      "market": "A"
+    },
+    {
+      "code": "301486",
+      "name": "致尚科技",
+      "market": "A"
+    },
+    {
+      "code": "688018",
+      "name": "乐鑫科技",
+      "market": "A"
+    },
+    {
+      "code": "300811",
+      "name": "铂科新材",
+      "market": "A"
+    },
+    {
+      "code": "603876",
+      "name": "鼎胜新材",
+      "market": "A"
+    },
+    {
+      "code": "600816",
+      "name": "建元信托",
+      "market": "A"
+    },
+    {
+      "code": "600961",
+      "name": "株冶集团",
+      "market": "A"
+    },
+    {
+      "code": "688615",
+      "name": "合合信息",
+      "market": "A"
+    },
+    {
+      "code": "603127",
+      "name": "昭衍新药",
+      "market": "A"
+    },
+    {
+      "code": "300776",
+      "name": "帝尔激光",
+      "market": "A"
+    },
+    {
+      "code": "000636",
+      "name": "风华高科",
+      "market": "A"
+    },
+    {
+      "code": "000034",
+      "name": "神州数码",
+      "market": "A"
+    },
+    {
+      "code": "003035",
+      "name": "南网能源",
+      "market": "A"
+    },
+    {
+      "code": "603444",
+      "name": "吉比特",
+      "market": "A"
+    },
+    {
+      "code": "002192",
+      "name": "融捷股份",
+      "market": "A"
+    },
+    {
+      "code": "600862",
+      "name": "中航高科",
+      "market": "A"
+    },
+    {
+      "code": "300699",
+      "name": "光威复材",
+      "market": "A"
+    },
+    {
+      "code": "600320",
+      "name": "振华重工",
+      "market": "A"
+    },
+    {
+      "code": "605358",
+      "name": "立昂微",
+      "market": "A"
+    },
+    {
+      "code": "600153",
+      "name": "建发股份",
+      "market": "A"
+    },
+    {
+      "code": "300762",
+      "name": "上海瀚讯",
+      "market": "A"
+    },
+    {
+      "code": "600583",
+      "name": "海油工程",
+      "market": "A"
+    },
+    {
+      "code": "002266",
+      "name": "浙富控股",
+      "market": "A"
+    },
+    {
+      "code": "600486",
+      "name": "扬农化工",
+      "market": "A"
+    },
+    {
+      "code": "600577",
+      "name": "精达股份",
+      "market": "A"
+    },
+    {
+      "code": "603596",
+      "name": "伯特利",
+      "market": "A"
+    },
+    {
+      "code": "600550",
+      "name": "保变电气",
+      "market": "A"
+    },
+    {
+      "code": "000158",
+      "name": "常山北明",
+      "market": "A"
+    },
+    {
+      "code": "688166",
+      "name": "博瑞医药",
+      "market": "A"
+    },
+    {
+      "code": "000738",
+      "name": "航发控制",
+      "market": "A"
+    },
+    {
+      "code": "688627",
+      "name": "精智达",
+      "market": "A"
+    },
+    {
+      "code": "688523",
+      "name": "航天环宇",
+      "market": "A"
+    },
+    {
+      "code": "300085",
+      "name": "银之杰",
+      "market": "A"
+    },
+    {
+      "code": "688266",
+      "name": "泽璟制药-U",
+      "market": "A"
+    },
+    {
+      "code": "600546",
+      "name": "山煤国际",
+      "market": "A"
+    },
+    {
+      "code": "000737",
+      "name": "北方铜业",
+      "market": "A"
+    },
+    {
+      "code": "600166",
+      "name": "福田汽车",
+      "market": "A"
+    },
+    {
+      "code": "300277",
+      "name": "汽轮科技",
+      "market": "A"
+    },
+    {
+      "code": "603067",
+      "name": "振华股份",
+      "market": "A"
+    },
+    {
+      "code": "600100",
+      "name": "同方股份",
+      "market": "A"
+    },
+    {
+      "code": "603516",
+      "name": "淳中科技",
+      "market": "A"
+    },
+    {
+      "code": "603881",
+      "name": "数据港",
+      "market": "A"
+    },
+    {
+      "code": "603026",
+      "name": "石大胜华",
+      "market": "A"
+    },
+    {
+      "code": "002518",
+      "name": "科士达",
+      "market": "A"
+    },
+    {
+      "code": "300012",
+      "name": "华测检测",
+      "market": "A"
+    },
+    {
+      "code": "002138",
+      "name": "顺络电子",
+      "market": "A"
+    },
+    {
+      "code": "600563",
+      "name": "法拉电子",
+      "market": "A"
+    },
+    {
+      "code": "000791",
+      "name": "甘肃能源",
+      "market": "A"
+    },
+    {
+      "code": "002065",
+      "name": "东华软件",
+      "market": "A"
+    },
+    {
+      "code": "600873",
+      "name": "梅花生物",
+      "market": "A"
+    },
+    {
+      "code": "688449",
+      "name": "联芸科技",
+      "market": "A"
+    },
+    {
+      "code": "002176",
+      "name": "江特电机",
+      "market": "A"
+    },
+    {
+      "code": "688516",
+      "name": "奥特维",
+      "market": "A"
+    },
+    {
+      "code": "000811",
+      "name": "冰轮环境",
+      "market": "A"
+    },
+    {
+      "code": "600316",
+      "name": "洪都航空",
+      "market": "A"
+    },
+    {
+      "code": "688503",
+      "name": "聚和材料",
+      "market": "A"
+    },
+    {
+      "code": "688372",
+      "name": "伟测科技",
+      "market": "A"
+    },
+    {
+      "code": "601778",
+      "name": "晶科科技",
+      "market": "A"
+    },
+    {
+      "code": "688726",
+      "name": "拉普拉斯",
+      "market": "A"
+    },
+    {
+      "code": "000951",
+      "name": "中国重汽",
+      "market": "A"
+    },
+    {
+      "code": "300738",
+      "name": "奥飞数据",
+      "market": "A"
+    },
+    {
+      "code": "688390",
+      "name": "固德威",
+      "market": "A"
+    },
+    {
+      "code": "600773",
+      "name": "西藏城投",
+      "market": "A"
+    },
+    {
+      "code": "000400",
+      "name": "许继电气",
+      "market": "A"
+    },
+    {
+      "code": "600641",
+      "name": "先导基电",
+      "market": "A"
+    },
+    {
+      "code": "603077",
+      "name": "和邦生物",
+      "market": "A"
+    },
+    {
+      "code": "603667",
+      "name": "五洲新春",
+      "market": "A"
+    },
+    {
+      "code": "688097",
+      "name": "博众精工",
+      "market": "A"
+    },
+    {
+      "code": "688005",
+      "name": "容百科技",
+      "market": "A"
+    },
+    {
+      "code": "300627",
+      "name": "华测导航",
+      "market": "A"
+    },
+    {
+      "code": "301219",
+      "name": "腾远钴业",
+      "market": "A"
+    },
+    {
+      "code": "600754",
+      "name": "锦江酒店",
+      "market": "A"
+    },
+    {
+      "code": "002969",
+      "name": "嘉美包装",
+      "market": "A"
+    },
+    {
+      "code": "000603",
+      "name": "盛达资源",
+      "market": "A"
+    },
+    {
+      "code": "002865",
+      "name": "钧达股份",
+      "market": "A"
+    },
+    {
+      "code": "002506",
+      "name": "协鑫集成",
+      "market": "A"
+    },
+    {
+      "code": "601099",
+      "name": "太平洋",
+      "market": "A"
+    },
+    {
+      "code": "600977",
+      "name": "中国电影",
+      "market": "A"
+    },
+    {
+      "code": "603290",
+      "name": "斯达半导",
+      "market": "A"
+    },
+    {
+      "code": "688709",
+      "name": "成都华微",
+      "market": "A"
+    },
+    {
+      "code": "000766",
+      "name": "通化金马",
+      "market": "A"
+    },
+    {
+      "code": "002245",
+      "name": "蔚蓝锂芯",
+      "market": "A"
+    },
+    {
+      "code": "600410",
+      "name": "华胜天成",
+      "market": "A"
+    },
+    {
+      "code": "002792",
+      "name": "通宇通讯",
+      "market": "A"
+    },
+    {
+      "code": "000519",
+      "name": "中兵红箭",
+      "market": "A"
+    },
+    {
+      "code": "600032",
+      "name": "浙江新能",
+      "market": "A"
+    },
+    {
+      "code": "688333",
+      "name": "铂力特",
+      "market": "A"
+    },
+    {
+      "code": "300623",
+      "name": "捷捷微电",
+      "market": "A"
+    },
+    {
+      "code": "600338",
+      "name": "西藏珠峰",
+      "market": "A"
+    },
+    {
+      "code": "301005",
+      "name": "超捷股份",
+      "market": "A"
+    },
+    {
+      "code": "000833",
+      "name": "粤桂股份",
+      "market": "A"
+    },
+    {
+      "code": "688800",
+      "name": "瑞可达",
+      "market": "A"
+    },
+    {
+      "code": "001337",
+      "name": "四川黄金",
+      "market": "A"
+    },
+    {
+      "code": "000962",
+      "name": "东方钽业",
+      "market": "A"
+    },
+    {
+      "code": "001896",
+      "name": "豫能控股",
+      "market": "A"
+    },
+    {
+      "code": "000733",
+      "name": "振华科技",
+      "market": "A"
+    },
+    {
+      "code": "600206",
+      "name": "有研新材",
+      "market": "A"
+    },
+    {
+      "code": "002364",
+      "name": "中恒电气",
+      "market": "A"
+    },
+    {
+      "code": "601128",
+      "name": "常熟银行",
+      "market": "A"
+    },
+    {
+      "code": "688368",
+      "name": "晶丰明源",
+      "market": "A"
+    },
+    {
+      "code": "002217",
+      "name": "合力泰",
+      "market": "A"
+    },
+    {
+      "code": "601020",
+      "name": "华钰矿业",
+      "market": "A"
+    },
+    {
+      "code": "001339",
+      "name": "智微智能",
+      "market": "A"
+    },
+    {
+      "code": "603698",
+      "name": "航天工程",
+      "market": "A"
+    },
+    {
+      "code": "603171",
+      "name": "税友股份",
+      "market": "A"
+    },
+    {
+      "code": "000887",
+      "name": "中鼎股份",
+      "market": "A"
+    },
+    {
+      "code": "688158",
+      "name": "优刻得-W",
+      "market": "A"
+    },
+    {
+      "code": "300568",
+      "name": "星源材质",
+      "market": "A"
+    },
+    {
+      "code": "000628",
+      "name": "高新发展",
+      "market": "A"
+    },
+    {
+      "code": "688208",
+      "name": "道通科技",
+      "market": "A"
+    },
+    {
+      "code": "002044",
+      "name": "美年健康",
+      "market": "A"
+    },
+    {
+      "code": "688388",
+      "name": "嘉元科技",
+      "market": "A"
+    },
+    {
+      "code": "301316",
+      "name": "慧博云通",
+      "market": "A"
+    },
+    {
+      "code": "688001",
+      "name": "华兴源创",
+      "market": "A"
+    },
+    {
+      "code": "000969",
+      "name": "安泰科技",
+      "market": "A"
+    },
+    {
+      "code": "002151",
+      "name": "北斗星通",
+      "market": "A"
+    },
+    {
+      "code": "603906",
+      "name": "龙蟠科技",
+      "market": "A"
+    },
+    {
+      "code": "002326",
+      "name": "永太科技",
+      "market": "A"
+    },
+    {
+      "code": "600246",
+      "name": "万通发展",
+      "market": "A"
+    },
+    {
+      "code": "300170",
+      "name": "汉得信息",
+      "market": "A"
+    },
+    {
+      "code": "600435",
+      "name": "北方导航",
+      "market": "A"
+    },
+    {
+      "code": "300903",
+      "name": "科翔股份",
+      "market": "A"
+    },
+    {
+      "code": "601918",
+      "name": "新集能源",
+      "market": "A"
+    },
+    {
+      "code": "002405",
+      "name": "四维图新",
+      "market": "A"
+    },
+    {
+      "code": "603061",
+      "name": "金海通",
+      "market": "A"
+    },
+    {
+      "code": "600606",
+      "name": "绿地控股",
+      "market": "A"
+    },
+    {
+      "code": "600343",
+      "name": "航天动力",
+      "market": "A"
+    },
+    {
+      "code": "300769",
+      "name": "德方纳米",
+      "market": "A"
+    },
+    {
+      "code": "001301",
+      "name": "尚太科技",
+      "market": "A"
+    },
+    {
+      "code": "301171",
+      "name": "易点天下",
+      "market": "A"
+    },
+    {
+      "code": "300558",
+      "name": "贝达药业",
+      "market": "A"
+    },
+    {
+      "code": "002270",
+      "name": "华明装备",
+      "market": "A"
+    },
+    {
+      "code": "002747",
+      "name": "埃斯顿",
+      "market": "A"
+    },
+    {
+      "code": "600151",
+      "name": "航天机电",
+      "market": "A"
+    },
+    {
+      "code": "603588",
+      "name": "高能环境",
+      "market": "A"
+    },
+    {
+      "code": "300260",
+      "name": "新莱应材",
+      "market": "A"
+    },
+    {
+      "code": "002290",
+      "name": "禾盛新材",
+      "market": "A"
+    },
+    {
+      "code": "688268",
+      "name": "华特气体",
+      "market": "A"
+    },
+    {
+      "code": "301338",
+      "name": "凯格精机",
+      "market": "A"
+    },
+    {
+      "code": "601677",
+      "name": "明泰铝业",
+      "market": "A"
+    },
+    {
+      "code": "002389",
+      "name": "航天彩虹",
+      "market": "A"
+    },
+    {
+      "code": "300364",
+      "name": "中文在线",
+      "market": "A"
+    },
+    {
+      "code": "000032",
+      "name": "深桑达Ａ",
+      "market": "A"
+    },
+    {
+      "code": "001287",
+      "name": "中电港",
+      "market": "A"
+    },
+    {
+      "code": "002859",
+      "name": "洁美科技",
+      "market": "A"
+    },
+    {
+      "code": "688300",
+      "name": "联瑞新材",
+      "market": "A"
+    },
+    {
+      "code": "300409",
+      "name": "道氏技术",
+      "market": "A"
+    },
+    {
+      "code": "300814",
+      "name": "中富电路",
+      "market": "A"
+    },
+    {
+      "code": "603000",
+      "name": "人民网",
+      "market": "A"
+    },
+    {
+      "code": "688582",
+      "name": "芯动联科",
+      "market": "A"
+    },
+    {
+      "code": "605196",
+      "name": "华通线缆",
+      "market": "A"
+    },
+    {
+      "code": "603618",
+      "name": "杭电股份",
+      "market": "A"
+    },
+    {
+      "code": "600114",
+      "name": "东睦股份",
+      "market": "A"
+    },
+    {
+      "code": "600776",
+      "name": "东方通信",
+      "market": "A"
+    },
+    {
+      "code": "300827",
+      "name": "上能电气",
+      "market": "A"
+    },
+    {
+      "code": "600667",
+      "name": "太极实业",
+      "market": "A"
+    },
+    {
+      "code": "300773",
+      "name": "拉卡拉",
+      "market": "A"
+    },
+    {
+      "code": "300602",
+      "name": "飞荣达",
+      "market": "A"
+    },
+    {
+      "code": "000537",
+      "name": "绿发电力",
+      "market": "A"
+    },
+    {
+      "code": "603236",
+      "name": "移远通信",
+      "market": "A"
+    },
+    {
+      "code": "600171",
+      "name": "上海贝岭",
+      "market": "A"
+    },
+    {
+      "code": "300142",
+      "name": "沃森生物",
+      "market": "A"
+    },
+    {
+      "code": "601519",
+      "name": "大智慧",
+      "market": "A"
+    },
+    {
+      "code": "603063",
+      "name": "禾望电气",
+      "market": "A"
+    },
+    {
+      "code": "002536",
+      "name": "飞龙股份",
+      "market": "A"
+    },
+    {
+      "code": "002531",
+      "name": "天顺风能",
+      "market": "A"
+    },
+    {
+      "code": "300166",
+      "name": "东方国信",
+      "market": "A"
+    },
+    {
+      "code": "688150",
+      "name": "莱特光电",
+      "market": "A"
+    },
+    {
+      "code": "002947",
+      "name": "恒铭达",
+      "market": "A"
+    },
+    {
+      "code": "688123",
+      "name": "聚辰股份",
+      "market": "A"
+    },
+    {
+      "code": "000592",
+      "name": "平潭发展",
+      "market": "A"
+    },
+    {
+      "code": "600906",
+      "name": "财达证券",
+      "market": "A"
+    },
+    {
+      "code": "688779",
+      "name": "五矿新能",
+      "market": "A"
+    },
+    {
+      "code": "600363",
+      "name": "联创光电",
+      "market": "A"
+    },
+    {
+      "code": "603005",
+      "name": "晶方科技",
+      "market": "A"
+    },
+    {
+      "code": "000997",
+      "name": "新 大 陆",
+      "market": "A"
+    },
+    {
+      "code": "000762",
+      "name": "西藏矿业",
+      "market": "A"
+    },
+    {
+      "code": "601975",
+      "name": "招商南油",
+      "market": "A"
+    },
+    {
+      "code": "002565",
+      "name": "顺灏股份",
+      "market": "A"
+    },
+    {
+      "code": "600072",
+      "name": "中船科技",
+      "market": "A"
+    },
+    {
+      "code": "300726",
+      "name": "宏达电子",
+      "market": "A"
+    },
+    {
+      "code": "688362",
+      "name": "甬矽电子",
+      "market": "A"
+    },
+    {
+      "code": "688652",
+      "name": "京仪装备",
+      "market": "A"
+    },
+    {
+      "code": "002739",
+      "name": "儒意电影",
+      "market": "A"
+    },
+    {
+      "code": "600877",
+      "name": "电科芯片",
+      "market": "A"
+    },
+    {
+      "code": "000534",
+      "name": "万泽股份",
+      "market": "A"
+    },
+    {
+      "code": "002361",
+      "name": "神剑股份",
+      "market": "A"
+    },
+    {
+      "code": "300323",
+      "name": "华灿光电",
+      "market": "A"
+    },
+    {
+      "code": "300503",
+      "name": "昊志机电",
+      "market": "A"
+    },
+    {
+      "code": "300118",
+      "name": "东方日升",
+      "market": "A"
+    },
+    {
+      "code": "600629",
+      "name": "华建集团",
+      "market": "A"
+    },
+    {
+      "code": "000591",
+      "name": "太阳能",
+      "market": "A"
+    },
+    {
+      "code": "300747",
+      "name": "锐科激光",
+      "market": "A"
+    },
+    {
+      "code": "600186",
+      "name": "莲花控股",
+      "market": "A"
+    },
+    {
+      "code": "688545",
+      "name": "兴福电子",
+      "market": "A"
+    },
+    {
+      "code": "002491",
+      "name": "通鼎互联",
+      "market": "A"
+    },
+    {
+      "code": "688275",
+      "name": "万润新能",
+      "market": "A"
+    },
+    {
+      "code": "300455",
+      "name": "航天智装",
+      "market": "A"
+    },
+    {
+      "code": "688380",
+      "name": "中微半导",
+      "market": "A"
+    },
+    {
+      "code": "605099",
+      "name": "共创草坪",
+      "market": "A"
+    },
+    {
+      "code": "000528",
+      "name": "柳    工",
+      "market": "A"
+    },
+    {
+      "code": "688531",
+      "name": "日联科技",
+      "market": "A"
+    },
+    {
+      "code": "002181",
+      "name": "粤 传 媒",
+      "market": "A"
+    },
+    {
+      "code": "301292",
+      "name": "海科新源",
+      "market": "A"
+    },
+    {
+      "code": "300253",
+      "name": "卫宁健康",
+      "market": "A"
+    },
+    {
+      "code": "688006",
+      "name": "杭可科技",
+      "market": "A"
+    },
+    {
+      "code": "301128",
+      "name": "强瑞技术",
+      "market": "A"
+    },
+    {
+      "code": "600619",
+      "name": "海立股份",
+      "market": "A"
+    },
+    {
+      "code": "603601",
+      "name": "再升科技",
+      "market": "A"
+    },
+    {
+      "code": "688063",
+      "name": "派能科技",
+      "market": "A"
+    },
+    {
+      "code": "002759",
+      "name": "天际股份",
+      "market": "A"
+    },
+    {
+      "code": "002439",
+      "name": "启明星辰",
+      "market": "A"
+    },
+    {
+      "code": "002342",
+      "name": "巨力索具",
+      "market": "A"
+    },
+    {
+      "code": "603663",
+      "name": "三祥新材",
+      "market": "A"
+    },
+    {
+      "code": "300723",
+      "name": "一品红",
+      "market": "A"
+    },
+    {
+      "code": "688257",
+      "name": "新锐股份",
+      "market": "A"
+    },
+    {
+      "code": "688717",
+      "name": "艾罗能源",
+      "market": "A"
+    },
+    {
+      "code": "000901",
+      "name": "航天科技",
+      "market": "A"
+    },
+    {
+      "code": "600110",
+      "name": "诺德股份",
+      "market": "A"
+    },
+    {
+      "code": "300679",
+      "name": "电连技术",
+      "market": "A"
+    },
+    {
+      "code": "300457",
+      "name": "赢合科技",
+      "market": "A"
+    },
+    {
+      "code": "002975",
+      "name": "博杰股份",
+      "market": "A"
+    },
+    {
+      "code": "300436",
+      "name": "广生堂",
+      "market": "A"
+    },
+    {
+      "code": "300065",
+      "name": "海兰信",
+      "market": "A"
+    },
+    {
+      "code": "601636",
+      "name": "旗滨集团",
+      "market": "A"
+    },
+    {
+      "code": "300209",
+      "name": "行云科技",
+      "market": "A"
+    },
+    {
+      "code": "301389",
+      "name": "隆扬电子",
+      "market": "A"
+    },
+    {
+      "code": "002310",
+      "name": "东方新能",
+      "market": "A"
+    },
+    {
+      "code": "688772",
+      "name": "珠海冠宇",
+      "market": "A"
+    },
+    {
+      "code": "688028",
+      "name": "沃尔德",
+      "market": "A"
+    },
+    {
+      "code": "301489",
+      "name": "思泉新材",
+      "market": "A"
+    },
+    {
+      "code": "002957",
+      "name": "科瑞技术",
+      "market": "A"
+    },
+    {
+      "code": "688549",
+      "name": "中巨芯-U",
+      "market": "A"
+    },
+    {
+      "code": "688700",
+      "name": "东威科技",
+      "market": "A"
+    },
+    {
+      "code": "300113",
+      "name": "顺网科技",
+      "market": "A"
+    },
+    {
+      "code": "301291",
+      "name": "明阳电气",
+      "market": "A"
+    },
+    {
+      "code": "300131",
+      "name": "英唐智控",
+      "market": "A"
+    },
+    {
+      "code": "603317",
+      "name": "天味食品",
+      "market": "A"
+    },
+    {
+      "code": "301086",
+      "name": "鸿富瀚",
+      "market": "A"
+    },
+    {
+      "code": "300821",
+      "name": "东岳硅材",
+      "market": "A"
+    },
+    {
+      "code": "600744",
+      "name": "华银电力",
+      "market": "A"
+    },
+    {
+      "code": "300199",
+      "name": "翰宇药业",
+      "market": "A"
+    },
+    {
+      "code": "688661",
+      "name": "和林微纳",
+      "market": "A"
+    },
+    {
+      "code": "688106",
+      "name": "金宏气体",
+      "market": "A"
+    },
+    {
+      "code": "603778",
+      "name": "国晟科技",
+      "market": "A"
+    },
+    {
+      "code": "000422",
+      "name": "湖北宜化",
+      "market": "A"
+    },
+    {
+      "code": "688031",
+      "name": "星环科技-U",
+      "market": "A"
+    },
+    {
+      "code": "688353",
+      "name": "华盛锂电",
+      "market": "A"
+    },
+    {
+      "code": "600531",
+      "name": "豫光金铅",
+      "market": "A"
+    },
+    {
+      "code": "300398",
+      "name": "飞凯材料",
+      "market": "A"
+    },
+    {
+      "code": "000620",
+      "name": "盈新发展",
+      "market": "A"
+    },
+    {
+      "code": "002929",
+      "name": "润建股份",
+      "market": "A"
+    },
+    {
+      "code": "300657",
+      "name": "弘信电子",
+      "market": "A"
+    },
+    {
+      "code": "300133",
+      "name": "华策影视",
+      "market": "A"
+    },
+    {
+      "code": "002413",
+      "name": "雷科防务",
+      "market": "A"
+    },
+    {
+      "code": "300088",
+      "name": "长信科技",
+      "market": "A"
+    },
+    {
+      "code": "300850",
+      "name": "新强联",
+      "market": "A"
+    },
+    {
+      "code": "300296",
+      "name": "利亚德",
+      "market": "A"
+    },
+    {
+      "code": "002815",
+      "name": "崇达技术",
+      "market": "A"
+    },
+    {
+      "code": "301363",
+      "name": "美好医疗",
+      "market": "A"
+    },
+    {
+      "code": "688403",
+      "name": "汇成股份",
+      "market": "A"
+    },
+    {
+      "code": "688258",
+      "name": "卓易信息",
+      "market": "A"
+    },
+    {
+      "code": "000553",
+      "name": "安道麦A",
+      "market": "A"
+    },
+    {
+      "code": "300684",
+      "name": "中石科技",
+      "market": "A"
+    },
+    {
+      "code": "605111",
+      "name": "新洁能",
+      "market": "A"
+    },
+    {
+      "code": "301095",
+      "name": "广立微",
+      "market": "A"
+    },
+    {
+      "code": "002922",
+      "name": "伊戈尔",
+      "market": "A"
+    },
+    {
+      "code": "600633",
+      "name": "浙数文化",
+      "market": "A"
+    },
+    {
+      "code": "002081",
+      "name": "金 螳 螂",
+      "market": "A"
+    },
+    {
+      "code": "301232",
+      "name": "飞沃科技",
+      "market": "A"
+    },
+    {
+      "code": "000600",
+      "name": "建投能源",
+      "market": "A"
+    },
+    {
+      "code": "301216",
+      "name": "万凯新材",
+      "market": "A"
+    },
+    {
+      "code": "002400",
+      "name": "省广集团",
+      "market": "A"
+    },
+    {
+      "code": "301392",
+      "name": "汇成真空",
+      "market": "A"
+    },
+    {
+      "code": "002324",
+      "name": "普利特",
+      "market": "A"
+    },
+    {
+      "code": "300777",
+      "name": "中简科技",
+      "market": "A"
+    },
+    {
+      "code": "300077",
+      "name": "国民技术",
+      "market": "A"
+    },
+    {
+      "code": "600821",
+      "name": "金开新能",
+      "market": "A"
+    },
+    {
+      "code": "605389",
+      "name": "长龄液压",
+      "market": "A"
+    },
+    {
+      "code": "301150",
+      "name": "中一科技",
+      "market": "A"
+    },
+    {
+      "code": "301238",
+      "name": "瑞泰新材",
+      "market": "A"
+    },
+    {
+      "code": "301500",
+      "name": "飞南资源",
+      "market": "A"
+    },
+    {
+      "code": "600258",
+      "name": "首旅酒店",
+      "market": "A"
+    },
+    {
+      "code": "000070",
+      "name": "特发信息",
+      "market": "A"
+    },
+    {
+      "code": "600226",
+      "name": "亨通股份",
+      "market": "A"
+    },
+    {
+      "code": "600345",
+      "name": "长江通信",
+      "market": "A"
+    },
+    {
+      "code": "600783",
+      "name": "鲁信创投",
+      "market": "A"
+    },
+    {
+      "code": "300229",
+      "name": "拓尔思",
+      "market": "A"
+    },
+    {
+      "code": "601101",
+      "name": "昊华能源",
+      "market": "A"
+    },
+    {
+      "code": "300655",
+      "name": "晶瑞电材",
+      "market": "A"
+    },
+    {
+      "code": "300775",
+      "name": "三角防务",
+      "market": "A"
+    },
+    {
+      "code": "600589",
+      "name": "大位科技",
+      "market": "A"
+    },
+    {
+      "code": "300083",
+      "name": "创世纪",
+      "market": "A"
+    },
+    {
+      "code": "603538",
+      "name": "美诺华",
+      "market": "A"
+    },
+    {
+      "code": "002158",
+      "name": "汉钟精机",
+      "market": "A"
+    },
+    {
+      "code": "605289",
+      "name": "罗曼股份",
+      "market": "A"
+    },
+    {
+      "code": "002645",
+      "name": "华宏科技",
+      "market": "A"
+    },
+    {
+      "code": "300593",
+      "name": "新雷能",
+      "market": "A"
+    },
+    {
+      "code": "301123",
+      "name": "奕东电子",
+      "market": "A"
+    },
+    {
+      "code": "603220",
+      "name": "中贝通信",
+      "market": "A"
+    },
+    {
+      "code": "002396",
+      "name": "星网锐捷",
+      "market": "A"
+    },
+    {
+      "code": "002925",
+      "name": "盈趣科技",
+      "market": "A"
+    },
+    {
+      "code": "301362",
+      "name": "民爆光电",
+      "market": "A"
+    },
+    {
+      "code": "300184",
+      "name": "力源信息",
+      "market": "A"
+    },
+    {
+      "code": "000612",
+      "name": "焦作万方",
+      "market": "A"
+    },
+    {
+      "code": "688593",
+      "name": "新相微",
+      "market": "A"
+    },
+    {
+      "code": "603031",
+      "name": "安孚科技",
+      "market": "A"
+    },
+    {
+      "code": "002317",
+      "name": "众生药业",
+      "market": "A"
+    },
+    {
+      "code": "603505",
+      "name": "金石资源",
+      "market": "A"
+    },
+    {
+      "code": "600986",
+      "name": "浙文互联",
+      "market": "A"
+    },
+    {
+      "code": "603002",
+      "name": "宏昌电子",
+      "market": "A"
+    },
+    {
+      "code": "000681",
+      "name": "视觉中国",
+      "market": "A"
+    },
+    {
+      "code": "600268",
+      "name": "国电南自",
+      "market": "A"
+    },
+    {
+      "code": "301031",
+      "name": "中熔电气",
+      "market": "A"
+    },
+    {
+      "code": "603052",
+      "name": "可川科技",
+      "market": "A"
+    },
+    {
+      "code": "688116",
+      "name": "天奈科技",
+      "market": "A"
+    },
+    {
+      "code": "300182",
+      "name": "捷成股份",
+      "market": "A"
+    },
+    {
+      "code": "300468",
+      "name": "四方精创",
+      "market": "A"
+    },
+    {
+      "code": "600666",
+      "name": "奥瑞德",
+      "market": "A"
+    },
+    {
+      "code": "603358",
+      "name": "华达科技",
+      "market": "A"
+    },
+    {
+      "code": "300969",
+      "name": "恒帅股份",
+      "market": "A"
+    },
+    {
+      "code": "688308",
+      "name": "欧科亿",
+      "market": "A"
+    },
+    {
+      "code": "603360",
+      "name": "百傲化学",
+      "market": "A"
+    },
+    {
+      "code": "301510",
+      "name": "固高科技",
+      "market": "A"
+    },
+    {
+      "code": "000065",
+      "name": "北方国际",
+      "market": "A"
+    },
+    {
+      "code": "300045",
+      "name": "华力创通",
+      "market": "A"
+    },
+    {
+      "code": "002617",
+      "name": "露笑科技",
+      "market": "A"
+    },
+    {
+      "code": "002183",
+      "name": "怡 亚 通",
+      "market": "A"
+    },
+    {
+      "code": "605060",
+      "name": "联德股份",
+      "market": "A"
+    },
+    {
+      "code": "300489",
+      "name": "光智科技",
+      "market": "A"
+    },
+    {
+      "code": "300139",
+      "name": "晓程科技",
+      "market": "A"
+    },
+    {
+      "code": "688691",
+      "name": "灿芯股份",
+      "market": "A"
+    },
+    {
+      "code": "000990",
+      "name": "诚志股份",
+      "market": "A"
+    },
+    {
+      "code": "600396",
+      "name": "华电辽能",
+      "market": "A"
+    },
+    {
+      "code": "603738",
+      "name": "泰晶科技",
+      "market": "A"
+    },
+    {
+      "code": "688559",
+      "name": "海目星",
+      "market": "A"
+    },
+    {
+      "code": "688227",
+      "name": "品高股份",
+      "market": "A"
+    },
+    {
+      "code": "688131",
+      "name": "皓元医药",
+      "market": "A"
+    },
+    {
+      "code": "300975",
+      "name": "商络电子",
+      "market": "A"
+    },
+    {
+      "code": "301183",
+      "name": "东田微",
+      "market": "A"
+    },
+    {
+      "code": "603283",
+      "name": "赛腾股份",
+      "market": "A"
+    },
+    {
+      "code": "300618",
+      "name": "寒锐钴业",
+      "market": "A"
+    },
+    {
+      "code": "000506",
+      "name": "招金黄金",
+      "market": "A"
+    },
+    {
+      "code": "603773",
+      "name": "沃格光电",
+      "market": "A"
+    },
+    {
+      "code": "300459",
+      "name": "汤姆猫",
+      "market": "A"
+    },
+    {
+      "code": "002338",
+      "name": "奥普光电",
+      "market": "A"
+    },
+    {
+      "code": "300846",
+      "name": "首都在线",
+      "market": "A"
+    },
+    {
+      "code": "300469",
+      "name": "信息发展",
+      "market": "A"
+    },
+    {
+      "code": "300900",
+      "name": "广联航空",
+      "market": "A"
+    },
+    {
+      "code": "600552",
+      "name": "凯盛科技",
+      "market": "A"
+    },
+    {
+      "code": "603115",
+      "name": "海星股份",
+      "market": "A"
+    },
+    {
+      "code": "300007",
+      "name": "汉威科技",
+      "market": "A"
+    },
+    {
+      "code": "300693",
+      "name": "盛弘股份",
+      "market": "A"
+    },
+    {
+      "code": "002990",
+      "name": "盛视科技",
+      "market": "A"
+    },
+    {
+      "code": "600353",
+      "name": "旭光电子",
+      "market": "A"
+    },
+    {
+      "code": "688327",
+      "name": "云从科技-UW",
+      "market": "A"
+    },
+    {
+      "code": "301662",
+      "name": "宏工科技",
+      "market": "A"
+    },
+    {
+      "code": "000880",
+      "name": "潍柴重机",
+      "market": "A"
+    },
+    {
+      "code": "300990",
+      "name": "同飞股份",
+      "market": "A"
+    },
+    {
+      "code": "002703",
+      "name": "浙江世宝",
+      "market": "A"
+    },
+    {
+      "code": "002779",
+      "name": "中坚科技",
+      "market": "A"
+    },
+    {
+      "code": "000815",
+      "name": "美利云",
+      "market": "A"
+    },
+    {
+      "code": "603619",
+      "name": "中曼石油",
+      "market": "A"
+    },
+    {
+      "code": "301196",
+      "name": "唯科科技",
+      "market": "A"
+    },
+    {
+      "code": "688625",
+      "name": "呈和科技",
+      "market": "A"
+    },
+    {
+      "code": "300035",
+      "name": "中科电气",
+      "market": "A"
+    },
+    {
+      "code": "002980",
+      "name": "华盛昌",
+      "market": "A"
+    },
+    {
+      "code": "605222",
+      "name": "起帆电缆",
+      "market": "A"
+    },
+    {
+      "code": "600590",
+      "name": "泰豪科技",
+      "market": "A"
+    },
+    {
+      "code": "301071",
+      "name": "力量钻石",
+      "market": "A"
+    },
+    {
+      "code": "300179",
+      "name": "四方达",
+      "market": "A"
+    },
+    {
+      "code": "600397",
+      "name": "江钨装备",
+      "market": "A"
+    },
+    {
+      "code": "300322",
+      "name": "硕贝德",
+      "market": "A"
+    },
+    {
+      "code": "300302",
+      "name": "同有科技",
+      "market": "A"
+    },
+    {
+      "code": "688107",
+      "name": "安路科技",
+      "market": "A"
+    },
+    {
+      "code": "301306",
+      "name": "西测测试",
+      "market": "A"
+    },
+    {
+      "code": "002297",
+      "name": "博云新材",
+      "market": "A"
+    },
+    {
+      "code": "300005",
+      "name": "探路者",
+      "market": "A"
+    },
+    {
+      "code": "688321",
+      "name": "微芯生物",
+      "market": "A"
+    },
+    {
+      "code": "002943",
+      "name": "宇晶股份",
+      "market": "A"
+    },
+    {
+      "code": "002647",
+      "name": "仁东控股",
+      "market": "A"
+    },
+    {
+      "code": "002745",
+      "name": "木林森",
+      "market": "A"
+    },
+    {
+      "code": "002549",
+      "name": "凯美特气",
+      "market": "A"
+    },
+    {
+      "code": "300331",
+      "name": "苏大维格",
+      "market": "A"
+    },
+    {
+      "code": "300008",
+      "name": "天海防务",
+      "market": "A"
+    },
+    {
+      "code": "002796",
+      "name": "世嘉科技",
+      "market": "A"
+    },
+    {
+      "code": "688319",
+      "name": "欧林生物",
+      "market": "A"
+    },
+    {
+      "code": "300607",
+      "name": "拓斯达",
+      "market": "A"
+    },
+    {
+      "code": "603626",
+      "name": "科森科技",
+      "market": "A"
+    },
+    {
+      "code": "000555",
+      "name": "神州信息",
+      "market": "A"
+    },
+    {
+      "code": "000672",
+      "name": "上峰水泥",
+      "market": "A"
+    },
+    {
+      "code": "301312",
+      "name": "智立方",
+      "market": "A"
+    },
+    {
+      "code": "300303",
+      "name": "聚飞光电",
+      "market": "A"
+    },
+    {
+      "code": "688262",
+      "name": "国芯科技",
+      "market": "A"
+    },
+    {
+      "code": "300576",
+      "name": "容大感光",
+      "market": "A"
+    },
+    {
+      "code": "688059",
+      "name": "华锐精密",
+      "market": "A"
+    },
+    {
+      "code": "002639",
+      "name": "雪人集团",
+      "market": "A"
+    },
+    {
+      "code": "600267",
+      "name": "海正药业",
+      "market": "A"
+    },
+    {
+      "code": "300613",
+      "name": "富瀚微",
+      "market": "A"
+    },
+    {
+      "code": "002993",
+      "name": "奥海科技",
+      "market": "A"
+    },
+    {
+      "code": "300053",
+      "name": "航宇微",
+      "market": "A"
+    },
+    {
+      "code": "688020",
+      "name": "方邦股份",
+      "market": "A"
+    },
+    {
+      "code": "300842",
+      "name": "帝科股份",
+      "market": "A"
+    },
+    {
+      "code": "688233",
+      "name": "神工股份",
+      "market": "A"
+    },
+    {
+      "code": "301248",
+      "name": "杰创智能",
+      "market": "A"
+    },
+    {
+      "code": "002283",
+      "name": "天润工业",
+      "market": "A"
+    },
+    {
+      "code": "002309",
+      "name": "中利集团",
+      "market": "A"
+    },
+    {
+      "code": "688535",
+      "name": "华海诚科",
+      "market": "A"
+    },
+    {
+      "code": "301293",
+      "name": "三博脑科",
+      "market": "A"
+    },
+    {
+      "code": "300204",
+      "name": "舒泰神",
+      "market": "A"
+    },
+    {
+      "code": "000949",
+      "name": "新乡化纤",
+      "market": "A"
+    },
+    {
+      "code": "300938",
+      "name": "信测标准",
+      "market": "A"
+    },
+    {
+      "code": "300843",
+      "name": "胜蓝股份",
+      "market": "A"
+    },
+    {
+      "code": "300861",
+      "name": "美畅股份",
+      "market": "A"
+    },
+    {
+      "code": "600184",
+      "name": "光电股份",
+      "market": "A"
+    },
+    {
+      "code": "688515",
+      "name": "裕太微-U",
+      "market": "A"
+    },
+    {
+      "code": "603300",
+      "name": "海南华铁",
+      "market": "A"
+    },
+    {
+      "code": "300480",
+      "name": "光力科技",
+      "market": "A"
+    },
+    {
+      "code": "605123",
+      "name": "派克新材",
+      "market": "A"
+    },
+    {
+      "code": "002246",
+      "name": "北化股份",
+      "market": "A"
+    },
+    {
+      "code": "300772",
+      "name": "运达股份",
+      "market": "A"
+    },
+    {
+      "code": "301603",
+      "name": "乔锋智能",
+      "market": "A"
+    },
+    {
+      "code": "003018",
+      "name": "金富科技",
+      "market": "A"
+    },
+    {
+      "code": "300191",
+      "name": "潜能恒信",
+      "market": "A"
+    },
+    {
+      "code": "300377",
+      "name": "赢时胜",
+      "market": "A"
+    },
+    {
+      "code": "688677",
+      "name": "海泰新光",
+      "market": "A"
+    },
+    {
+      "code": "002580",
+      "name": "圣阳股份",
+      "market": "A"
+    },
+    {
+      "code": "002051",
+      "name": "中工国际",
+      "market": "A"
+    },
+    {
+      "code": "300444",
+      "name": "双杰电气",
+      "market": "A"
+    },
+    {
+      "code": "301326",
+      "name": "捷邦科技",
+      "market": "A"
+    },
+    {
+      "code": "688239",
+      "name": "航宇科技",
+      "market": "A"
+    },
+    {
+      "code": "300624",
+      "name": "万兴科技",
+      "market": "A"
+    },
+    {
+      "code": "301382",
+      "name": "蜂助手",
+      "market": "A"
+    },
+    {
+      "code": "688401",
+      "name": "路维光电",
+      "market": "A"
+    },
+    {
+      "code": "002426",
+      "name": "胜利精密",
+      "market": "A"
+    },
+    {
+      "code": "002706",
+      "name": "良信股份",
+      "market": "A"
+    },
+    {
+      "code": "301629",
+      "name": "矽电股份",
+      "market": "A"
+    },
+    {
+      "code": "301373",
+      "name": "凌玮科技",
+      "market": "A"
+    },
+    {
+      "code": "603599",
+      "name": "广信股份",
+      "market": "A"
+    },
+    {
+      "code": "688155",
+      "name": "先惠技术",
+      "market": "A"
+    },
+    {
+      "code": "000420",
+      "name": "吉林化纤",
+      "market": "A"
+    },
+    {
+      "code": "603319",
+      "name": "美湖股份",
+      "market": "A"
+    },
+    {
+      "code": "603186",
+      "name": "华正新材",
+      "market": "A"
+    },
+    {
+      "code": "000567",
+      "name": "海德股份",
+      "market": "A"
+    },
+    {
+      "code": "600172",
+      "name": "黄河旋风",
+      "market": "A"
+    },
+    {
+      "code": "002931",
+      "name": "锋龙股份",
+      "market": "A"
+    },
+    {
+      "code": "002970",
+      "name": "锐明技术",
+      "market": "A"
+    },
+    {
+      "code": "600478",
+      "name": "科力远",
+      "market": "A"
+    },
+    {
+      "code": "301246",
+      "name": "宏源药业",
+      "market": "A"
+    },
+    {
+      "code": "300244",
+      "name": "迪安诊断",
+      "market": "A"
+    },
+    {
+      "code": "000980",
+      "name": "众泰汽车",
+      "market": "A"
+    },
+    {
+      "code": "002654",
+      "name": "万润科技",
+      "market": "A"
+    },
+    {
+      "code": "301421",
+      "name": "波长光电",
+      "market": "A"
+    },
+    {
+      "code": "300499",
+      "name": "高澜股份",
+      "market": "A"
+    },
+    {
+      "code": "300042",
+      "name": "朗科科技",
+      "market": "A"
+    },
+    {
+      "code": "002842",
+      "name": "翔鹭钨业",
+      "market": "A"
+    },
+    {
+      "code": "603267",
+      "name": "鸿远电子",
+      "market": "A"
+    },
+    {
+      "code": "601133",
+      "name": "柏诚股份",
+      "market": "A"
+    },
+    {
+      "code": "300201",
+      "name": "海伦哲",
+      "market": "A"
+    },
+    {
+      "code": "688603",
+      "name": "天承科技",
+      "market": "A"
+    },
+    {
+      "code": "300328",
+      "name": "宜安科技",
+      "market": "A"
+    },
+    {
+      "code": "000767",
+      "name": "晋控电力",
+      "market": "A"
+    },
+    {
+      "code": "300835",
+      "name": "龙磁科技",
+      "market": "A"
+    },
+    {
+      "code": "001400",
+      "name": "江顺科技",
+      "market": "A"
+    },
+    {
+      "code": "688351",
+      "name": "微电生理",
+      "market": "A"
+    },
+    {
+      "code": "002440",
+      "name": "闰土股份",
+      "market": "A"
+    },
+    {
+      "code": "300720",
+      "name": "海川智能",
+      "market": "A"
+    },
+    {
+      "code": "300766",
+      "name": "每日互动",
+      "market": "A"
+    },
+    {
+      "code": "001330",
+      "name": "博纳影业",
+      "market": "A"
+    },
+    {
+      "code": "002115",
+      "name": "三维通信",
+      "market": "A"
+    },
+    {
+      "code": "300393",
+      "name": "中来股份",
+      "market": "A"
+    },
+    {
+      "code": "000829",
+      "name": "天音控股",
+      "market": "A"
+    },
+    {
+      "code": "300905",
+      "name": "宝丽迪",
+      "market": "A"
+    },
+    {
+      "code": "300337",
+      "name": "银邦股份",
+      "market": "A"
+    },
+    {
+      "code": "603985",
+      "name": "恒润股份",
+      "market": "A"
+    },
+    {
+      "code": "601003",
+      "name": "柳钢股份",
+      "market": "A"
+    },
+    {
+      "code": "002655",
+      "name": "共达电声",
+      "market": "A"
+    },
+    {
+      "code": "300101",
+      "name": "振芯科技",
+      "market": "A"
+    },
+    {
+      "code": "688378",
+      "name": "奥来德",
+      "market": "A"
+    },
+    {
+      "code": "002785",
+      "name": "万里石",
+      "market": "A"
+    },
+    {
+      "code": "600158",
+      "name": "中体产业",
+      "market": "A"
+    },
+    {
+      "code": "603118",
+      "name": "共进股份",
+      "market": "A"
+    },
+    {
+      "code": "002392",
+      "name": "北京利尔",
+      "market": "A"
+    },
+    {
+      "code": "002471",
+      "name": "中超控股",
+      "market": "A"
+    },
+    {
+      "code": "002730",
+      "name": "电光科技",
+      "market": "A"
+    },
+    {
+      "code": "002705",
+      "name": "新宝股份",
+      "market": "A"
+    },
+    {
+      "code": "000690",
+      "name": "宝新能源",
+      "market": "A"
+    },
+    {
+      "code": "603533",
+      "name": "掌阅科技",
+      "market": "A"
+    },
+    {
+      "code": "603328",
+      "name": "依顿电子",
+      "market": "A"
+    },
+    {
+      "code": "301529",
+      "name": "福赛科技",
+      "market": "A"
+    },
+    {
+      "code": "301487",
+      "name": "盟固利",
+      "market": "A"
+    },
+    {
+      "code": "688222",
+      "name": "成都先导",
+      "market": "A"
+    },
+    {
+      "code": "600654",
+      "name": "中安科",
+      "market": "A"
+    },
+    {
+      "code": "002897",
+      "name": "意华股份",
+      "market": "A"
+    },
+    {
+      "code": "688556",
+      "name": "高测股份",
+      "market": "A"
+    },
+    {
+      "code": "688191",
+      "name": "智洋创新",
+      "market": "A"
+    },
+    {
+      "code": "300378",
+      "name": "鼎捷数智",
+      "market": "A"
+    },
+    {
+      "code": "002208",
+      "name": "合肥城建",
+      "market": "A"
+    },
+    {
+      "code": "000049",
+      "name": "德赛电池",
+      "market": "A"
+    },
+    {
+      "code": "002348",
+      "name": "高乐股份",
+      "market": "A"
+    },
+    {
+      "code": "600686",
+      "name": "金龙汽车",
+      "market": "A"
+    },
+    {
+      "code": "000818",
+      "name": "航锦科技",
+      "market": "A"
+    },
+    {
+      "code": "688508",
+      "name": "芯朋微",
+      "market": "A"
+    },
+    {
+      "code": "603897",
+      "name": "长城科技",
+      "market": "A"
+    },
+    {
+      "code": "600683",
+      "name": "京投发展",
+      "market": "A"
+    },
+    {
+      "code": "603800",
+      "name": "洪田股份",
+      "market": "A"
+    },
+    {
+      "code": "600770",
+      "name": "综艺股份",
+      "market": "A"
+    },
+    {
+      "code": "002079",
+      "name": "苏州固锝",
+      "market": "A"
+    },
+    {
+      "code": "002104",
+      "name": "恒宝股份",
+      "market": "A"
+    },
+    {
+      "code": "300520",
+      "name": "科大国创",
+      "market": "A"
+    },
+    {
+      "code": "300617",
+      "name": "安靠智电",
+      "market": "A"
+    },
+    {
+      "code": "688035",
+      "name": "德邦科技",
+      "market": "A"
+    },
+    {
+      "code": "301191",
+      "name": "菲菱科思",
+      "market": "A"
+    },
+    {
+      "code": "300634",
+      "name": "彩讯股份",
+      "market": "A"
+    },
+    {
+      "code": "300687",
+      "name": "赛意信息",
+      "market": "A"
+    },
+    {
+      "code": "002733",
+      "name": "雄韬股份",
+      "market": "A"
+    },
+    {
+      "code": "688628",
+      "name": "优利德",
+      "market": "A"
+    },
+    {
+      "code": "688312",
+      "name": "燕麦科技",
+      "market": "A"
+    },
+    {
+      "code": "605299",
+      "name": "舒华体育",
+      "market": "A"
+    },
+    {
+      "code": "301517",
+      "name": "陕西华达",
+      "market": "A"
+    },
+    {
+      "code": "601890",
+      "name": "亚星锚链",
+      "market": "A"
+    },
+    {
+      "code": "688209",
+      "name": "英集芯",
+      "market": "A"
+    },
+    {
+      "code": "300671",
+      "name": "富满微",
+      "market": "A"
+    },
+    {
+      "code": "002173",
+      "name": "创新医疗",
+      "market": "A"
+    },
+    {
+      "code": "300497",
+      "name": "富祥药业",
+      "market": "A"
+    },
+    {
+      "code": "688226",
+      "name": "威腾电气",
+      "market": "A"
+    },
+    {
+      "code": "301631",
+      "name": "壹连科技",
+      "market": "A"
+    },
+    {
+      "code": "002135",
+      "name": "东南网架",
+      "market": "A"
+    },
+    {
+      "code": "002354",
+      "name": "天娱数科",
+      "market": "A"
+    },
+    {
+      "code": "002741",
+      "name": "光华科技",
+      "market": "A"
+    },
+    {
+      "code": "000402",
+      "name": "金 融 街",
+      "market": "A"
+    },
+    {
+      "code": "301307",
+      "name": "美利信",
+      "market": "A"
+    },
+    {
+      "code": "300785",
+      "name": "值得买",
+      "market": "A"
+    },
+    {
+      "code": "001298",
+      "name": "好上好",
+      "market": "A"
+    },
+    {
+      "code": "600103",
+      "name": "青山纸业",
+      "market": "A"
+    },
+    {
+      "code": "603078",
+      "name": "江化微",
+      "market": "A"
+    },
+    {
+      "code": "688359",
+      "name": "三孚新科",
+      "market": "A"
+    },
+    {
+      "code": "300252",
+      "name": "金信诺",
+      "market": "A"
+    },
+    {
+      "code": "600736",
+      "name": "苏州高新",
+      "market": "A"
+    },
+    {
+      "code": "300153",
+      "name": "科泰电源",
+      "market": "A"
+    },
+    {
+      "code": "603496",
+      "name": "恒为科技",
+      "market": "A"
+    },
+    {
+      "code": "605168",
+      "name": "三人行",
+      "market": "A"
+    },
+    {
+      "code": "sz399001",
+      "name": "深证成指",
+      "market": "A"
+    },
+    {
+      "code": "sz399002",
+      "name": "深成指R",
+      "market": "A"
+    },
+    {
+      "code": "sz399003",
+      "name": "成份Ｂ指",
+      "market": "A"
+    },
+    {
+      "code": "sz399004",
+      "name": "深证100R",
+      "market": "A"
+    },
+    {
+      "code": "sz399005",
+      "name": "中小100",
+      "market": "A"
+    },
+    {
+      "code": "sz399006",
+      "name": "创业板指",
+      "market": "A"
+    },
+    {
+      "code": "sz399007",
+      "name": "深证300",
+      "market": "A"
+    },
+    {
+      "code": "sz399008",
+      "name": "中小300",
+      "market": "A"
+    },
+    {
+      "code": "sz399009",
+      "name": "深证200",
+      "market": "A"
+    },
+    {
+      "code": "sz399010",
+      "name": "深证700",
+      "market": "A"
+    },
+    {
+      "code": "sz399011",
+      "name": "深证1000",
+      "market": "A"
+    },
+    {
+      "code": "sz399012",
+      "name": "创业300",
+      "market": "A"
+    },
+    {
+      "code": "sz399013",
+      "name": "深市精选",
+      "market": "A"
+    },
+    {
+      "code": "sz399015",
+      "name": "中小创新",
+      "market": "A"
+    },
+    {
+      "code": "sz399016",
+      "name": "深证创新",
+      "market": "A"
+    },
+    {
+      "code": "sz399017",
+      "name": "SME创新",
+      "market": "A"
+    },
+    {
+      "code": "sz399018",
+      "name": "创业创新",
+      "market": "A"
+    },
+    {
+      "code": "sz399019",
+      "name": "创业200",
+      "market": "A"
+    },
+    {
+      "code": "sz399020",
+      "name": "创业小盘",
+      "market": "A"
+    },
+    {
+      "code": "sz399030",
+      "name": "碳科技30",
+      "market": "A"
+    },
+    {
+      "code": "sz399050",
+      "name": "创新引擎",
+      "market": "A"
+    },
+    {
+      "code": "sz399060",
+      "name": "碳科技60",
+      "market": "A"
+    },
+    {
+      "code": "sz399088",
+      "name": "深创100",
+      "market": "A"
+    },
+    {
+      "code": "sz399100",
+      "name": "新指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399101",
+      "name": "中小综指",
+      "market": "A"
+    },
+    {
+      "code": "sz399102",
+      "name": "创业板综",
+      "market": "A"
+    },
+    {
+      "code": "sz399103",
+      "name": "乐富指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399106",
+      "name": "深证综指",
+      "market": "A"
+    },
+    {
+      "code": "sz399107",
+      "name": "深证Ａ指",
+      "market": "A"
+    },
+    {
+      "code": "sz399108",
+      "name": "深证Ｂ指",
+      "market": "A"
+    },
+    {
+      "code": "sz399231",
+      "name": "农林指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399232",
+      "name": "采矿指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399233",
+      "name": "制造指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399234",
+      "name": "水电指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399235",
+      "name": "建筑指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399236",
+      "name": "批零指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399237",
+      "name": "运输指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399239",
+      "name": "IT指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399240",
+      "name": "金融指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399241",
+      "name": "地产指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399242",
+      "name": "商务指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399243",
+      "name": "科研指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399244",
+      "name": "公共指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399248",
+      "name": "文化指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399258",
+      "name": "绿色低碳",
+      "market": "A"
+    },
+    {
+      "code": "sz399259",
+      "name": "创业低碳",
+      "market": "A"
+    },
+    {
+      "code": "sz399260",
+      "name": "先进制造",
+      "market": "A"
+    },
+    {
+      "code": "sz399261",
+      "name": "创业制造",
+      "market": "A"
+    },
+    {
+      "code": "sz399262",
+      "name": "数字经济",
+      "market": "A"
+    },
+    {
+      "code": "sz399263",
+      "name": "创业数字",
+      "market": "A"
+    },
+    {
+      "code": "sz399264",
+      "name": "创业软件",
+      "market": "A"
+    },
+    {
+      "code": "sz399265",
+      "name": "创新药械",
+      "market": "A"
+    },
+    {
+      "code": "sz399266",
+      "name": "创新能源",
+      "market": "A"
+    },
+    {
+      "code": "sz399267",
+      "name": "专精特新",
+      "market": "A"
+    },
+    {
+      "code": "sz399268",
+      "name": "深小巨人",
+      "market": "A"
+    },
+    {
+      "code": "sz399269",
+      "name": "创质量",
+      "market": "A"
+    },
+    {
+      "code": "sz399274",
+      "name": "深新基建",
+      "market": "A"
+    },
+    {
+      "code": "sz399275",
+      "name": "创医药",
+      "market": "A"
+    },
+    {
+      "code": "sz399276",
+      "name": "创科技",
+      "market": "A"
+    },
+    {
+      "code": "sz399277",
+      "name": "公共健康",
+      "market": "A"
+    },
+    {
+      "code": "sz399278",
+      "name": "长江100",
+      "market": "A"
+    },
+    {
+      "code": "sz399279",
+      "name": "云科技50",
+      "market": "A"
+    },
+    {
+      "code": "sz399280",
+      "name": "生物50",
+      "market": "A"
+    },
+    {
+      "code": "sz399281",
+      "name": "电子50",
+      "market": "A"
+    },
+    {
+      "code": "sz399282",
+      "name": "大数据50",
+      "market": "A"
+    },
+    {
+      "code": "sz399283",
+      "name": "机器人50",
+      "market": "A"
+    },
+    {
+      "code": "sz399284",
+      "name": "AI 50",
+      "market": "A"
+    },
+    {
+      "code": "sz399285",
+      "name": "物联网50",
+      "market": "A"
+    },
+    {
+      "code": "sz399286",
+      "name": "区块链50",
+      "market": "A"
+    },
+    {
+      "code": "sz399289",
+      "name": "碳中和债",
+      "market": "A"
+    },
+    {
+      "code": "sz399290",
+      "name": "深转交债",
+      "market": "A"
+    },
+    {
+      "code": "sz399291",
+      "name": "创精选88",
+      "market": "A"
+    },
+    {
+      "code": "sz399292",
+      "name": "民企发展",
+      "market": "A"
+    },
+    {
+      "code": "sz399293",
+      "name": "创业大盘",
+      "market": "A"
+    },
+    {
+      "code": "sz399294",
+      "name": "中小创Q",
+      "market": "A"
+    },
+    {
+      "code": "sz399295",
+      "name": "创价值",
+      "market": "A"
+    },
+    {
+      "code": "sz399296",
+      "name": "创成长",
+      "market": "A"
+    },
+    {
+      "code": "sz399297",
+      "name": "新浪100",
+      "market": "A"
+    },
+    {
+      "code": "sz399298",
+      "name": "深信中高",
+      "market": "A"
+    },
+    {
+      "code": "sz399299",
+      "name": "深信中低",
+      "market": "A"
+    },
+    {
+      "code": "sz399301",
+      "name": "深信用债",
+      "market": "A"
+    },
+    {
+      "code": "sz399302",
+      "name": "深公司债",
+      "market": "A"
+    },
+    {
+      "code": "sz399303",
+      "name": "国证2000",
+      "market": "A"
+    },
+    {
+      "code": "sz399306",
+      "name": "深证ETF",
+      "market": "A"
+    },
+    {
+      "code": "sz399307",
+      "name": "深证转债",
+      "market": "A"
+    },
+    {
+      "code": "sz399310",
+      "name": "国证A50",
+      "market": "A"
+    },
+    {
+      "code": "sz399311",
+      "name": "国证1000",
+      "market": "A"
+    },
+    {
+      "code": "sz399312",
+      "name": "国证300",
+      "market": "A"
+    },
+    {
+      "code": "sz399313",
+      "name": "巨潮100",
+      "market": "A"
+    },
+    {
+      "code": "sz399314",
+      "name": "巨潮大盘",
+      "market": "A"
+    },
+    {
+      "code": "sz399315",
+      "name": "巨潮中盘",
+      "market": "A"
+    },
+    {
+      "code": "sz399316",
+      "name": "巨潮小盘",
+      "market": "A"
+    },
+    {
+      "code": "sz399317",
+      "name": "国证A指",
+      "market": "A"
+    },
+    {
+      "code": "sz399318",
+      "name": "国证B指",
+      "market": "A"
+    },
+    {
+      "code": "sz399319",
+      "name": "资源优势",
+      "market": "A"
+    },
+    {
+      "code": "sz399320",
+      "name": "国证服务",
+      "market": "A"
+    },
+    {
+      "code": "sz399321",
+      "name": "国证红利",
+      "market": "A"
+    },
+    {
+      "code": "sz399322",
+      "name": "国证治理",
+      "market": "A"
+    },
+    {
+      "code": "sz399324",
+      "name": "深证红利",
+      "market": "A"
+    },
+    {
+      "code": "sz399326",
+      "name": "成长40",
+      "market": "A"
+    },
+    {
+      "code": "sz399328",
+      "name": "深证治理",
+      "market": "A"
+    },
+    {
+      "code": "sz399330",
+      "name": "深证100",
+      "market": "A"
+    },
+    {
+      "code": "sz399333",
+      "name": "中小100R",
+      "market": "A"
+    },
+    {
+      "code": "sz399335",
+      "name": "深证央企",
+      "market": "A"
+    },
+    {
+      "code": "sz399337",
+      "name": "深证民营",
+      "market": "A"
+    },
+    {
+      "code": "sz399339",
+      "name": "深证科技",
+      "market": "A"
+    },
+    {
+      "code": "sz399341",
+      "name": "深证责任",
+      "market": "A"
+    },
+    {
+      "code": "sz399344",
+      "name": "深证300R",
+      "market": "A"
+    },
+    {
+      "code": "sz399346",
+      "name": "深证成长",
+      "market": "A"
+    },
+    {
+      "code": "sz399348",
+      "name": "深证价值",
+      "market": "A"
+    },
+    {
+      "code": "sz399350",
+      "name": "皖江30",
+      "market": "A"
+    },
+    {
+      "code": "sz399351",
+      "name": "创新示范",
+      "market": "A"
+    },
+    {
+      "code": "sz399352",
+      "name": "深企综指",
+      "market": "A"
+    },
+    {
+      "code": "sz399353",
+      "name": "国证物流",
+      "market": "A"
+    },
+    {
+      "code": "sz399354",
+      "name": "分析师指",
+      "market": "A"
+    },
+    {
+      "code": "sz399355",
+      "name": "长三角",
+      "market": "A"
+    },
+    {
+      "code": "sz399356",
+      "name": "珠三角",
+      "market": "A"
+    },
+    {
+      "code": "sz399357",
+      "name": "环渤海",
+      "market": "A"
+    },
+    {
+      "code": "sz399358",
+      "name": "国证环保",
+      "market": "A"
+    },
+    {
+      "code": "sz399359",
+      "name": "国证基建",
+      "market": "A"
+    },
+    {
+      "code": "sz399360",
+      "name": "新硬件",
+      "market": "A"
+    },
+    {
+      "code": "sz399361",
+      "name": "在线消费",
+      "market": "A"
+    },
+    {
+      "code": "sz399362",
+      "name": "民企100",
+      "market": "A"
+    },
+    {
+      "code": "sz399363",
+      "name": "国证算力",
+      "market": "A"
+    },
+    {
+      "code": "sz399364",
+      "name": "消费100",
+      "market": "A"
+    },
+    {
+      "code": "sz399365",
+      "name": "国证粮食",
+      "market": "A"
+    },
+    {
+      "code": "sz399366",
+      "name": "能源金属",
+      "market": "A"
+    },
+    {
+      "code": "sz399367",
+      "name": "1000地产",
+      "market": "A"
+    },
+    {
+      "code": "sz399368",
+      "name": "国证军工",
+      "market": "A"
+    },
+    {
+      "code": "sz399369",
+      "name": "国证责任",
+      "market": "A"
+    },
+    {
+      "code": "sz399370",
+      "name": "国证成长",
+      "market": "A"
+    },
+    {
+      "code": "sz399371",
+      "name": "国证价值",
+      "market": "A"
+    },
+    {
+      "code": "sz399372",
+      "name": "大盘成长",
+      "market": "A"
+    },
+    {
+      "code": "sz399373",
+      "name": "大盘价值",
+      "market": "A"
+    },
+    {
+      "code": "sz399374",
+      "name": "中盘成长",
+      "market": "A"
+    },
+    {
+      "code": "sz399375",
+      "name": "中盘价值",
+      "market": "A"
+    },
+    {
+      "code": "sz399376",
+      "name": "小盘成长",
+      "market": "A"
+    },
+    {
+      "code": "sz399377",
+      "name": "小盘价值",
+      "market": "A"
+    },
+    {
+      "code": "sz399378",
+      "name": "ESG 300",
+      "market": "A"
+    },
+    {
+      "code": "sz399379",
+      "name": "国证基金",
+      "market": "A"
+    },
+    {
+      "code": "sz399380",
+      "name": "国证ETF",
+      "market": "A"
+    },
+    {
+      "code": "sz399381",
+      "name": "1000能源",
+      "market": "A"
+    },
+    {
+      "code": "sz399382",
+      "name": "1000材料",
+      "market": "A"
+    },
+    {
+      "code": "sz399383",
+      "name": "1000工业",
+      "market": "A"
+    },
+    {
+      "code": "sz399384",
+      "name": "1000可选",
+      "market": "A"
+    },
+    {
+      "code": "sz399385",
+      "name": "1000消费",
+      "market": "A"
+    },
+    {
+      "code": "sz399386",
+      "name": "1000医药",
+      "market": "A"
+    },
+    {
+      "code": "sz399387",
+      "name": "1000金融",
+      "market": "A"
+    },
+    {
+      "code": "sz399388",
+      "name": "1000信息",
+      "market": "A"
+    },
+    {
+      "code": "sz399389",
+      "name": "国证通信",
+      "market": "A"
+    },
+    {
+      "code": "sz399390",
+      "name": "1000公用",
+      "market": "A"
+    },
+    {
+      "code": "sz399391",
+      "name": "投资时钟",
+      "market": "A"
+    },
+    {
+      "code": "sz399392",
+      "name": "国证新兴",
+      "market": "A"
+    },
+    {
+      "code": "sz399393",
+      "name": "国证地产",
+      "market": "A"
+    },
+    {
+      "code": "sz399394",
+      "name": "国证医药",
+      "market": "A"
+    },
+    {
+      "code": "sz399395",
+      "name": "国证有色",
+      "market": "A"
+    },
+    {
+      "code": "sz399396",
+      "name": "国证食品",
+      "market": "A"
+    },
+    {
+      "code": "sz399397",
+      "name": "国证文化",
+      "market": "A"
+    },
+    {
+      "code": "sz399398",
+      "name": "绩效指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399399",
+      "name": "中经GDP",
+      "market": "A"
+    },
+    {
+      "code": "sz399400",
+      "name": "大中盘",
+      "market": "A"
+    },
+    {
+      "code": "sz399401",
+      "name": "中小盘",
+      "market": "A"
+    },
+    {
+      "code": "sz399402",
+      "name": "周期100",
+      "market": "A"
+    },
+    {
+      "code": "sz399403",
+      "name": "防御100",
+      "market": "A"
+    },
+    {
+      "code": "sz399405",
+      "name": "大盘高贝",
+      "market": "A"
+    },
+    {
+      "code": "sz399406",
+      "name": "中盘低波",
+      "market": "A"
+    },
+    {
+      "code": "sz399407",
+      "name": "中盘高贝",
+      "market": "A"
+    },
+    {
+      "code": "sz399408",
+      "name": "小盘低波",
+      "market": "A"
+    },
+    {
+      "code": "sz399409",
+      "name": "小盘高贝",
+      "market": "A"
+    },
+    {
+      "code": "sz399410",
+      "name": "苏州率先",
+      "market": "A"
+    },
+    {
+      "code": "sz399411",
+      "name": "红利100",
+      "market": "A"
+    },
+    {
+      "code": "sz399412",
+      "name": "国证新能",
+      "market": "A"
+    },
+    {
+      "code": "sz399413",
+      "name": "国证转债",
+      "market": "A"
+    },
+    {
+      "code": "sz399415",
+      "name": "I100",
+      "market": "A"
+    },
+    {
+      "code": "sz399416",
+      "name": "I300",
+      "market": "A"
+    },
+    {
+      "code": "sz399417",
+      "name": "新能源车",
+      "market": "A"
+    },
+    {
+      "code": "sz399418",
+      "name": "数据要素",
+      "market": "A"
+    },
+    {
+      "code": "sz399419",
+      "name": "国证高铁",
+      "market": "A"
+    },
+    {
+      "code": "sz399420",
+      "name": "国证保证",
+      "market": "A"
+    },
+    {
+      "code": "sz399422",
+      "name": "中关村A",
+      "market": "A"
+    },
+    {
+      "code": "sz399423",
+      "name": "中关村50",
+      "market": "A"
+    },
+    {
+      "code": "sz399428",
+      "name": "国证定增",
+      "market": "A"
+    },
+    {
+      "code": "sz399429",
+      "name": "新丝路",
+      "market": "A"
+    },
+    {
+      "code": "sz399431",
+      "name": "国证银行",
+      "market": "A"
+    },
+    {
+      "code": "sz399432",
+      "name": "智能汽车",
+      "market": "A"
+    },
+    {
+      "code": "sz399433",
+      "name": "国证交运",
+      "market": "A"
+    },
+    {
+      "code": "sz399434",
+      "name": "数字传媒",
+      "market": "A"
+    },
+    {
+      "code": "sz399435",
+      "name": "国证农牧",
+      "market": "A"
+    },
+    {
+      "code": "sz399436",
+      "name": "绿色煤炭",
+      "market": "A"
+    },
+    {
+      "code": "sz399437",
+      "name": "证券龙头",
+      "market": "A"
+    },
+    {
+      "code": "sz399438",
+      "name": "绿色电力",
+      "market": "A"
+    },
+    {
+      "code": "sz399439",
+      "name": "国证油气",
+      "market": "A"
+    },
+    {
+      "code": "sz399440",
+      "name": "国证钢铁",
+      "market": "A"
+    },
+    {
+      "code": "sz399441",
+      "name": "生物医药",
+      "market": "A"
+    },
+    {
+      "code": "sz399481",
+      "name": "企债指数",
+      "market": "A"
+    },
+    {
+      "code": "sz399550",
+      "name": "央视50",
+      "market": "A"
+    },
+    {
+      "code": "sz399551",
+      "name": "央视创新",
+      "market": "A"
+    },
+    {
+      "code": "sz399552",
+      "name": "央视成长",
+      "market": "A"
+    },
+    {
+      "code": "sz399553",
+      "name": "央视回报",
+      "market": "A"
+    },
+    {
+      "code": "sz399554",
+      "name": "央视治理",
+      "market": "A"
+    },
+    {
+      "code": "sz399555",
+      "name": "央视责任",
+      "market": "A"
+    },
+    {
+      "code": "sz399556",
+      "name": "央视生态",
+      "market": "A"
+    },
+    {
+      "code": "sz399557",
+      "name": "央视文化",
+      "market": "A"
+    },
+    {
+      "code": "sz399602",
+      "name": "中小成长",
+      "market": "A"
+    },
+    {
+      "code": "sz399604",
+      "name": "中小价值",
+      "market": "A"
+    },
+    {
+      "code": "sz399606",
+      "name": "创业板R",
+      "market": "A"
+    },
+    {
+      "code": "sz399608",
+      "name": "科技100",
+      "market": "A"
+    },
+    {
+      "code": "sz399610",
+      "name": "TMT50",
+      "market": "A"
+    },
+    {
+      "code": "sz399611",
+      "name": "中创100R",
+      "market": "A"
+    },
+    {
+      "code": "sz399612",
+      "name": "中创100",
+      "market": "A"
+    },
+    {
+      "code": "sz399613",
+      "name": "深证能源",
+      "market": "A"
+    },
+    {
+      "code": "sz399614",
+      "name": "深证材料",
+      "market": "A"
+    },
+    {
+      "code": "sz399615",
+      "name": "深证工业",
+      "market": "A"
+    },
+    {
+      "code": "sz399616",
+      "name": "深证可选",
+      "market": "A"
+    },
+    {
+      "code": "sz399617",
+      "name": "深证消费",
+      "market": "A"
+    },
+    {
+      "code": "sz399618",
+      "name": "深证医药",
+      "market": "A"
+    },
+    {
+      "code": "sz399619",
+      "name": "深证金融",
+      "market": "A"
+    },
+    {
+      "code": "sz399620",
+      "name": "深证信息",
+      "market": "A"
+    },
+    {
+      "code": "sz399621",
+      "name": "深证电信",
+      "market": "A"
+    },
+    {
+      "code": "sz399622",
+      "name": "深证公用",
+      "market": "A"
+    },
+    {
+      "code": "sz399623",
+      "name": "中小基础",
+      "market": "A"
+    },
+    {
+      "code": "sz399624",
+      "name": "中创400",
+      "market": "A"
+    },
+    {
+      "code": "sz399625",
+      "name": "中创500",
+      "market": "A"
+    },
+    {
+      "code": "sz399626",
+      "name": "中创成长",
+      "market": "A"
+    },
+    {
+      "code": "sz399627",
+      "name": "中创价值",
+      "market": "A"
+    },
+    {
+      "code": "sz399628",
+      "name": "700成长",
+      "market": "A"
+    },
+    {
+      "code": "sz399629",
+      "name": "700价值",
+      "market": "A"
+    },
+    {
+      "code": "sz399630",
+      "name": "1000成长",
+      "market": "A"
+    },
+    {
+      "code": "sz399631",
+      "name": "1000价值",
+      "market": "A"
+    },
+    {
+      "code": "sz399632",
+      "name": "深100EW",
+      "market": "A"
+    },
+    {
+      "code": "sz399633",
+      "name": "深300EW",
+      "market": "A"
+    },
+    {
+      "code": "sz399634",
+      "name": "中小等权",
+      "market": "A"
+    },
+    {
+      "code": "sz399635",
+      "name": "创业板EW",
+      "market": "A"
+    },
+    {
+      "code": "sz399636",
+      "name": "深证装备",
+      "market": "A"
+    },
+    {
+      "code": "sz399637",
+      "name": "深证地产",
+      "market": "A"
+    },
+    {
+      "code": "sz399638",
+      "name": "深证环保",
+      "market": "A"
+    },
+    {
+      "code": "sz399639",
+      "name": "深证大宗",
+      "market": "A"
+    },
+    {
+      "code": "sz399640",
+      "name": "创业基础",
+      "market": "A"
+    },
+    {
+      "code": "sz399641",
+      "name": "深证新兴",
+      "market": "A"
+    },
+    {
+      "code": "sz399642",
+      "name": "中小新兴",
+      "market": "A"
+    },
+    {
+      "code": "sz399643",
+      "name": "创业新兴",
+      "market": "A"
+    },
+    {
+      "code": "sz399644",
+      "name": "深证时钟",
+      "market": "A"
+    },
+    {
+      "code": "sz399645",
+      "name": "100低波",
+      "market": "A"
+    },
+    {
+      "code": "sz399646",
+      "name": "深消费50",
+      "market": "A"
+    },
+    {
+      "code": "sz399647",
+      "name": "深医药50",
+      "market": "A"
+    },
+    {
+      "code": "sz399648",
+      "name": "深证GDP",
+      "market": "A"
+    },
+    {
+      "code": "sz399649",
+      "name": "中小红利",
+      "market": "A"
+    },
+    {
+      "code": "sz399650",
+      "name": "中小治理",
+      "market": "A"
+    },
+    {
+      "code": "sz399651",
+      "name": "中小责任",
+      "market": "A"
+    },
+    {
+      "code": "sz399652",
+      "name": "中创高新",
+      "market": "A"
+    },
+    {
+      "code": "sz399653",
+      "name": "深证龙头",
+      "market": "A"
+    },
+    {
+      "code": "sz399654",
+      "name": "深证文化",
+      "market": "A"
+    },
+    {
+      "code": "sz399655",
+      "name": "深证绩效",
+      "market": "A"
+    },
+    {
+      "code": "sz399656",
+      "name": "100绩效",
+      "market": "A"
+    },
+    {
+      "code": "sz399657",
+      "name": "300绩效",
+      "market": "A"
+    },
+    {
+      "code": "sz399658",
+      "name": "中小绩效",
+      "market": "A"
+    },
+    {
+      "code": "sz399659",
+      "name": "深成指EW",
+      "market": "A"
+    },
+    {
+      "code": "sz399660",
+      "name": "中创EW",
+      "market": "A"
+    },
+    {
+      "code": "sz399661",
+      "name": "深证低波",
+      "market": "A"
+    },
+    {
+      "code": "sz399662",
+      "name": "深证高贝",
+      "market": "A"
+    },
+    {
+      "code": "sz399663",
+      "name": "中小低波",
+      "market": "A"
+    },
+    {
+      "code": "sz399664",
+      "name": "中小高贝",
+      "market": "A"
+    },
+    {
+      "code": "sz399665",
+      "name": "中创低波",
+      "market": "A"
+    },
+    {
+      "code": "sz399666",
+      "name": "中创高贝",
+      "market": "A"
+    },
+    {
+      "code": "sz399667",
+      "name": "创业成长",
+      "market": "A"
+    },
+    {
+      "code": "sz399668",
+      "name": "创业板V",
+      "market": "A"
+    },
+    {
+      "code": "sz399669",
+      "name": "深证农业",
+      "market": "A"
+    },
+    {
+      "code": "sz399670",
+      "name": "深周期50",
+      "market": "A"
+    },
+    {
+      "code": "sz399671",
+      "name": "深防御50",
+      "market": "A"
+    },
+    {
+      "code": "sz399672",
+      "name": "深红利50",
+      "market": "A"
+    },
+    {
+      "code": "sz399673",
+      "name": "创业板50",
+      "market": "A"
+    },
+    {
+      "code": "sz399674",
+      "name": "深A医药",
+      "market": "A"
+    },
+    {
+      "code": "sz399675",
+      "name": "深互联网",
+      "market": "A"
+    },
+    {
+      "code": "sz399676",
+      "name": "深医药EW",
+      "market": "A"
+    },
+    {
+      "code": "sz399677",
+      "name": "深互联EW",
+      "market": "A"
+    },
+    {
+      "code": "sz399678",
+      "name": "深次新股",
+      "market": "A"
+    },
+    {
+      "code": "sz399679",
+      "name": "深证200R",
+      "market": "A"
+    },
+    {
+      "code": "sz399680",
+      "name": "深成能源",
+      "market": "A"
+    },
+    {
+      "code": "sz399681",
+      "name": "深成材料",
+      "market": "A"
+    },
+    {
+      "code": "sz399682",
+      "name": "深成工业",
+      "market": "A"
+    },
+    {
+      "code": "sz399683",
+      "name": "深成可选",
+      "market": "A"
+    },
+    {
+      "code": "sz399684",
+      "name": "深成消费",
+      "market": "A"
+    },
+    {
+      "code": "sz399685",
+      "name": "深成医药",
+      "market": "A"
+    },
+    {
+      "code": "sz399686",
+      "name": "深成金融",
+      "market": "A"
+    },
+    {
+      "code": "sz399687",
+      "name": "深成信息",
+      "market": "A"
+    },
+    {
+      "code": "sz399688",
+      "name": "深成电信",
+      "market": "A"
+    },
+    {
+      "code": "sz399689",
+      "name": "深成公用",
+      "market": "A"
+    },
+    {
+      "code": "sz399692",
+      "name": "创业低波",
+      "market": "A"
+    },
+    {
+      "code": "sz399693",
+      "name": "安防产业",
+      "market": "A"
+    },
+    {
+      "code": "sz399694",
+      "name": "创业高贝",
+      "market": "A"
+    },
+    {
+      "code": "sz399695",
+      "name": "深证节能",
+      "market": "A"
+    },
+    {
+      "code": "sz399696",
+      "name": "深证创投",
+      "market": "A"
+    },
+    {
+      "code": "sz399697",
+      "name": "中关村60",
+      "market": "A"
+    },
+    {
+      "code": "sz399698",
+      "name": "优势成长",
+      "market": "A"
+    },
+    {
+      "code": "sz399699",
+      "name": "金融科技",
+      "market": "A"
+    },
+    {
+      "code": "sz399750",
+      "name": "深主板50",
+      "market": "A"
+    },
+    {
+      "code": "sz399850",
+      "name": "深证50",
+      "market": "A"
+    },
+    {
+      "code": "601398",
+      "name": ""
+    },
+    {
+      "code": "sz980017",
+      "name": "国证芯片"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+.DS_Store
+scheduler.lock
+q u a n t _ d a t a / 
+ 
+ 
+quant_data/
+
+us/US_Daily_Close_Wide_Detail.parquet

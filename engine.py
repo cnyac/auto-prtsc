@@ -1,0 +1,769 @@
+import numpy as np
+import pandas as pd
+from numpy.lib.stride_tricks import sliding_window_view
+import datetime
+import json
+import os
+
+# ==========================================
+# 1. 核心算法逻辑
+# ==========================================
+def _validate_pattern(target_pattern, min_length=2):
+    """验证目标形态的有效性"""
+    if len(target_pattern) < min_length:
+        raise ValueError(f"形态长度不足：需要至少{min_length}个数据点，实际{len(target_pattern)}个")
+
+    if np.any(np.isnan(target_pattern)) or np.any(np.isinf(target_pattern)):
+        raise ValueError("形态数据包含NaN或Inf值")
+
+    t_min, t_max = np.min(target_pattern), np.max(target_pattern)
+    if t_max - t_min < 1e-6:
+        raise ValueError(f"形态为水平线（价格不变），无法进行匹配。价格范围：{t_min:.4f} ~ {t_max:.4f}")
+
+    return True
+
+def vectorized_matching(prices_matrix, target_pattern):
+    _validate_pattern(target_pattern)
+
+    L = len(target_pattern)
+    if prices_matrix.shape[1] < L:
+        raise ValueError(f"市场数据长度不足：需要至少{L}个交易日，实际{prices_matrix.shape[1]}个")
+
+    t_min, t_max = np.min(target_pattern), np.max(target_pattern)
+    norm_t = (target_pattern - t_min) / (t_max - t_min + 1e-9)
+
+    windows = sliding_window_view(prices_matrix, window_shape=L, axis=1)
+
+    w_min = np.min(windows, axis=2, keepdims=True)
+    w_max = np.max(windows, axis=2, keepdims=True)
+    norm_w = (windows - w_min) / (w_max - w_min + 1e-9)
+
+    dist = np.sqrt(np.sum((norm_w - norm_t)**2, axis=2))
+    similarity = (1 - (dist / np.sqrt(L))) * 100
+    return np.clip(similarity, 0, 100)
+
+def apply_nms_per_stock(stock_df, window_len, top_n=5):
+    if len(stock_df) == 0: return stock_df
+    sorted_df = stock_df.sort_values('similarity', ascending=False)
+    keep_indices, forbidden_zones, gap = [], [], window_len // 2
+    for idx, row in sorted_df.iterrows():
+        pos = row['time_idx']
+        if not any(p - gap <= pos <= p + gap for p in forbidden_zones):
+            keep_indices.append(idx)
+            forbidden_zones.append(pos)
+        if len(keep_indices) >= top_n: break
+    return sorted_df.loc[keep_indices]
+
+def calc_ma_dict(closes, periods=[5, 10, 20, 30, 60]):
+    """在完整close序列上计算均线，返回 {ma5: [None,...,val,...], ma10: ...}"""
+    closes = np.asarray(closes, dtype=float)
+    result = {}
+    for n in periods:
+        arr = np.full(len(closes), np.nan)
+        if len(closes) >= n:
+            vals = np.convolve(closes, np.ones(n) / n, mode='valid')
+            arr[n - 1:] = vals
+        result[f'ma{n}'] = [None if np.isnan(x) else round(float(x), 3) for x in arr]
+    return result
+
+# ==========================================
+# 2. 数据加载
+# ==========================================
+def load_local_market_data(parquet_path):
+    print(f"[{datetime.datetime.now()}] 正在加载本地数据矩阵...")
+    df = pd.read_parquet(parquet_path)
+    df = df.ffill().fillna(0)
+
+    market_matrix = df.values.T
+    stock_list = df.columns.tolist()
+    date_list = df.index.strftime('%Y-%m-%d').tolist()
+
+    return market_matrix, stock_list, date_list
+
+def load_ohlcv_detail(detail_path):
+    print(f"[{datetime.datetime.now()}] 正在加载K线详情数据...")
+    df = pd.read_parquet(detail_path)
+    result = {}
+    for code, grp in df.groupby('code'):
+        grp = grp.set_index('date').sort_index()
+        grp.index = pd.to_datetime(grp.index)
+        cols = [c for c in ['open', 'close', 'high', 'low', 'volume', 'amount'] if c in grp.columns]
+        result[code] = grp[cols].ffill().fillna(0)
+    return result
+
+def get_stock_name(target_code, names_path=None):
+    if names_path and os.path.exists(names_path):
+        with open(names_path, 'r', encoding='utf-8') as f:
+            name_map = json.load(f)
+        if target_code in name_map:
+            return name_map[target_code]
+    return ""
+
+
+def load_ohlcv_from_slice(code, slices_dir, index_slices_dir=None):
+    """从单只股票/指数切片读取完整 OHLCV，返回 (close_array, dates_list, ohlcv_dict)"""
+    fp = os.path.join(slices_dir, f"{code}.parquet")
+    if not os.path.exists(fp) and index_slices_dir:
+        # 指数切片文件名含 sz/sh 前缀（如 sz980017.parquet），尝试匹配
+        for candidate in (code, f"sz{code}", f"sh{code}"):
+            fp = os.path.join(index_slices_dir, f"{candidate}.parquet")
+            if os.path.exists(fp):
+                break
+        else:
+            fp = ""
+    if not fp or not os.path.exists(fp):
+        return None, None, None
+    df = pd.read_parquet(fp)
+    col_rename = {}
+    for cn, en in [('日期','date'),('开盘','open'),('收盘','close'),('最高','high'),
+                    ('最低','low'),('成交量','volume'),('成交额','amount')]:
+        if cn in df.columns:
+            col_rename[cn] = en
+    if 'date' in df.columns:
+        col_rename['date'] = 'date'
+    df = df.rename(columns=col_rename)
+    if 'date' not in df.columns:
+        return None, None, None
+    df['date'] = pd.to_datetime(df['date'])
+    df = df.dropna(subset=['date']).sort_values('date')
+    closes = df['close'].ffill().values.astype(float)
+    dates = df['date'].dt.strftime('%Y-%m-%d').tolist()
+    ma_data = calc_ma_dict(closes)
+    ohlcv = {}
+    for i, (_, row) in enumerate(df.iterrows()):
+        entry = {}
+        for c in ['open','close','high','low','volume','amount']:
+            entry[c] = float(row.get(c, 0)) if c in df.columns and pd.notna(row[c]) else 0
+        for n in [5, 10, 20, 30, 60]:
+            entry[f'ma{n}'] = ma_data[f'ma{n}'][i]
+        ohlcv[df.iloc[i]['date'].strftime('%Y-%m-%d')] = entry
+    return closes, dates, ohlcv
+
+# ==========================================
+# 3. 主流程引擎
+# ==========================================
+def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(9, 12), name_map=None,
+                       target_close=None, target_dates=None, target_ohlcv_display=None,
+                       slices_dir=None, index_slices_dir=None):
+    # 参数验证
+    min_len, max_len = length_range
+    if min_len < 2:
+        raise ValueError(f"最小形态长度不能小于2，当前值：{min_len}")
+    if max_len > 60:
+        raise ValueError(f"最大形态长度不能超过60（避免过拟合），当前值：{max_len}")
+    if min_len > max_len:
+        raise ValueError(f"最小长度({min_len})不能大于最大长度({max_len})")
+
+    market_matrix, stock_list, date_list = load_local_market_data(parquet_path)
+
+    # 数据长度验证
+    if market_matrix.shape[1] < max_len:
+        raise ValueError(f"市场数据不足：需要至少{max_len}个交易日，实际{market_matrix.shape[1]}个")
+
+    if target_close is not None:
+        target_series = np.asarray(target_close, dtype=float)
+    else:
+        if target_code not in stock_list:
+            print(f"错误：目标代码 {target_code} 不在本地宽表中。")
+            return [], None
+        target_idx = stock_list.index(target_code)
+        target_series = market_matrix[target_idx]
+
+    global_candidates = []
+
+    for L in range(length_range[0], length_range[1] + 1):
+        target_pattern = target_series[-L:]
+        print(f"正在全市场比对形态，K线长度 L={L} ...")
+
+        sim_matrix = vectorized_matching(market_matrix, target_pattern)
+        stock_idx, time_idx = np.where(sim_matrix >= 80)
+
+        res_df = pd.DataFrame({
+            'code': [stock_list[i] for i in stock_idx],
+            'time_idx': time_idx,
+            'similarity': sim_matrix[stock_idx, time_idx],
+            'length': L
+        })
+
+        res_df = res_df[res_df['time_idx'] < (market_matrix.shape[1] - L - 2)]
+        top_for_L = (res_df.groupby('code')[['time_idx', 'similarity', 'length']]
+                      .apply(lambda x: apply_nms_per_stock(x, L))
+                      .reset_index(level=0, drop=False))
+        global_candidates.append(top_for_L)
+
+    if not global_candidates:
+        return [], None
+
+    final_df = pd.concat(global_candidates).sort_values('similarity', ascending=False).head(20)
+
+    # ----- 窗口参数 -----
+    DISPLAY_LEFT = 70
+    DISPLAY_RIGHT = 70
+    MA_PRE_DAYS = 120
+
+    # ----- 构建目标形态数据 -----
+    target_L = length_range[1]
+    if target_close is not None:
+        target_end = len(target_close)
+        ref_dates = target_dates if target_dates else date_list
+    else:
+        target_end = market_matrix.shape[1]
+        ref_dates = date_list
+    target_match_start = target_end - target_L
+
+    t_disp_start = max(0, target_match_start - DISPLAY_LEFT)
+    t_disp_end = min(len(ref_dates), target_end + DISPLAY_RIGHT)
+    t_disp_dates = ref_dates[t_disp_start:t_disp_end]
+
+    if target_ohlcv_display is None:
+        t_fetch_start = max(0, t_disp_start - MA_PRE_DAYS)
+        t_fetch_dates = date_list[t_fetch_start:t_disp_end]
+        target_ohlcv_display = {}
+        target_ohlcv_full = None
+        if target_code in detail_by_code:
+            cd = detail_by_code[target_code]
+            rng = pd.to_datetime(t_fetch_dates)
+            ov = cd.index.intersection(rng)
+            if len(ov) > 0:
+                target_ohlcv_full = cd.loc[ov]
+        if target_ohlcv_full is not None:
+            ma_data = calc_ma_dict(target_ohlcv_full['close'].values)
+            trim_s = t_disp_start - t_fetch_start
+            trim_e = trim_s + len(t_disp_dates)
+            for idx_in_full, (dt, row) in enumerate(target_ohlcv_full.iloc[trim_s:trim_e].iterrows()):
+                entry = {c: float(row[c]) for c in ['open', 'close', 'high', 'low', 'volume', 'amount'] if c in row}
+                for n in [5, 10, 20, 30, 60]:
+                    entry[f'ma{n}'] = ma_data[f'ma{n}'][trim_s + idx_in_full]
+                target_ohlcv_display[dt.strftime('%Y-%m-%d')] = entry
+
+    target_info = {
+        'code': target_code,
+        'similarity': 100.0,
+        'length': target_L,
+        'date_range': f"{ref_dates[target_match_start]} ~ {ref_dates[target_end - 1]}",
+        'start_date': ref_dates[target_match_start],
+        'highlight_start': ref_dates[target_match_start],
+        'highlight_end': ref_dates[target_end - 1],
+        'dates': t_disp_dates,
+        'ohlcv': target_ohlcv_display
+    }
+
+    # ----- 构建匹配结果数据 -----
+    report_data = []
+    for _, row in final_df.iterrows():
+        c_code = row['code']
+        s_idx, l_val = int(row['time_idx']), int(row['length'])
+
+        m_disp_start = max(0, s_idx - DISPLAY_LEFT)
+        m_disp_end = min(len(date_list), s_idx + l_val + DISPLAY_RIGHT)
+        m_fetch_start = max(0, m_disp_start - MA_PRE_DAYS)
+
+        m_disp_dates = date_list[m_disp_start:m_disp_end]
+        m_fetch_dates = date_list[m_fetch_start:m_disp_end]
+
+        match_ohlcv_full = None
+        if c_code in detail_by_code:
+            cd = detail_by_code[c_code]
+            rng = pd.to_datetime(m_fetch_dates)
+            ov = cd.index.intersection(rng)
+            if len(ov) > 0:
+                match_ohlcv_full = cd.loc[ov]
+
+        # 如果宽表中没有数据，尝试从slice文件加载
+        if match_ohlcv_full is None and slices_dir:
+            _, _, slice_ohlcv = load_ohlcv_from_slice(c_code, slices_dir, index_slices_dir)
+            if slice_ohlcv:
+                # 从slice_ohlcv字典中提取需要的日期范围
+                match_ohlcv_display = {d: slice_ohlcv[d] for d in m_disp_dates if d in slice_ohlcv}
+            else:
+                match_ohlcv_display = {}
+        else:
+            match_ohlcv_display = {}
+            if match_ohlcv_full is not None:
+                ma_data = calc_ma_dict(match_ohlcv_full['close'].values)
+                trim_s = m_disp_start - m_fetch_start
+                trim_e = trim_s + len(m_disp_dates)
+                for idx_in_full, (dt, row_data) in enumerate(match_ohlcv_full.iloc[trim_s:trim_e].iterrows()):
+                    entry = {c: float(row_data[c]) for c in ['open', 'close', 'high', 'low', 'volume', 'amount'] if c in row_data}
+                    for n in [5, 10, 20, 30, 60]:
+                        entry[f'ma{n}'] = ma_data[f'ma{n}'][trim_s + idx_in_full]
+                    match_ohlcv_display[dt.strftime('%Y-%m-%d')] = entry
+
+        report_data.append({
+            'code': c_code,
+            'name': name_map.get(c_code, '') if name_map else '',
+            'similarity': float(row['similarity']),
+            'length': l_val,
+            'date_range': f"{date_list[s_idx]} ~ {date_list[s_idx + l_val - 1]}",
+            'start_date': date_list[s_idx],
+            'highlight_start': date_list[s_idx],
+            'highlight_end': date_list[s_idx + l_val - 1],
+            'dates': m_disp_dates,
+            'ohlcv': match_ohlcv_display
+        })
+
+    return report_data, target_info
+
+# ==========================================
+# 4. HTML 报告生成
+# ==========================================
+class NpEncoder(json.JSONEncoder):
+    def default(self, obj):
+        if isinstance(obj, (np.integer,)): return int(obj)
+        if isinstance(obj, (np.floating,)): return float(obj)
+        if isinstance(obj, np.ndarray): return obj.tolist()
+        return super().default(obj)
+
+def generate_html_report(matches, target_info, target_code, target_name, output_dir=None):
+    if output_dir is None:
+        output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "报告")
+    os.makedirs(output_dir, exist_ok=True)
+
+    today_str = datetime.date.today().strftime("%Y%m%d")
+    file_name = f"{today_str}_{target_code}_{target_name}.html"
+    file_path = os.path.join(output_dir, file_name)
+
+    data_json = json.dumps({
+        'target': target_info,
+        'matches': matches
+    }, ensure_ascii=False, cls=NpEncoder)
+
+    html = f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>形态匹配报告 - {target_code} {target_name}</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>
+* {{ margin: 0; padding: 0; box-sizing: border-box; }}
+body {{ background: #000; color: #e2e8f0; font-family: 'Segoe UI','Microsoft YaHei',sans-serif; }}
+::-webkit-scrollbar {{ width: 8px; height: 8px; }}
+::-webkit-scrollbar-track {{ background: #111; }}
+::-webkit-scrollbar-thumb {{ background: #333; border-radius: 4px; }}
+.header {{ display: flex; justify-content: space-between; align-items: center; padding: 20px 28px; background: #111; border-bottom: 2px solid #3b82f6; }}
+.header h1 {{ font-size: 22px; font-weight: 700; color: #3b82f6; }}
+.header .meta {{ font-size: 13px; color: #94a3b8; }}
+.header .actions {{ display: flex; gap: 10px; }}
+.btn {{ display: flex; align-items: center; gap: 6px; padding: 8px 16px; background: #1a1a1a; border: 1px solid #333; border-radius: 6px; color: #cbd5e1; font-size: 13px; cursor: pointer; transition: all 0.2s; }}
+.btn:hover {{ border-color: #3b82f6; color: #fff; }}
+.btn-green:hover {{ border-color: #22c55e; color: #22c55e; }}
+.btn-yellow:hover {{ border-color: #eab308; color: #eab308; }}
+.section-title {{ font-size: 16px; font-weight: 700; color: #fff; margin-bottom: 12px; display: flex; align-items: center; gap: 10px; }}
+.section-title .bar {{ width: 4px; height: 20px; border-radius: 2px; }}
+.main-container {{ display: flex; gap: 16px; padding: 20px 28px; height: calc(100vh - 260px); min-height: 600px; }}
+.target-panel {{ flex: 0 0 33.33%; display: flex; flex-direction: column; }}
+.match-panel {{ flex: 0 0 66.67%; display: flex; flex-direction: column; }}
+.chart-wrapper {{ flex: 1; min-height: 0; }}
+.card {{ background: #111; border: 1px solid #333; border-radius: 10px; padding: 12px; transition: border-color 0.3s; display: flex; flex-direction: column; height: 100%; }}
+.card:hover {{ border-color: #555; }}
+.card-header {{ display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; padding: 0 4px; }}
+.card-code {{ font-size: 16px; font-weight: 600; color: #fff; }}
+.card-meta {{ font-size: 13px; color: #94a3b8; margin-top: 2px; }}
+.card-score {{ font-size: 20px; font-weight: 700; color: #00ffcc; font-family: 'Times New Roman',serif; }}
+.chart-container {{ width: 100%; height: 100%; }}
+.tags-container {{ padding: 16px 28px; background: #0a0a0a; border-top: 1px solid #333; max-height: 200px; overflow-y: auto; }}
+.tags-title {{ font-size: 14px; color: #94a3b8; margin-bottom: 12px; font-weight: 600; }}
+.tags-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }}
+.match-tag {{ background: #111; border: 1px solid #333; border-radius: 6px; padding: 8px 12px; cursor: pointer; transition: all 0.2s; display: flex; justify-content: space-between; align-items: center; }}
+.match-tag:hover {{ border-color: #3b82f6; background: #1a1a1a; }}
+.match-tag.active {{ border-color: #22c55e; background: #1a2e1a; }}
+.match-tag-info {{ flex: 1; }}
+.match-tag-code {{ font-size: 13px; font-weight: 600; color: #fff; margin-bottom: 2px; }}
+.match-tag-meta {{ font-size: 11px; color: #94a3b8; }}
+.match-tag-score {{ font-size: 16px; font-weight: 700; color: #00ffcc; font-family: 'Times New Roman',serif; margin-left: 8px; }}
+.empty {{ text-align: center; padding: 80px 20px; color: #475569; border: 2px dashed #222; border-radius: 12px; margin: 20px 28px; }}
+@media (max-width: 1024px) {{ .main-container {{ flex-direction: column; height: auto; }} .target-panel, .match-panel {{ flex: 1 1 auto; min-height: 400px; }} }}
+@media (max-width: 540px) {{ .header {{ flex-direction: column; gap: 12px; align-items: stretch; }} }}
+</style>
+</head>
+<body>
+
+<div class="header">
+    <div>
+        <h1>形态复盘引擎</h1>
+        <div class="meta">Target: {target_code} {target_name} | Generated: {datetime.date.today()}</div>
+    </div>
+    <div class="actions">
+        <button class="btn btn-green" onclick="exportAllImagesAsZip()" id="zipBtn">📷 存图(ZIP)</button>
+        <button class="btn btn-yellow" onclick="saveAsSelfContainedHtml()">💾 存档网页</button>
+    </div>
+</div>
+
+<div class="main-container">
+    <div class="target-panel">
+        <div class="section-title">
+            <span class="bar" style="background:#3b82f6;"></span>
+            目标形态
+        </div>
+        <div class="card" style="border-color:#3b82f6;">
+            <div class="card-header">
+                <div>
+                    <div class="card-code">{target_code} {target_name}</div>
+                    <div class="card-meta">Period: {target_info.get('date_range', '')}</div>
+                </div>
+                <div class="card-score">100.00%</div>
+            </div>
+            <div class="chart-wrapper">
+                <div class="chart-container" id="chart-target"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="match-panel">
+        <div class="section-title">
+            <span class="bar" style="background:#22c55e;"></span>
+            匹配结果 <span id="current-match-indicator" style="color:#94a3b8;font-size:13px;margin-left:8px;">(1/{len(matches)})</span>
+        </div>
+        <div class="card" id="current-match-card">
+            <div class="card-header" id="current-match-header">
+            </div>
+            <div class="chart-wrapper">
+                <div class="chart-container" id="chart-current-match"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="tags-container">
+    <div class="tags-title">匹配结果列表 (点击切换)</div>
+    <div class="tags-grid" id="tags-grid"></div>
+</div>
+
+<div id="empty-state" class="empty" style="display:none;">
+    <p style="font-size:18px;">暂无匹配结果</p>
+    <p style="font-size:13px;margin-top:6px;">尝试调整参数或扩大数据库</p>
+</div>
+
+<script>
+const DATA = {data_json};
+const chartInstances = {{}};
+
+// ---- 构建 K 线图配置 ----
+function buildKLineOption(dataPoints, highlightStart, highlightEnd, title, score, startDate) {{
+    const dates = dataPoints.map(d => d.date);
+    const kData = dataPoints.map(d => [d.open, d.close, d.low, d.high]);
+
+    // 检测成交量是否全为0，如果是则使用成交额
+    const totalVolume = dataPoints.reduce((sum, d) => sum + (d.volume || 0), 0);
+    const useAmount = totalVolume === 0;
+    const volumeLabel = useAmount ? '成交额' : '成交量';
+
+    const volData = dataPoints.map(d => ({{
+        value: useAmount ? d.amount : d.volume,
+        itemStyle: {{ color: d.open > d.close ? '#54FCFC' : '#FF3232' }}
+    }}));
+
+    const ma5 = dataPoints.map(d => d.ma5);
+    const ma10 = dataPoints.map(d => d.ma10);
+    const ma20 = dataPoints.map(d => d.ma20);
+    const ma30 = dataPoints.map(d => d.ma30);
+    const ma60 = dataPoints.map(d => d.ma60);
+
+    // 高亮区域
+    let markAreaData = [];
+    if (highlightStart && highlightEnd) {{
+        markAreaData = [[
+            {{ xAxis: highlightStart, itemStyle: {{ color: 'rgba(250, 204, 21, 0.12)' }} }},
+            {{ xAxis: highlightEnd }}
+        ]];
+    }}
+
+    const commonAxis = {{
+        type: 'category', data: dates, scale: true, boundaryGap: true,
+        axisLine: {{ lineStyle: {{ color: '#333' }} }}
+    }};
+
+    return {{
+        backgroundColor: '#080808',
+        animation: false,
+        axisPointer: {{ link: {{ xAxisIndex: 'all' }}, label: {{ backgroundColor: '#777' }} }},
+        grid: [
+            {{ left: '10%', right: '8%', top: '18%', height: '55%' }},
+            {{ left: '10%', right: '8%', top: '74%', height: '14%' }},
+            {{ left: '10%', right: '8%', top: '18%', height: '70%', show: false }}
+        ],
+        title: {{
+            show: true,
+            text: title,
+            subtext: startDate ? `Start: ${{startDate}}` : '',
+            left: 'center', top: 4,
+            textStyle: {{ color: '#e2e8f0', fontSize: 13, fontWeight: 'bold' }},
+            subtextStyle: {{ color: '#94a3b8', fontSize: 11 }}
+        }},
+        tooltip: {{
+            trigger: 'axis', axisPointer: {{ type: 'cross' }},
+            backgroundColor: 'rgba(20,20,20,0.85)', borderColor: '#333',
+            textStyle: {{ color: '#eee', fontSize: 11 }},
+            position: function(pos, params, dom, rect, size) {{
+                return {{ top: 35, right: pos[0] < size.viewSize[0] / 2 ? 10 : undefined, left: pos[0] >= size.viewSize[0] / 2 ? 10 : undefined }};
+            }},
+            formatter: function(params) {{
+                const k = params.find(p => p.seriesName === 'K线');
+                if (!k) return '';
+                const d = k.name;
+                const o = k.data[1], c = k.data[2], l = k.data[3], h = k.data[4];
+                const clr = c > o ? '#FF3232' : '#54FCFC';
+                const m5 = params.find(p => p.seriesName === 'MA5');
+                const m10 = params.find(p => p.seriesName === 'MA10');
+                const m20 = params.find(p => p.seriesName === 'MA20');
+                const m30 = params.find(p => p.seriesName === 'MA30');
+                const m60 = params.find(p => p.seriesName === 'MA60');
+                let ma = '';
+                if (m5 && m5.value) ma += `<span style="color:#fff">MA5: ${{m5.value.toFixed(2)}}</span> `;
+                if (m10 && m10.value) ma += `<span style="color:#D4D40B">MA10: ${{m10.value.toFixed(2)}}</span><br>`;
+                if (m20 && m20.value) ma += `<span style="color:#FF80FF">MA20: ${{m20.value.toFixed(2)}}</span> `;
+                if (m30 && m30.value) ma += `<span style="color:#00E600">MA30: ${{m30.value.toFixed(2)}}</span><br>`;
+                if (m60 && m60.value) ma += `<span style="color:#54FCFC">MA60: ${{m60.value.toFixed(2)}}</span>`;
+                return `<div style="font-weight:700;color:#aaa;font-size:11px">${{d}}</div>
+                    <div style="font-size:11px;margin:4px 0">O:<span style="color:${{clr}}">${{o.toFixed(2)}}</span> C:<span style="color:${{clr}}">${{c.toFixed(2)}}</span><br>L:<span style="color:#ddd">${{l.toFixed(2)}}</span> H:<span style="color:#ddd">${{h.toFixed(2)}}</span></div>
+                    <div style="font-size:10px;line-height:1.3">${{ma}}</div>`;
+            }}
+        }},
+        xAxis: [
+            {{ ...commonAxis, gridIndex: 0, axisLabel: {{ show: false }} }},
+            {{ ...commonAxis, gridIndex: 1, axisLine: {{ show: false }}, axisTick: {{ show: false }}, axisLabel: {{ show: false }} }},
+            {{ ...commonAxis, gridIndex: 2, show: false }}
+        ],
+        yAxis: [
+            {{ scale: true, gridIndex: 0, splitLine: {{ lineStyle: {{ color: '#333', type: 'dashed', opacity: 0.5 }} }}, axisLabel: {{ color: '#FF3232', fontSize: 10 }} }},
+            {{ scale: true, gridIndex: 1, splitNumber: 2, axisLabel: {{ show: true, color: '#888', fontSize: 9, formatter: function(val) {{
+                const isAmount = volData.every(v => v[1] === 0);
+                const unit = isAmount ? '成交额(元)' : '成交量(股)';
+                if (val >= 100000000) return (val/100000000).toFixed(1) + '亿';
+                if (val >= 10000) return (val/10000).toFixed(1) + '万';
+                return val.toFixed(0);
+            }} }}, splitLine: {{ show: false }} }},
+            {{ scale: true, gridIndex: 2, show: false }}
+        ],
+        series: [
+            {{
+                name: 'K线', type: 'candlestick', xAxisIndex: 0, yAxisIndex: 0, data: kData,
+                itemStyle: {{ color: '#000000', color0: '#54FCFC', borderColor: '#FF3232', borderColor0: '#54FCFC' }}
+            }},
+            {{ name: 'MA5', type: 'line', xAxisIndex: 0, yAxisIndex: 0, data: ma5, smooth: true, showSymbol: false, lineStyle: {{ width: 1, color: '#FFFFFF', opacity: 0.8 }} }},
+            {{ name: 'MA10', type: 'line', xAxisIndex: 0, yAxisIndex: 0, data: ma10, smooth: true, showSymbol: false, lineStyle: {{ width: 1, color: '#D4D40B', opacity: 0.8 }} }},
+            {{ name: 'MA20', type: 'line', xAxisIndex: 0, yAxisIndex: 0, data: ma20, smooth: true, showSymbol: false, lineStyle: {{ width: 1, color: '#FF80FF', opacity: 0.8 }} }},
+            {{ name: 'MA30', type: 'line', xAxisIndex: 0, yAxisIndex: 0, data: ma30, smooth: true, showSymbol: false, lineStyle: {{ width: 1, color: '#00E600', opacity: 0.8 }} }},
+            {{ name: 'MA60', type: 'line', xAxisIndex: 0, yAxisIndex: 0, data: ma60, smooth: true, showSymbol: false, lineStyle: {{ width: 1, color: '#54FCFC', opacity: 0.8 }} }},
+            {{
+                name: volumeLabel, type: 'bar', xAxisIndex: 1, yAxisIndex: 1, data: volData,
+                itemStyle: {{ color: function(p) {{ return p.data.itemStyle.color; }} }}
+            }},
+            {{
+                name: 'HL', type: 'line', xAxisIndex: 2, yAxisIndex: 2,
+                data: dataPoints.map(() => 0), showSymbol: false, lineStyle: {{ opacity: 0 }},
+                markArea: {{ silent: true, data: markAreaData }}
+            }}
+        ],
+        dataZoom: [
+            {{ type: 'inside', xAxisIndex: [0, 1, 2], start: 0, end: 100 }}
+        ]
+    }};
+}}
+
+// ---- 渲染单个 K 线图 ----
+function renderChart(containerId, dataPoints, highlightStart, highlightEnd, title, score, startDate) {{
+    const container = document.getElementById(containerId);
+    if (!container || !dataPoints || dataPoints.length === 0) return;
+
+    const chart = echarts.init(container, null, {{ renderer: 'canvas' }});
+    chartInstances[containerId] = chart;
+
+    const option = buildKLineOption(dataPoints, highlightStart, highlightEnd, title, score, startDate);
+    chart.setOption(option, true);
+}}
+
+// ---- 解析 ohlcv dict 为有序数组 ----
+function ohlcvToArray(ohlcv) {{
+    return Object.keys(ohlcv).sort().map(k => ({{
+        date: k,
+        open: ohlcv[k].open || 0,
+        close: ohlcv[k].close || 0,
+        high: ohlcv[k].high || 0,
+        low: ohlcv[k].low || 0,
+        volume: ohlcv[k].volume || 0,
+        amount: ohlcv[k].amount || 0,
+        ma5: ohlcv[k].ma5,
+        ma10: ohlcv[k].ma10,
+        ma20: ohlcv[k].ma20,
+        ma30: ohlcv[k].ma30,
+        ma60: ohlcv[k].ma60
+    }}));
+}}
+
+// ---- 全局变量 ----
+let currentMatchIndex = 0;
+
+// ---- 初始化 ----
+function init() {{
+    // 渲染目标形态
+    if (DATA.target && DATA.target.ohlcv) {{
+        const pts = ohlcvToArray(DATA.target.ohlcv);
+        renderChart('chart-target', pts, DATA.target.highlight_start, DATA.target.highlight_end,
+            '{target_code} {target_name}', 100, pts.length > 0 ? pts[0].date : '');
+    }}
+
+    // 检查匹配结果
+    const tagsGrid = document.getElementById('tags-grid');
+    const emptyState = document.getElementById('empty-state');
+
+    if (!DATA.matches || DATA.matches.length === 0) {{
+        emptyState.style.display = 'block';
+        document.querySelector('.match-panel').style.display = 'none';
+        document.querySelector('.tags-container').style.display = 'none';
+        return;
+    }}
+
+    emptyState.style.display = 'none';
+
+    // 生成标签
+    DATA.matches.forEach((m, idx) => {{
+        const tag = document.createElement('div');
+        tag.className = 'match-tag' + (idx === 0 ? ' active' : '');
+        tag.dataset.index = idx;
+        tag.innerHTML = `
+            <div class="match-tag-info">
+                <div class="match-tag-code">${{m.code}} ${{m.name || ''}}</div>
+                <div class="match-tag-meta">Len: ${{m.length}}K | ${{m.date_range}}</div>
+            </div>
+            <div class="match-tag-score">${{m.similarity.toFixed(2)}}%</div>
+        `;
+        tag.addEventListener('click', () => switchMatch(idx));
+        tagsGrid.appendChild(tag);
+    }});
+
+    // 渲染第一个匹配结果
+    switchMatch(0);
+}}
+
+// ---- 切换匹配结果 ----
+function switchMatch(index) {{
+    if (index < 0 || index >= DATA.matches.length) return;
+
+    currentMatchIndex = index;
+    const match = DATA.matches[index];
+
+    // 更新标签激活状态
+    document.querySelectorAll('.match-tag').forEach((tag, idx) => {{
+        tag.classList.toggle('active', idx === index);
+    }});
+
+    // 更新指示器
+    document.getElementById('current-match-indicator').textContent =
+        `(${{index + 1}}/${{DATA.matches.length}})`;
+
+    // 更新卡片头部
+    document.getElementById('current-match-header').innerHTML = `
+        <div>
+            <div class="card-code">${{match.code}} ${{match.name || ''}}</div>
+            <div class="card-meta">Len: ${{match.length}}K | Period: ${{match.date_range}}</div>
+        </div>
+        <div class="card-score">${{match.similarity.toFixed(2)}}%</div>
+    `;
+
+    // 销毁旧图表
+    if (chartInstances['chart-current-match']) {{
+        chartInstances['chart-current-match'].dispose();
+        delete chartInstances['chart-current-match'];
+    }}
+
+    // 渲染新图表
+    const pts = ohlcvToArray(match.ohlcv);
+    renderChart('chart-current-match', pts, match.highlight_start, match.highlight_end,
+        match.code, match.similarity, match.start_date);
+}}
+
+init();
+
+// ---- 下载功能 ----
+async function exportAllImagesAsZip() {{
+    if (!DATA.matches || DATA.matches.length === 0 || typeof JSZip === 'undefined') return;
+    const btn = document.getElementById('zipBtn');
+    btn.textContent = '⏳ 打包中...';
+    btn.disabled = true;
+
+    const zip = new JSZip();
+    const folder = zip.folder('K线形态_' + new Date().toISOString().split('T')[0]);
+
+    // 导出目标形态
+    if (chartInstances['chart-target']) {{
+        const url = chartInstances['chart-target'].getDataURL({{ pixelRatio: 2, backgroundColor: '#080808' }});
+        folder.file('target.png', dataURLToBlob(url));
+    }}
+
+    // 临时渲染所有匹配结果
+    const tempContainer = document.createElement('div');
+    tempContainer.style.cssText = 'position:absolute;left:-9999px;width:800px;height:400px;';
+    document.body.appendChild(tempContainer);
+
+    const tempCharts = [];
+    for (let i = 0; i < DATA.matches.length; i++) {{
+        const match = DATA.matches[i];
+        const chartDiv = document.createElement('div');
+        chartDiv.id = 'temp-chart-' + i;
+        chartDiv.style.cssText = 'width:100%;height:100%;';
+        tempContainer.appendChild(chartDiv);
+
+        const pts = ohlcvToArray(match.ohlcv);
+        const chart = echarts.init(chartDiv);
+        const option = buildKLineOption(pts, match.highlight_start, match.highlight_end,
+            match.code, match.similarity, match.start_date);
+        chart.setOption(option);
+        tempCharts.push({{ chart, filename: `match-${{i + 1}}_${{match.code}}.png` }});
+    }}
+
+    // 等待渲染完成后导出
+    await new Promise(resolve => setTimeout(resolve, 500));
+
+    tempCharts.forEach(item => {{
+        const url = item.chart.getDataURL({{ pixelRatio: 2, backgroundColor: '#080808' }});
+        folder.file(item.filename, dataURLToBlob(url));
+        item.chart.dispose();
+    }});
+
+    document.body.removeChild(tempContainer);
+
+    const content = await zip.generateAsync({{ type: 'blob' }});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(content);
+    a.download = 'K线形态_' + new Date().toISOString().split('T')[0] + '.zip';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    btn.textContent = '📷 存图(ZIP)';
+    btn.disabled = false;
+}}
+
+function dataURLToBlob(dataURL) {{
+    const arr = dataURL.split(',');
+    const mime = arr[0].match(/:(.*?);/)[1];
+    const bstr = atob(arr[1]);
+    let n = bstr.length;
+    const u8arr = new Uint8Array(n);
+    while (n--) u8arr[n] = bstr.charCodeAt(n);
+    return new Blob([u8arr], {{ type: mime }});
+}}
+
+function saveAsSelfContainedHtml() {{
+    const clone = document.documentElement.cloneNode(true);
+    const blob = new Blob(['<!DOCTYPE html>\\n' + clone.outerHTML], {{ type: 'text/html' }});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '形态匹配报告_{target_code}_{target_name}_{today_str}.html';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}}
+</script>
+</body>
+</html>"""
+
+    with open(file_path, "w", encoding="utf-8") as f:
+        f.write(html)
+    print(f"[{datetime.datetime.now()}] 报告生成完毕: {file_path}")
+
+    return file_path
