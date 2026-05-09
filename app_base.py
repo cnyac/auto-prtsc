@@ -511,7 +511,15 @@ def create_app(config):
         if not results:
             return jsonify({"status": "ok", "message": "未发现匹配信号。", "report": None})
 
-        file_path = generate_html_report(results, target_info, target_code, target_name, output_dir=config.report_dir)
+        if use_volume and use_ma:
+            mode_label = "成交额 + 均线偏离率加权"
+        elif use_volume:
+            mode_label = "成交额加权"
+        elif use_ma:
+            mode_label = "均线偏离率加权"
+        else:
+            mode_label = "纯价格匹配"
+        file_path = generate_html_report(results, target_info, target_code, target_name, output_dir=config.report_dir, mode_label=mode_label)
         file_name = os.path.basename(file_path)
 
         return jsonify({

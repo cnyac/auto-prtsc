@@ -82,6 +82,8 @@ def apply_nms_per_stock(stock_df, window_len, top_n=5):
     return sorted_df.loc[keep_indices]
 
 def _rolling_mean_matrix(mat, n):
+    if n > mat.shape[1]:
+        return np.full(mat.shape, np.nan)
     cumsum = np.cumsum(mat, axis=1)
     result = np.full(mat.shape, np.nan)
     result[:, n-1] = cumsum[:, n-1] / n
@@ -93,7 +95,8 @@ def _build_ma_deviation_matrix(prices_matrix, periods=(5, 10, 20, 30, 60)):
     devs = []
     for n in periods:
         ma = _rolling_mean_matrix(prices_matrix, n)
-        dev = np.where(ma > 1e-9, (prices_matrix - ma) / ma, 0.0)
+        safe_ma = np.where(ma > 1e-9, ma, 1.0)
+        dev = np.where(ma > 1e-9, (prices_matrix - safe_ma) / safe_ma, 0.0)
         devs.append(dev)
     return np.stack(devs, axis=2)   # (N, T, 5)
 
@@ -396,7 +399,19 @@ class NpEncoder(json.JSONEncoder):
         if isinstance(obj, np.ndarray): return obj.tolist()
         return super().default(obj)
 
-def generate_html_report(matches, target_info, target_code, target_name, output_dir=None):
+def _mode_badge_html(mode_label):
+    if not mode_label:
+        return ""
+    colors = {
+        "纯价格匹配":         ("#475569", "#94a3b8"),
+        "成交额加权":          ("#1e3a5f", "#60a5fa"),
+        "均线偏离率加权":      ("#3b1f5e", "#c084fc"),
+        "成交额 + 均线偏离率加权": ("#14532d", "#4ade80"),
+    }
+    bg, fg = colors.get(mode_label, ("#333", "#ccc"))
+    return f'<span class="mode-badge" style="background:{bg};color:{fg};">{mode_label}</span>'
+
+def generate_html_report(matches, target_info, target_code, target_name, output_dir=None, mode_label=None):
     if output_dir is None:
         output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "报告")
     os.makedirs(output_dir, exist_ok=True)
@@ -427,6 +442,7 @@ body {{ background: #000; color: #e2e8f0; font-family: 'Segoe UI','Microsoft YaH
 .header {{ display: flex; justify-content: space-between; align-items: center; padding: 20px 28px; background: #111; border-bottom: 2px solid #3b82f6; }}
 .header h1 {{ font-size: 22px; font-weight: 700; color: #3b82f6; }}
 .header .meta {{ font-size: 13px; color: #94a3b8; }}
+.mode-badge {{ display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.5px; }}
 .header .actions {{ display: flex; gap: 10px; }}
 .btn {{ display: flex; align-items: center; gap: 6px; padding: 8px 16px; background: #1a1a1a; border: 1px solid #333; border-radius: 6px; color: #cbd5e1; font-size: 13px; cursor: pointer; transition: all 0.2s; }}
 .btn:hover {{ border-color: #3b82f6; color: #fff; }}
@@ -466,6 +482,7 @@ body {{ background: #000; color: #e2e8f0; font-family: 'Segoe UI','Microsoft YaH
     <div>
         <h1>形态复盘引擎</h1>
         <div class="meta">Target: {target_code} {target_name} | Generated: {datetime.date.today()}</div>
+        {_mode_badge_html(mode_label)}
     </div>
     <div class="actions">
         <button class="btn btn-green" onclick="exportAllImagesAsZip()" id="zipBtn">📷 存图(ZIP)</button>
@@ -523,7 +540,8 @@ const DATA = {data_json};
 const chartInstances = {{}};
 
 // ---- 构建 K 线图配置 ----
-function buildKLineOption(dataPoints, highlightStart, highlightEnd, title, score, startDate) {{
+function buildKLineOption(dataPoints, highlightStart, highlightEnd, title, score, startDate, zoomStart) {{
+    if (zoomStart === undefined) zoomStart = 0;
     const dates = dataPoints.map(d => d.date);
     const kData = dataPoints.map(d => [d.open, d.close, d.low, d.high]);
 
@@ -640,20 +658,20 @@ function buildKLineOption(dataPoints, highlightStart, highlightEnd, title, score
             }}
         ],
         dataZoom: [
-            {{ type: 'inside', xAxisIndex: [0, 1, 2], start: 0, end: 100 }}
+            {{ type: 'inside', xAxisIndex: [0, 1, 2], start: zoomStart, end: 100 }}
         ]
     }};
 }}
 
 // ---- 渲染单个 K 线图 ----
-function renderChart(containerId, dataPoints, highlightStart, highlightEnd, title, score, startDate) {{
+function renderChart(containerId, dataPoints, highlightStart, highlightEnd, title, score, startDate, zoomStart) {{
     const container = document.getElementById(containerId);
     if (!container || !dataPoints || dataPoints.length === 0) return;
 
     const chart = echarts.init(container, null, {{ renderer: 'canvas' }});
     chartInstances[containerId] = chart;
 
-    const option = buildKLineOption(dataPoints, highlightStart, highlightEnd, title, score, startDate);
+    const option = buildKLineOption(dataPoints, highlightStart, highlightEnd, title, score, startDate, zoomStart);
     chart.setOption(option, true);
 }}
 
@@ -683,8 +701,11 @@ function init() {{
     // 渲染目标形态
     if (DATA.target && DATA.target.ohlcv) {{
         const pts = ohlcvToArray(DATA.target.ohlcv);
+        const hlIdx = pts.findIndex(p => p.date === DATA.target.highlight_start);
+        const zoomStartIdx = Math.max(0, hlIdx - 60);
+        const zoomStart = pts.length > 0 ? zoomStartIdx / pts.length * 100 : 0;
         renderChart('chart-target', pts, DATA.target.highlight_start, DATA.target.highlight_end,
-            '{target_code} {target_name}', 100, pts.length > 0 ? pts[0].date : '');
+            '{target_code} {target_name}', 100, pts.length > 0 ? pts[0].date : '', zoomStart);
     }}
 
     // 检查匹配结果

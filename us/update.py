@@ -19,7 +19,7 @@ POOL_FILE = os.path.join(BASE_DIR, "stock_pool_filtered.json")
 WIDE_PATH = os.path.join(BASE_DIR, "US_Daily_Close_Wide.parquet")
 
 # ---- 数据源配置 ----
-DATA_SOURCE = os.environ.get("US_DATA_SOURCE", "tushare")
+DATA_SOURCE = os.environ.get("US_DATA_SOURCE", "yfinance")
 from config import TUSHARE_TOKEN, XFINLINK_API_KEY
 MAX_RETRIES = 3
 XFL_BATCH_SIZE = 50
@@ -284,7 +284,7 @@ def us_daily_update(pool_path=None):
 
     logger.info("数据源: %s | 股票池: %d 只", DATA_SOURCE, len(pool_codes))
 
-    # 多源链：Tushare → xfinlink → yfinance → akshare (Sina, 无需VPN)
+    # 多源链：yfinance → akshare (Sina, 无需VPN)；tushare/xfinlink 可通过环境变量 US_DATA_SOURCE 指定
     data = None
     if DATA_SOURCE == "tushare":
         data = _download_via_tushare(clean_codes)
