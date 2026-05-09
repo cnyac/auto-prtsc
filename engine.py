@@ -22,7 +22,10 @@ def _validate_pattern(target_pattern, min_length=2):
 
     return True
 
-def vectorized_matching(prices_matrix, target_pattern):
+def vectorized_matching(prices_matrix, target_pattern,
+                        volume_matrix=None, target_volume=None,
+                        ma_dev_matrix=None, target_ma=None,
+                        vol_weight=0.0, ma_weight=0.0):
     _validate_pattern(target_pattern)
 
     L = len(target_pattern)
@@ -33,14 +36,38 @@ def vectorized_matching(prices_matrix, target_pattern):
     norm_t = (target_pattern - t_min) / (t_max - t_min + 1e-9)
 
     windows = sliding_window_view(prices_matrix, window_shape=L, axis=1)
-
     w_min = np.min(windows, axis=2, keepdims=True)
     w_max = np.max(windows, axis=2, keepdims=True)
     norm_w = (windows - w_min) / (w_max - w_min + 1e-9)
+    dist_price = np.sqrt(np.sum((norm_w - norm_t)**2, axis=2))
 
-    dist = np.sqrt(np.sum((norm_w - norm_t)**2, axis=2))
-    similarity = (1 - (dist / np.sqrt(L))) * 100
-    return np.clip(similarity, 0, 100)
+    dist_vol = np.zeros_like(dist_price)
+    if volume_matrix is not None and target_volume is not None:
+        vol_windows = sliding_window_view(volume_matrix, window_shape=L, axis=1)
+        log_vol_w = np.log1p(vol_windows)
+        lv_min = np.min(log_vol_w, axis=2, keepdims=True)
+        lv_max = np.max(log_vol_w, axis=2, keepdims=True)
+        norm_vol_w = (log_vol_w - lv_min) / (lv_max - lv_min + 1e-9)
+        log_vol_t = np.log1p(target_volume)
+        norm_vol_t = (log_vol_t - log_vol_t.min()) / (log_vol_t.max() - log_vol_t.min() + 1e-9)
+        dist_vol = np.sqrt(np.sum((norm_vol_w - norm_vol_t)**2, axis=2))
+
+    dist_ma = np.zeros_like(dist_price)
+    if ma_dev_matrix is not None and target_ma is not None:
+        dist_ma_list = []
+        for k in range(5):
+            ma_wins_k = sliding_window_view(ma_dev_matrix[:, :, k], window_shape=L, axis=1)
+            mn = np.min(ma_wins_k, axis=2, keepdims=True)
+            mx = np.max(ma_wins_k, axis=2, keepdims=True)
+            norm_w_k = (ma_wins_k - mn) / (mx - mn + 1e-9)
+            t_k = target_ma[:, k]
+            norm_t_k = (t_k - t_k.min()) / (t_k.max() - t_k.min() + 1e-9)
+            dist_ma_list.append(np.sqrt(np.sum((norm_w_k - norm_t_k)**2, axis=2)))
+        dist_ma = np.mean(dist_ma_list, axis=0)
+
+    w_p = 1.0 - vol_weight - ma_weight
+    dist = np.sqrt(w_p * dist_price**2 + vol_weight * dist_vol**2 + ma_weight * dist_ma**2)
+    return np.clip((1 - dist / np.sqrt(L)) * 100, 0, 100)
 
 def apply_nms_per_stock(stock_df, window_len, top_n=5):
     if len(stock_df) == 0: return stock_df
@@ -53,6 +80,22 @@ def apply_nms_per_stock(stock_df, window_len, top_n=5):
             forbidden_zones.append(pos)
         if len(keep_indices) >= top_n: break
     return sorted_df.loc[keep_indices]
+
+def _rolling_mean_matrix(mat, n):
+    cumsum = np.cumsum(mat, axis=1)
+    result = np.full(mat.shape, np.nan)
+    result[:, n-1] = cumsum[:, n-1] / n
+    if mat.shape[1] > n:
+        result[:, n:] = (cumsum[:, n:] - cumsum[:, :-n]) / n
+    return result
+
+def _build_ma_deviation_matrix(prices_matrix, periods=(5, 10, 20, 30, 60)):
+    devs = []
+    for n in periods:
+        ma = _rolling_mean_matrix(prices_matrix, n)
+        dev = np.where(ma > 1e-9, (prices_matrix - ma) / ma, 0.0)
+        devs.append(dev)
+    return np.stack(devs, axis=2)   # (N, T, 5)
 
 def calc_ma_dict(closes, periods=[5, 10, 20, 30, 60]):
     """在完整close序列上计算均线，返回 {ma5: [None,...,val,...], ma10: ...}"""
@@ -144,7 +187,8 @@ def load_ohlcv_from_slice(code, slices_dir, index_slices_dir=None):
 # ==========================================
 def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(9, 12), name_map=None,
                        target_close=None, target_dates=None, target_ohlcv_display=None,
-                       slices_dir=None, index_slices_dir=None):
+                       slices_dir=None, index_slices_dir=None,
+                       volume_matrix=None, use_volume=False, use_ma=False):
     # 参数验证
     min_len, max_len = length_range
     if min_len < 2:
@@ -169,13 +213,51 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
         target_idx = stock_list.index(target_code)
         target_series = market_matrix[target_idx]
 
+    # 权重
+    use_vol_eff = use_volume and volume_matrix is not None and target_code in stock_list
+    vol_weight = 0.3 if use_vol_eff else 0.0
+    ma_weight  = 0.2 if use_ma else 0.0
+    if use_vol_eff and use_ma:
+        vol_weight, ma_weight = 0.25, 0.15
+
+    # 成交额目标序列
+    target_vol_series = None
+    if use_vol_eff:
+        target_vol_series = volume_matrix[stock_list.index(target_code)]
+
+    # MA偏离率矩阵（全量，按需计算）
+    ma_dev_matrix = None
+    target_ma_full = None
+    if use_ma:
+        ma_dev_matrix = _build_ma_deviation_matrix(market_matrix)
+        t_dev_list = []
+        for n in [5, 10, 20, 30, 60]:
+            cs = np.cumsum(target_series)
+            ma = np.full(len(target_series), np.nan)
+            ma[n-1] = cs[n-1] / n
+            if len(target_series) > n:
+                ma[n:] = (cs[n:] - cs[:-n]) / n
+            dev = np.where(ma > 1e-9, (target_series - ma) / ma, 0.0)
+            t_dev_list.append(dev)
+        target_ma_full = np.stack(t_dev_list, axis=1)   # (T_slice, 5)
+
     global_candidates = []
 
     for L in range(length_range[0], length_range[1] + 1):
         target_pattern = target_series[-L:]
         print(f"正在全市场比对形态，K线长度 L={L} ...")
 
-        sim_matrix = vectorized_matching(market_matrix, target_pattern)
+        target_vol = target_vol_series[-L:] if target_vol_series is not None else None
+        target_ma  = target_ma_full[-L:]    if target_ma_full is not None else None
+        sim_matrix = vectorized_matching(
+            market_matrix, target_pattern,
+            volume_matrix=volume_matrix if use_vol_eff else None,
+            target_volume=target_vol,
+            ma_dev_matrix=ma_dev_matrix,
+            target_ma=target_ma,
+            vol_weight=vol_weight,
+            ma_weight=ma_weight,
+        )
         stock_idx, time_idx = np.where(sim_matrix >= 80)
 
         res_df = pd.DataFrame({

@@ -22,7 +22,8 @@ from error_messages import ErrorMessage
 class AppConfig:
     def __init__(self, *, market, port, parquet_file, detail_file, names_file,
                  pool_file, etf_sources_file, report_dir, slices_dir,
-                 normalize_code, search_all_stocks, builder_func, updater_func):
+                 normalize_code, search_all_stocks, builder_func, updater_func,
+                 volume_file=None):
         self.market = market
         self.port = port
         self.parquet_file = parquet_file
@@ -36,6 +37,7 @@ class AppConfig:
         self.search_all_stocks = search_all_stocks
         self.builder_func = builder_func
         self.updater_func = updater_func
+        self.volume_file = volume_file
 
 
 def create_app(config):
@@ -49,6 +51,7 @@ def create_app(config):
     # 使用LRU缓存限制内存占用
     _detail_cache = LRUCache(maxsize=1)  # 只缓存1个detail_by_code
     _name_cache = LRUCache(maxsize=10)   # 缓存10个name_map
+    _volume_cache = {"matrix": None}
 
     def _read_pool():
         with _pool_lock:
@@ -101,7 +104,13 @@ def create_app(config):
                 _name_cache[name_key] = json.load(f)
 
         name_map = _name_cache.get(name_key, {})
-        return _detail_cache[cache_key], name_map
+
+        if _volume_cache["matrix"] is None and config.volume_file and os.path.exists(config.volume_file):
+            import pandas as pd
+            print(f"[缓存] 加载成交额宽表: {config.volume_file}")
+            _volume_cache["matrix"] = pd.read_parquet(config.volume_file).values.T
+
+        return _detail_cache[cache_key], name_map, _volume_cache["matrix"]
 
     def _estimate_cache_size(file_path):
         """估算缓存大小（MB）"""
@@ -114,6 +123,7 @@ def create_app(config):
         """清空缓存"""
         _detail_cache.clear()
         _name_cache.clear()
+        _volume_cache["matrix"] = None
         with _all_stocks_cache["lock"]:
             _all_stocks_cache["data"] = None
         print("[缓存] 已清空所有缓存")
@@ -466,7 +476,10 @@ def create_app(config):
         if not target_name:
             target_name = target_code
 
-        detail_by_code, name_map = _load_cache()
+        use_volume = bool(data.get("use_volume", False))
+        use_ma     = bool(data.get("use_ma", False))
+
+        detail_by_code, name_map, volume_matrix = _load_cache()
 
         index_slices_dir = os.path.join(os.path.dirname(config.slices_dir), "index_slices")
         target_close, target_dates, target_ohlcv = load_ohlcv_from_slice(
@@ -480,7 +493,8 @@ def create_app(config):
                 length_range=(min_len, max_len), name_map=name_map,
                 target_close=target_close, target_dates=target_dates,
                 target_ohlcv_display=target_ohlcv,
-                slices_dir=config.slices_dir, index_slices_dir=index_slices_dir
+                slices_dir=config.slices_dir, index_slices_dir=index_slices_dir,
+                volume_matrix=volume_matrix, use_volume=use_volume, use_ma=use_ma,
             )
         except ValueError as e:
             return jsonify(ErrorMessage.pattern_validation_failed(str(e))), 400

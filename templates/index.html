@@ -219,6 +219,14 @@ input[type="range"]{accent-color:var(--primary)}
       <input type="range" id="lenMax" min="5" max="30" value="12" style="flex:1">
       <span class="val" id="lenMaxVal">12</span>
     </div>
+    <div style="display:flex;gap:20px;align-items:center;margin-bottom:16px;font-size:14px">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="checkbox" id="useVolume"> 加权成交额
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="checkbox" id="useMa"> 均线偏离率
+      </label>
+    </div>
     <div class="flex items-center gap-4">
       <button class="btn btn-primary" onclick="runMatch()" id="btnRun" style="background:#22c55e">&#9654; 运行匹配</button>
       <span class="spinner" id="runLoading" style="display:none"></span>
@@ -721,7 +729,7 @@ async function runMatch() {
   try {
     const r = await fetch('/api/proxy/' + matchMarket + '/api/run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: selectedRunCode, min_len: +lenMin.value, max_len: +lenMax.value })
+      body: JSON.stringify({ code: selectedRunCode, min_len: +lenMin.value, max_len: +lenMax.value, use_volume: document.getElementById('useVolume').checked, use_ma: document.getElementById('useMa').checked })
     });
     const result = await r.json();
     loading.style.display = 'none';
