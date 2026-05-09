@@ -49,6 +49,7 @@ config = AppConfig(
     search_all_stocks=search_a_stocks,
     builder_func=a_builder,
     updater_func=a_updater,
+    volume_file=os.path.join(BASE_DIR, "A_Share_Daily_Amount_Wide.parquet"),
 )
 
 app = create_app(config)

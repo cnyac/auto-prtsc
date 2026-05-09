@@ -227,6 +227,15 @@ def build_from_universe(pool_path=None, slices_dir=None, save_path=None):
         json.dump(name_map, f, ensure_ascii=False, indent=2)
     print(f"名称映射已保存: {len(name_map)} 只")
 
+    if 'amount' in all_detail.columns:
+        full_amount = all_detail[['date', 'code', 'amount']].drop_duplicates(subset=['date', 'code'], keep='last')
+        df_amount_wide = full_amount.pivot(index='date', columns='code', values='amount')
+        df_amount_wide.index = pd.to_datetime(df_amount_wide.index)
+        df_amount_wide = df_amount_wide.sort_index().reindex(df_wide.index).ffill().fillna(0)
+        amount_path = save_path.replace('_Close_Wide', '_Amount_Wide')
+        df_amount_wide.to_parquet(amount_path)
+        print(f"成交额宽表已保存: {df_amount_wide.shape}，路径: {amount_path}")
+
     print(f"\n池内切割完成。文件已保存至: {save_path}")
 
 if __name__ == "__main__":
