@@ -24,6 +24,7 @@ auto prtsc/
 ├── config.py                     # 环境变量加载（TUSHARE_TOKEN 等）
 ├── pool_filter.py                # 股票池筛选引擎（四层漏斗）
 ├── etf_extractor.py              # ETF 成分权重查询
+├── etf_weight_monitor.py         # ETF 权重每日监控、异常检测、报告生成
 ├── error_messages.py             # 统一错误提示
 ├── update_all.py                 # 一键更新 A股 + 美股
 ├── scheduler.py                  # 定时任务调度
@@ -59,7 +60,10 @@ auto prtsc/
 │   ├── slices/                   # A股切片（每只一个 parquet，~5455 个）
 │   ├── us/slices/                # 美股切片（~937 个）
 │   ├── A_Share_Universe.parquet  # A股全市场合并（~663 MB）
-│   └── us/US_Universe.parquet    # 美股全市场合并
+│   ├── us/US_Universe.parquet    # 美股全市场合并
+│   └── etf_weights/              # ETF 权重日表（每只 ETF 一个 parquet，按日追加）
+│
+├── etf_weight_reports/           # ETF 权重报告输出目录（不入 git）
 │
 └── docs/                         # 项目文档（本文件所在位置）
 ```
@@ -209,13 +213,64 @@ similarity = clip((1 - dist / sqrt(L)) * 100, 0, 100)
 
 凭证从 `.env` 文件加载，格式见 `.env.example`。
 
-## 1.8 关键约束与禁区
+## 1.8 ETF 权重监控规格
+
+### 触发时机
+
+| 任务 | 触发时间 | 触发条件 |
+|------|----------|----------|
+| 日报 | 每个工作日 17:30 | A股收盘后，随 launcher.py 自动运行 |
+| 周报 | 每周五 17:30 | 在日报基础上额外生成 |
+
+### 数据时差对齐
+
+日报同时包含两部分：
+- **A股**：当日（T日）各 ETF 前10权重及变动
+- **美股**：前一交易日（T-1日）各 ETF 前10权重及变动
+
+原因：美股收盘时间（北京时间次日凌晨）晚于报告生成时间，T-1日是可用的最新美股数据。
+
+### 存储结构
+
+```
+quant_data/etf_weights/
+├── A_510050.parquet   # 每只ETF一个文件
+├── A_510300.parquet
+├── US_SPY.parquet
+└── ...
+```
+
+列：`date (str YYYYMMDD)`, `rank (int 1~10)`, `code`, `name`, `weight (float %)`
+
+### 异常检测规则
+
+| 类型 | 条件 | 严重级别 |
+|------|------|---------|
+| 权重大幅变动 | 单日绝对变动 ≥ 1.5ppt | medium（≥3.0ppt 为 high）|
+| 排名大幅变动 | 排名变动 ≥ 3 位 | medium |
+| 新进前10 | 前日不在前10，今日进入 | medium |
+| 退出前10 | 前日在前10，今日退出 | medium |
+
+### 数据源
+
+- A股 ETF：东方财富 PCF 接口（主）→ akshare 季报（兜底）
+- 美股 ETF：FMP API（主）→ yfinance（兜底）
+
+### 报告输出
+
+```
+etf_weight_reports/
+├── etf_daily_20260510.html     # 日报
+└── etf_weekly_20260510.html    # 周报（周五额外生成）
+```
+
+## 1.9 关键约束与禁区
 
 - **不允许**篡改、平滑或伪造原始数据
 - **不允许**在未获确认前切换数据源
-- **不允许**添加与相似度匹配无关的功能
 - 形态长度上限硬编码为 60（防止过拟合）
 - 宽表修改前必须检查 launcher.py 前端是否同步
+- ETF 权重监控不做推送/邮件集成，不做 Web UI，仅输出本地 HTML
 
 ---
 
@@ -302,6 +357,21 @@ python update_all.py
 
 ---
 
+## ETF 权重监控
+
+`launcher.py` 启动后，每个工作日 17:30 自动采集主流 ETF 前10大权重股数据，与前一日对比，生成 HTML 日报；每周五额外生成周报。
+
+**报告位置：** `etf_weight_reports/` 目录
+
+**报告内容：**
+- A股各 ETF 当日前10权重及变动（含异常标注）
+- 美股各 ETF 前一交易日前10权重及变动
+- 周报：本周各 ETF 权重变化趋势表
+
+报告自动生成，无需手动操作。
+
+---
+
 ## 数据更新说明
 
 每天收盘后运行一次 `python update_all.py` 即可。
@@ -341,8 +411,10 @@ A：检查 `a/报告/` 目录是否有新文件，或查看终端日志报错信
 | `.env` | 凭证配置（不入 git） |
 | `quant_data/` | 所有本地数据（不入 git） |
 | `a/stock_pool_filtered.json` | A股运算池（可手动编辑增删个股） |
-| `a/报告/` | A股报告输出目录 |
-| `us/报告/` | 美股报告输出目录 |
+| `a/报告/` | A股形态匹配报告输出目录 |
+| `us/报告/` | 美股形态匹配报告输出目录 |
+| `etf_weight_reports/` | ETF 权重日报/周报输出目录 |
+| `quant_data/etf_weights/` | ETF 权重历史日表（parquet，按日累积） |
 | `scheduler.log` | 定时任务日志 |
 
 ---
