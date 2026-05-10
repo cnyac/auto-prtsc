@@ -9,3 +9,8 @@ q u a n t _ d a t a /
 quant_data/
 
 *.parquet
+scheduler.log
+etf_weight_reports/
+a/etf_cache/
+us/etf_cache/
+a/报告/

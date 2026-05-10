@@ -455,74 +455,22 @@ def _etf_section_html(code, market, curr_date, prev_date, curr, prev, anomalies)
 </div>"""
 
 
-def generate_daily_report(a_date, us_date):
+def _generate_period_report(end_date, n_days, title, filename_prefix, delta_label):
+    """周报/月报通用生成函数。"""
     os.makedirs(REPORTS_DIR, exist_ok=True)
 
-    sections_a = []
-    for code in TRACKED_ETFS["A"]:
-        curr_rows = _load_date(code, "A", a_date)
-        prev_rows = _db_get_prev(code, "A", a_date)
-        anomalies = detect_anomalies(prev_rows, curr_rows)
-        prev_date = prev_rows[0]["date"] if prev_rows else None
-        sections_a.append(_etf_section_html(code, "A", a_date, prev_date, curr_rows, prev_rows, anomalies))
-
-    sections_us = []
-    for code in TRACKED_ETFS["US"]:
-        curr_rows = _load_date(code, "US", us_date)
-        prev_rows = _db_get_prev(code, "US", us_date)
-        anomalies = detect_anomalies(prev_rows, curr_rows)
-        prev_date = prev_rows[0]["date"] if prev_rows else None
-        sections_us.append(_etf_section_html(code, "US", us_date, prev_date, curr_rows, prev_rows, anomalies))
-
-    body_a = "".join(sections_a)
-    body_us = "".join(sections_us)
-
-    html = f"""<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="UTF-8">
-<title>ETF权重日报 {a_date}</title>
-{_REPORT_STYLE}
-</head>
-<body>
-<div class="header">
-  <h1>ETF权重日报</h1>
-  <div class="meta">A股: {a_date} &nbsp;|&nbsp; 美股: {us_date} &nbsp;|&nbsp; 生成时间: {datetime.datetime.now().strftime("%Y-%m-%d %H:%M")}</div>
-</div>
-<div class="market-section">
-  <div class="market-title">A股 ETF</div>
-  {body_a}
-</div>
-<div class="market-section">
-  <div class="market-title">美股 ETF</div>
-  {body_us}
-</div>
-</body>
-</html>"""
-
-    path = os.path.join(REPORTS_DIR, f"etf_daily_{a_date}.html")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(html)
-    print(f"[ETF权重] 日报已生成: {path}")
-    return path
-
-
-def generate_weekly_report(week_end_date):
-    os.makedirs(REPORTS_DIR, exist_ok=True)
-
-    def _weekly_etf_html(code, market):
+    def _period_etf_html(code, market):
         name = ETF_NAMES.get(code, code)
-        hist = _db_get_history(code, market, n=7)
+        hist = _db_get_history(code, market, n=n_days)
         if hist is None or hist.empty:
             return f'<div class="etf-card"><div class="etf-header"><span class="etf-title">{name} ({code})</span></div><div class="no-data">无数据</div></div>'
 
         dates = sorted(hist["date"].unique())
-        # collect all stock codes seen this week
         all_codes = list(dict.fromkeys(
             r["code"] for d in dates for _, r in hist[hist["date"] == d].iterrows()
         ))
 
-        header_cells = "".join(f"<th>{d}</th>" for d in dates) + "<th>周变化(ppt)</th>"
+        header_cells = "".join(f"<th>{d}</th>" for d in dates) + f"<th>{delta_label}变化(ppt)</th>"
         rows_html = []
         for stock_code in all_codes:
             stock_name = ""
@@ -557,20 +505,20 @@ def generate_weekly_report(week_end_date):
   </table>
 </div>"""
 
-    sections_a = "".join(_weekly_etf_html(c, "A") for c in TRACKED_ETFS["A"])
-    sections_us = "".join(_weekly_etf_html(c, "US") for c in TRACKED_ETFS["US"])
+    sections_a = "".join(_period_etf_html(c, "A") for c in TRACKED_ETFS["A"])
+    sections_us = "".join(_period_etf_html(c, "US") for c in TRACKED_ETFS["US"])
 
     html = f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>ETF权重周报 {week_end_date}</title>
+<title>{title} {end_date}</title>
 {_REPORT_STYLE}
 </head>
 <body>
 <div class="header">
-  <h1>ETF权重周报</h1>
-  <div class="meta">截至: {week_end_date} &nbsp;|&nbsp; 生成时间: {datetime.datetime.now().strftime("%Y-%m-%d %H:%M")}</div>
+  <h1>{title}</h1>
+  <div class="meta">截至: {end_date} &nbsp;|&nbsp; 生成时间: {datetime.datetime.now().strftime("%Y-%m-%d %H:%M")}</div>
 </div>
 <div class="market-section">
   <div class="market-title">A股 ETF</div>
@@ -583,11 +531,21 @@ def generate_weekly_report(week_end_date):
 </body>
 </html>"""
 
-    path = os.path.join(REPORTS_DIR, f"etf_weekly_{week_end_date}.html")
+    path = os.path.join(REPORTS_DIR, f"{filename_prefix}_{end_date}.html")
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
-    print(f"[ETF权重] 周报已生成: {path}")
+    print(f"[ETF权重] {title}已生成: {path}")
     return path
+
+
+def generate_weekly_report(week_end_date):
+    return _generate_period_report(week_end_date, n_days=7, title="ETF权重周报",
+                                   filename_prefix="etf_weekly", delta_label="周")
+
+
+def generate_monthly_report(month_end_date):
+    return _generate_period_report(month_end_date, n_days=25, title="ETF权重月报",
+                                   filename_prefix="etf_monthly", delta_label="月")
 
 
 # ==================== 内部工具 ====================
@@ -600,6 +558,15 @@ def _load_date(code, market, date_str):
     df = pd.read_parquet(path)
     rows = df[df["date"] == date_str].sort_values("rank")
     return rows.to_dict("records")
+
+
+def _is_last_weekday_of_month(date_str):
+    """判断date_str是否为当月最后一个工作日（按日历，不考虑节假日）。"""
+    d = datetime.date.fromisoformat(date_str)
+    next_d = d + datetime.timedelta(days=1)
+    while next_d.weekday() >= 5:
+        next_d += datetime.timedelta(days=1)
+    return next_d.month != d.month
 
 
 def _prev_trading_day(date_str):
@@ -644,29 +611,23 @@ tr:last-child td { border-bottom: none; }
 
 # ==================== 入口 ====================
 
-def run_monitor(force_weekly=False):
+def run_monitor(force_weekly=False, force_monthly=False):
     today = datetime.date.today().isoformat()
     us_date = _prev_trading_day(today)
 
     collect_all(a_date=today, us_date=us_date)
-    generate_daily_report(a_date=today, us_date=us_date)
 
     if force_weekly or datetime.date.today().weekday() == 4:  # 周五
         generate_weekly_report(today)
+
+    if force_monthly or _is_last_weekday_of_month(today):
+        generate_monthly_report(today)
 
 
 if __name__ == "__main__":
     import argparse
     p = argparse.ArgumentParser(description="ETF权重监控")
     p.add_argument("--weekly", action="store_true", help="强制生成周报")
-    p.add_argument("--report-only", action="store_true", help="仅生成报告，不采集新数据")
+    p.add_argument("--monthly", action="store_true", help="强制生成月报")
     args = p.parse_args()
-
-    if args.report_only:
-        today = datetime.date.today().isoformat()
-        us_date = _prev_trading_day(today)
-        generate_daily_report(a_date=today, us_date=us_date)
-        if args.weekly:
-            generate_weekly_report(today)
-    else:
-        run_monitor(force_weekly=args.weekly)
+    run_monitor(force_weekly=args.weekly, force_monthly=args.monthly)

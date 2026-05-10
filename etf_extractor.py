@@ -413,12 +413,12 @@ def _fetch_yf_etf(code):
             if top is None or (hasattr(top, 'empty') and top.empty):
                 raise ValueError("该ETF暂无公开持仓数据")
             stocks = []
-            for _, row in top.iterrows():
-                sym = str(row.get("symbol", "")).strip()
-                name = str(row.get("holdingName", "")).strip()
-                pct = row.get("holdingPercent", 0)
+            for sym, row in top.iterrows():
+                sym = str(sym).strip()
+                name = str(row.get("Name", "")).strip()
+                pct = row.get("Holding Percent", 0)
                 try:
-                    weight = float(pct)
+                    weight = float(pct) * 100  # 小数转百分比
                 except (ValueError, TypeError):
                     weight = 0
                 if not sym:
