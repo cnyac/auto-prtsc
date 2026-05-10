@@ -180,12 +180,13 @@ def search_a_share_etfs(query):
         return [], str(e)
 
 
-def fetch_a_share_etf_constituents(etf_code):
+def fetch_a_share_etf_constituents(etf_code, bypass_cache=False):
     code = etf_code.strip()
 
-    cached = _etf_cache_get(code, "A")
-    if cached is not None:
-        return cached, None
+    if not bypass_cache:
+        cached = _etf_cache_get(code, "A")
+        if cached is not None:
+            return cached, None
 
     data, err = _http_get_json(EM_PCF_URL.format(code=code))
     if data is not None:
@@ -324,12 +325,13 @@ def _validate_us_ticker(ticker):
         return None
 
 
-def fetch_us_etf_constituents(ticker):
+def fetch_us_etf_constituents(ticker, bypass_cache=False):
     code = ticker.strip().upper()
 
-    cached = _etf_cache_get(code, "US")
-    if cached is not None:
-        return cached, None
+    if not bypass_cache:
+        cached = _etf_cache_get(code, "US")
+        if cached is not None:
+            return cached, None
 
     import concurrent.futures
     import threading
@@ -440,10 +442,10 @@ def _fetch_yf_etf(code):
 
 # ==================== 统一接口 ====================
 
-def fetch_etf_constituents(etf_code, market):
+def fetch_etf_constituents(etf_code, market, bypass_cache=False):
     if market == "A":
-        return fetch_a_share_etf_constituents(etf_code)
+        return fetch_a_share_etf_constituents(etf_code, bypass_cache=bypass_cache)
     elif market == "US":
-        return fetch_us_etf_constituents(etf_code)
+        return fetch_us_etf_constituents(etf_code, bypass_cache=bypass_cache)
     else:
         return [], f"不支持的市场类型: {market}"

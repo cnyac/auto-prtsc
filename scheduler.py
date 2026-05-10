@@ -85,12 +85,26 @@ def job_a_update():
 def job_us_update():
     run_update("US")
 
+def job_etf_weight_monitor():
+    if not _is_weekday():
+        log("[ETF] 非交易日，跳过")
+        return
+    log("[ETF] 开始权重监控采集")
+    try:
+        import etf_weight_monitor
+        etf_weight_monitor.run_monitor()
+        log("[ETF] 权重监控完成")
+    except Exception as e:
+        log(f"[ETF] 权重监控失败: {e}")
+
 def start_scheduler():
     schedule.every().day.at("17:00").do(job_a_update)
     schedule.every().day.at("09:00").do(job_us_update)
+    schedule.every().day.at("17:30").do(job_etf_weight_monitor)
     log("调度器已启动")
     log("  A股定时更新: 每个交易日 17:00")
     log("  美股定时更新: 每个交易日 09:00")
+    log("  ETF权重监控: 每个交易日 17:30")
 
     while True:
         schedule.run_pending()
