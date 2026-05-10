@@ -1,18 +1,12 @@
 @echo off
 chcp 65001 >nul
-cd /d "%~dp0"
 
-echo ========================================
-echo  形态复盘引擎 启动器
-echo ========================================
-echo.
-echo 正在启动两个独立进程...
-echo   窗口1: 形态复盘引擎  (http://127.0.0.1:5002)
-echo   窗口2: 定时调度器    (ETF监控 / 每日更新)
-echo.
+set "DIR=%~dp0"
 
-start /d "%~dp0" "形态复盘引擎" cmd /k python launcher.py
-start /d "%~dp0" "定时调度器"   cmd /k python scheduler.py
+echo 正在启动形态复盘引擎和定时调度器...
 
-echo 两个窗口已启动，本窗口可关闭。
-timeout /t 5
+powershell -NoProfile -Command "Start-Process cmd -ArgumentList '/k python launcher.py' -WorkingDirectory '%DIR%'"
+powershell -NoProfile -Command "Start-Process cmd -ArgumentList '/k python scheduler.py' -WorkingDirectory '%DIR%'"
+
+echo 已启动，本窗口 3 秒后自动关闭。
+timeout /t 3 /nobreak >nul
