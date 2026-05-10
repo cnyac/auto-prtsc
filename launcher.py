@@ -583,7 +583,5 @@ def api_data_stop():
     return jsonify({"status": "stopped"})
 
 if __name__ == "__main__":
-    from scheduler import start_scheduler
-    threading.Thread(target=start_scheduler, daemon=True).start()
     threading.Timer(1.5, lambda: webbrowser.open("http://127.0.0.1:5002")).start()
     app.run(host="127.0.0.1", port=5002, debug=False, threaded=True)

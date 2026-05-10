@@ -26,21 +26,12 @@ if "%PYTHON%"=="" (
     exit /b 1
 )
 
-echo 正在启动形态复盘引擎 (端口 5002)...
 echo Python: %PYTHON%
 echo.
-echo 浏览器将自动打开 http://127.0.0.1:5002
-echo 按 Ctrl+C 可停止服务
-echo ========================================
+echo 正在启动...
+echo   [窗口1] 形态复盘引擎  http://127.0.0.1:5002
+echo   [窗口2] 定时调度器   (ETF监控 / 每日更新)
 echo.
 
-"%PYTHON%" launcher.py
-if %ERRORLEVEL% neq 0 (
-    echo.
-    echo [错误] 启动失败 (错误码 %ERRORLEVEL%)，请检查上方报错信息。
-    pause
-) else (
-    echo.
-    echo [提示] 服务已停止
-    pause
-)
+start "形态复盘引擎" cmd /k ""%PYTHON%" launcher.py"
+start "定时调度器" cmd /k ""%PYTHON%" scheduler.py"
