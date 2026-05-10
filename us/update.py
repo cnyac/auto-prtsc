@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(BASE_DIR, ".."))
 SLICES_DIR = os.path.join(ROOT, "quant_data", "us", "slices")
+MANIFEST_PATH = os.path.join(ROOT, "quant_data", "us", "slice_manifest.json")
 POOL_FILE = os.path.join(BASE_DIR, "stock_pool_filtered.json")
 WIDE_PATH = os.path.join(BASE_DIR, "US_Daily_Close_Wide.parquet")
 
@@ -168,8 +169,17 @@ def _download_via_akshare(tickers):
 
 
 def _merge_to_slices(data, pool_codes, clean_codes):
-    """将下载数据按股票逐只合并到切片文件"""
+    """将下载数据按股票逐只合并到切片文件，并同步更新 slice_manifest.json"""
     updated = 0
+
+    # 加载现有 manifest
+    manifest = {}
+    if os.path.exists(MANIFEST_PATH):
+        try:
+            with open(MANIFEST_PATH, "r", encoding="utf-8") as f:
+                manifest = json.load(f)
+        except Exception:
+            manifest = {}
 
     for i, sym in enumerate(pool_codes):
         csym = clean_codes[i]
@@ -208,10 +218,27 @@ def _merge_to_slices(data, pool_codes, clean_codes):
             sd.to_parquet(tmp, engine="pyarrow", compression="snappy")
             os.replace(tmp, fp)
             updated += 1
+            manifest[sym] = {
+                "earliest_date": sd["date"].min().strftime("%Y%m%d"),
+                "latest_date": sd["date"].max().strftime("%Y%m%d"),
+            }
         except Exception as e:
             logger.warning("%s 写入切片失败: %s", sym, str(e)[:60])
 
     logger.info("切片写入: %d/%d 只更新", updated, len(pool_codes))
+
+    # 保存更新后的 manifest
+    if updated > 0:
+        try:
+            if "_meta" not in manifest:
+                manifest["_meta"] = {"version": 0}
+            manifest["_meta"]["version"] = manifest["_meta"].get("version", 0) + 1
+            manifest["_meta"]["last_updated"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            with open(MANIFEST_PATH, "w", encoding="utf-8") as f:
+                json.dump(manifest, f, indent=2)
+            logger.info("manifest 已更新 (version %d)", manifest["_meta"]["version"])
+        except Exception as e:
+            logger.warning("manifest 保存失败: %s", str(e)[:80])
 
 
 def _cross_validate_us(clean_codes, primary_data, sample_n=5):
