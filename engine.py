@@ -279,7 +279,17 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
     if not global_candidates:
         return [], None
 
-    final_df = pd.concat(global_candidates).sort_values('similarity', ascending=False).head(20)
+    all_candidates = pd.concat(global_candidates).sort_values('similarity', ascending=False)
+    seen_windows = set()
+    dedup_rows = []
+    for _, r in all_candidates.iterrows():
+        key = (int(r['time_idx']), int(r['length']))
+        if key not in seen_windows:
+            seen_windows.add(key)
+            dedup_rows.append(r)
+        if len(dedup_rows) >= 20:
+            break
+    final_df = pd.DataFrame(dedup_rows) if dedup_rows else pd.DataFrame(columns=all_candidates.columns)
 
     # ----- 窗口参数 -----
     DISPLAY_LEFT = 70
@@ -366,13 +376,15 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
             match_ohlcv_display = {}
             if match_ohlcv_full is not None:
                 ma_data = calc_ma_dict(match_ohlcv_full['close'].values)
-                trim_s = m_disp_start - m_fetch_start
-                trim_e = trim_s + len(m_disp_dates)
-                for idx_in_full, (dt, row_data) in enumerate(match_ohlcv_full.iloc[trim_s:trim_e].iterrows()):
+                m_disp_dates_set = set(m_disp_dates)
+                for i, (dt, row_data) in enumerate(match_ohlcv_full.iterrows()):
+                    date_str = dt.strftime('%Y-%m-%d')
+                    if date_str not in m_disp_dates_set:
+                        continue
                     entry = {c: float(row_data[c]) for c in ['open', 'close', 'high', 'low', 'volume', 'amount'] if c in row_data}
                     for n in [5, 10, 20, 30, 60]:
-                        entry[f'ma{n}'] = ma_data[f'ma{n}'][trim_s + idx_in_full]
-                    match_ohlcv_display[dt.strftime('%Y-%m-%d')] = entry
+                        entry[f'ma{n}'] = ma_data[f'ma{n}'][i]
+                    match_ohlcv_display[date_str] = entry
 
         report_data.append({
             'code': c_code,
@@ -545,13 +557,17 @@ function buildKLineOption(dataPoints, highlightStart, highlightEnd, title, score
     const dates = dataPoints.map(d => d.date);
     const kData = dataPoints.map(d => [d.open, d.close, d.low, d.high]);
 
-    // 检测成交量是否全为0，如果是则使用成交额
-    const totalVolume = dataPoints.reduce((sum, d) => sum + (d.volume || 0), 0);
-    const useAmount = totalVolume === 0;
+    // 检测成交量是否有效：非零天数 < 10% 时切换为成交额（指数数据质量问题）
+    const nonZeroVolCount = dataPoints.filter(d => (d.volume || 0) > 0).length;
+    const useAmount = nonZeroVolCount < dataPoints.length * 0.1;
     const volumeLabel = useAmount ? '成交额' : '成交量';
 
-    const volData = dataPoints.map(d => ({{
-        value: useAmount ? d.amount : d.volume,
+    const rawVolValues = dataPoints.map(d => useAmount ? (d.amount || 0) : (d.volume || 0));
+    const nonZeroVols = rawVolValues.filter(v => v > 0).sort((a, b) => a - b);
+    const volCap = nonZeroVols.length > 0 ? nonZeroVols[Math.floor(nonZeroVols.length / 2)] * 50 : Infinity;
+
+    const volData = dataPoints.map((d, i) => ({{
+        value: Math.min(rawVolValues[i], volCap),
         itemStyle: {{ color: d.open > d.close ? '#54FCFC' : '#FF3232' }}
     }}));
 
@@ -774,8 +790,10 @@ function switchMatch(index) {{
 
     // 渲染新图表
     const pts = ohlcvToArray(match.ohlcv);
+    const matchHlIdx = pts.findIndex(p => p.date === match.highlight_start);
+    const matchZoomStart = matchHlIdx > 0 ? Math.max(0, matchHlIdx - 40) / pts.length * 100 : 0;
     renderChart('chart-current-match', pts, match.highlight_start, match.highlight_end,
-        match.code, match.similarity, match.start_date);
+        match.code, match.similarity, match.start_date, matchZoomStart);
 }}
 
 init();

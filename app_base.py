@@ -386,10 +386,10 @@ def create_app(config):
                 with open(index_manifest_path, 'r', encoding='utf-8') as f:
                     idx_manifest = json.load(f)
                 for sym, info in idx_manifest.items():
-                    code = info.get("code", sym)
-                    name = info.get("name", code)
-                    if (q in code or q in sym or q in name) and code not in results:
-                        results[code] = {"code": code, "name": name}
+                    name = info.get("name", sym)
+                    bare = info.get("code", sym)
+                    if (q in bare or q in sym or q in name) and sym not in results:
+                        results[sym] = {"code": sym, "name": name}
             except Exception:
                 pass
         sorted_results = sorted(results.values(),
