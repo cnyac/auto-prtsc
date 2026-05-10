@@ -3,25 +3,80 @@ ETF权重每日监控模块 — 独立于形态匹配主流程。
 每日采集A股/美股主流ETF前10大权重股，存储历史，检测异常，生成HTML报告。
 
 数据源优先级（A股）:
-  1. Tushare index_weight（仅限有明确指数映射的宽基ETF）
-  2. 东方财富 EM PCF（主题/行业ETF的主要来源）
-  3. akshare 季报持仓（最终兜底）
+  1. 东方财富 EM PCF（主要来源）
+  2. akshare 季报持仓（兜底）
 """
 
 import os
 import datetime
 import json
+import time
+from urllib.request import urlopen, Request
+from urllib.error import URLError
 
 import pandas as pd
 
-from config import TUSHARE_TOKEN
-from etf_extractor import (
-    fetch_a_share_etf_constituents,
-    fetch_us_etf_constituents,
-    _http_get_json,
-    _parse_eastmoney_pcf,
-    EM_PCF_URL,
-)
+from etf_extractor import fetch_us_etf_constituents
+
+EM_PCF_URL = "https://fundf10.eastmoney.com/pcf/pcfjson/{code}.json"
+REQUEST_TIMEOUT = 10
+_AKSHARE_MIN_INTERVAL = 1.5
+_last_call = 0
+_call_lock = __import__('threading').Lock()
+
+
+def _rate_limit():
+    global _last_call
+    with _call_lock:
+        elapsed = time.time() - _last_call
+        if elapsed < _AKSHARE_MIN_INTERVAL:
+            time.sleep(_AKSHARE_MIN_INTERVAL - elapsed)
+        _last_call = time.time()
+
+
+def _http_get_json(url):
+    _rate_limit()
+    last_err = None
+    for attempt in range(2):
+        try:
+            req = Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
+                body = resp.read().decode("utf-8")
+                return json.loads(body), None
+        except (URLError, json.JSONDecodeError, OSError, ValueError) as e:
+            last_err = str(e)
+            if attempt == 0:
+                time.sleep(1)
+    return None, last_err
+
+
+def _parse_eastmoney_pcf(data, etf_code):
+    stocks = []
+    fund_info = data.get("fundinfo", data)
+    pcf_list = fund_info.get("pcfList", fund_info.get("list", []))
+    if not pcf_list:
+        return []
+    total_mkt_val = 0
+    raws = []
+    for item in pcf_list:
+        code = str(item.get("code", item.get("证券代码", ""))).strip()
+        name = str(item.get("name", item.get("证券简称", ""))).strip()
+        mkt_val_str = str(item.get("mktVal", item.get("市值", "0"))).replace(",", "")
+        if not code or len(code) < 5:
+            continue
+        try:
+            mkt_val = float(mkt_val_str)
+        except (ValueError, TypeError):
+            mkt_val = 0
+        raws.append({"code": code, "name": name, "mkt_val": mkt_val})
+        total_mkt_val += mkt_val
+    if not raws:
+        return []
+    for r in raws:
+        weight = round(r["mkt_val"] / total_mkt_val * 100, 2) if total_mkt_val > 0 else 0
+        stocks.append({"code": r["code"], "name": r["name"], "weight": weight, "market": "A"})
+    stocks.sort(key=lambda x: x["weight"], reverse=True)
+    return stocks
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 WEIGHTS_DIR = os.path.join(ROOT_DIR, "quant_data", "etf_weights")
@@ -29,19 +84,6 @@ REPORTS_DIR = os.path.join(ROOT_DIR, "etf_weight_reports")
 
 ANOMALY_WEIGHT_THRESHOLD = 1.5  # pct-point absolute weight change
 ANOMALY_RANK_THRESHOLD = 3      # rank position shift
-
-# 有明确指数映射的宽基ETF → Tushare index_weight 优先
-ETF_INDEX_MAP = {
-    "510050": "000016.SH",  # 上证50
-    "510210": "000001.SH",  # 上证综指
-    "510300": "000300.SH",  # 沪深300
-    "159919": "000300.SH",  # 沪深300 (深)
-    "510500": "000905.SH",  # 中证500
-    "159922": "000905.SH",  # 中证500 (深)
-    "159949": "399673.SZ",  # 创业板50
-    "159845": "000852.SH",  # 中证1000
-    "159915": "399006.SZ",  # 创业板指
-}
 
 TRACKED_ETFS = {
     "A": [
@@ -182,38 +224,10 @@ def _db_get_history(code, market, n=7):
 def _fetch_a_weights(etf_code, date_str):
     """
     A股ETF权重获取，优先级：
-    1. Tushare index_weight（有指数映射的宽基ETF）
-    2. EM PCF（东方财富，主题/行业ETF）
-    3. akshare 季报（兜底）
+    1. EM PCF（东方财富）
+    2. akshare 季报（兜底）
     返回 [{code, name, weight, market}, ...] 已按weight降序，可能为空。
     """
-    index_code = ETF_INDEX_MAP.get(etf_code)
-    if index_code and TUSHARE_TOKEN:
-        try:
-            import tushare as ts
-            pro = ts.pro_api(TUSHARE_TOKEN)
-            ymd = date_str.replace("-", "")
-            df = pro.index_weight(index_code=index_code, trade_date=ymd)
-            if df is not None and not df.empty:
-                stocks = []
-                for _, row in df.iterrows():
-                    con_code = str(row.get("con_code", "")).split(".")[0].strip()
-                    weight = float(row.get("weight", 0))
-                    if not con_code:
-                        continue
-                    stocks.append({
-                        "code": con_code,
-                        "name": con_code,  # index_weight不含名称，后续报告可接受
-                        "weight": round(weight, 2),
-                        "market": "A",
-                    })
-                stocks.sort(key=lambda x: x["weight"], reverse=True)
-                if stocks:
-                    print(f"  [{etf_code}] 数据来源: Tushare index_weight ({len(stocks)}只)")
-                    return stocks
-        except Exception as e:
-            print(f"  [{etf_code}] Tushare index_weight 失败: {str(e)[:80]}")
-
     # 东方财富 EM PCF
     data, err = _http_get_json(EM_PCF_URL.format(code=etf_code))
     if data is not None:
