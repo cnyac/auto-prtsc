@@ -360,11 +360,11 @@ def _fetch_index_snapshot_from_tushare():
 
         print(f"  回退到index_daily接口，查询 {len(existing_indices)} 只指数...")
         for symbol in existing_indices:
-            # symbol格式: sh000001 或 sz399001
-            # 转换为Tushare格式: 000001.SH 或 399001.SZ
-            code = symbol[2:]  # 去掉前缀
-            prefix = symbol[:2].upper()  # sh → SH, sz → SZ
-            ts_code = f"{code}.{prefix}"
+            # sh/sz开头: sh000001 → 000001.SH；否则直接用文件名作为ts_code (如 980018.CNI)
+            if symbol[:2] in ("sh", "sz"):
+                ts_code = f"{symbol[2:]}.{symbol[:2].upper()}"
+            else:
+                ts_code = symbol
 
             try:
                 df = pro.index_daily(ts_code=ts_code, trade_date=today_ymd)
@@ -381,8 +381,8 @@ def _fetch_index_snapshot_from_tushare():
                     "close": close,
                     "high": float(r["high"]),
                     "low": float(r["low"]),
-                    "volume": float(r["vol"]) * 100,       # 手 → 股
-                    "amount": float(r["amount"]) * 1000,   # 千元 → 元
+                    "volume": float(r["vol"]),    # 与 rt_idx_k 同单位，不做转换
+                    "amount": float(r["amount"]), # 与 rt_idx_k 同单位，不做转换
                 }
             except Exception:
                 continue

@@ -83,6 +83,7 @@ input[type="range"]{accent-color:var(--primary)}
     <div class="flex gap-1">
       <button class="tab-btn active" onclick="switchTab('pool')" id="tab-pool">选股建池</button>
       <button class="tab-btn" onclick="switchTab('match')" id="tab-match">形态匹配</button>
+      <button class="tab-btn" onclick="switchTab('semi')" id="tab-semi">日内匹配</button>
       <button class="tab-btn" onclick="switchTab('data')" id="tab-data">数据管理</button>
       <button class="tab-btn" onclick="switchTab('reports')" id="tab-reports">报告库</button>
     </div>
@@ -211,12 +212,12 @@ input[type="range"]{accent-color:var(--primary)}
     <label class="block text-sm mb-4" style="color:var(--on-surface-variant)">匹配长度范围（交易日）</label>
     <div class="slider-group mb-4">
       <label>Min</label>
-      <input type="range" id="lenMin" min="5" max="30" value="9" style="flex:1">
+      <input type="range" id="lenMin" min="5" max="60" value="9" style="flex:1">
       <span class="val" id="lenMinVal">9</span>
     </div>
     <div class="slider-group mb-6">
       <label>Max</label>
-      <input type="range" id="lenMax" min="5" max="30" value="12" style="flex:1">
+      <input type="range" id="lenMax" min="5" max="60" value="12" style="flex:1">
       <span class="val" id="lenMaxVal">12</span>
     </div>
     <div style="display:flex;gap:20px;align-items:center;margin-bottom:16px;font-size:14px">
@@ -237,6 +238,61 @@ input[type="range"]{accent-color:var(--primary)}
   <div class="card" id="runResult" style="display:none">
     <div id="runMsg" class="mb-3 text-sm"></div>
     <a id="runLink" target="_blank" class="btn btn-primary" style="display:none">&#128202; 查看报告</a>
+  </div>
+</section>
+
+<!-- ===== 日内形态匹配 ===== -->
+<section class="panel" id="panel-semi">
+  <div class="mb-8">
+    <h1 class="text-3xl mb-2" style="font-family:'STZhongsong','华文中宋',serif">日内形态匹配</h1>
+    <p class="text-base" style="color:var(--on-surface-variant)">上传同花顺导出的 XLS 文件（任意时点数据），进行日内级别的形态匹配。</p>
+  </div>
+  <!-- 文件上传 -->
+  <div class="card mb-6">
+    <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">选择 XLS 文件</label>
+    <input type="file" id="semiXlsFile" accept=".xls,.xlsx" style="width:100%;padding:10px;border:1px solid var(--outline-variant);border-radius:6px;background:#fff">
+    <p class="text-xs mt-2" style="color:var(--on-surface-variant)">请从同花顺导出包含以下列的 XLS 文件：日期、开盘、最高、最低、收盘、成交量、成交额</p>
+  </div>
+  <!-- 参数 -->
+  <div class="card mb-6">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+      <div>
+        <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">股票代码</label>
+        <input type="text" id="semiCode" placeholder="如：000001" style="width:100%">
+      </div>
+      <div>
+        <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">股票名称（可选）</label>
+        <input type="text" id="semiName" placeholder="如：平安银行" style="width:100%">
+      </div>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+      <div>
+        <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">最小长度</label>
+        <input type="number" id="semiMinLen" min="2" max="60" value="9" style="width:100%">
+      </div>
+      <div>
+        <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">最大长度</label>
+        <input type="number" id="semiMaxLen" min="2" max="60" value="12" style="width:100%">
+      </div>
+    </div>
+    <div style="display:flex;gap:20px;align-items:center;margin-bottom:16px;font-size:14px">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="checkbox" id="semiVolume"> 加权成交额
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="checkbox" id="semiMa"> 均线偏离率
+      </label>
+    </div>
+    <div class="flex items-center gap-4">
+      <button class="btn btn-primary" onclick="runSemiDailyMatch()" id="btnSemi">&#9654; 运行匹配</button>
+      <span class="spinner" id="semiLoading" style="display:none"></span>
+      <span style="display:none;color:var(--on-surface-variant);font-size:14px" id="semiLoadingText">正在匹配...</span>
+    </div>
+  </div>
+  <!-- 结果 -->
+  <div class="card" id="semiResult" style="display:none">
+    <div id="semiMsg" class="mb-3 text-sm"></div>
+    <a id="semiLink" target="_blank" class="btn btn-primary" style="display:none">&#128202; 查看报告</a>
   </div>
 </section>
 
@@ -947,6 +1003,87 @@ async function loadReports() {
     }).join('');
   } catch(e) {
     el.innerHTML = '<div class="empty-state"><p>加载失败: ' + e.message + '</p></div>';
+  }
+}
+
+// ========== 日内形态匹配 ==========
+async function runSemiDailyMatch() {
+  const fileInput = document.getElementById('semiXlsFile');
+  const codeInput = document.getElementById('semiCode').value.trim();
+  const nameInput = document.getElementById('semiName').value.trim();
+  const minLenInput = document.getElementById('semiMinLen').value;
+  const maxLenInput = document.getElementById('semiMaxLen').value;
+  const useVolume = document.getElementById('semiVolume').checked;
+  const useMa = document.getElementById('semiMa').checked;
+
+  const resultDiv = document.getElementById('semiResult');
+  const msg = document.getElementById('semiMsg');
+  const link = document.getElementById('semiLink');
+  const loading = document.getElementById('semiLoading');
+  const loadingText = document.getElementById('semiLoadingText');
+  const btn = document.getElementById('btnSemi');
+
+  // 验证
+  if (!fileInput.files.length) {
+    showToast('请选择 XLS 文件', 'warning');
+    return;
+  }
+  if (!codeInput) {
+    showToast('请输入股票代码', 'warning');
+    return;
+  }
+  const minLen = parseInt(minLenInput);
+  const maxLen = parseInt(maxLenInput);
+  if (minLen < 2 || maxLen > 60 || minLen > maxLen) {
+    showToast('形态长度必须在 2-60 之间，且 min_len <= max_len', 'warning');
+    return;
+  }
+
+  resultDiv.style.display = 'block';
+  msg.textContent = '';
+  msg.style.color = '';
+  link.style.display = 'none';
+  loading.style.display = 'inline-block';
+  loadingText.style.display = 'inline';
+  btn.disabled = true;
+
+  // 构建 FormData
+  const formData = new FormData();
+  formData.append('file', fileInput.files[0]);
+  formData.append('code', codeInput);
+  formData.append('name', nameInput);
+  formData.append('min_len', minLen.toString());
+  formData.append('max_len', maxLen.toString());
+  formData.append('use_volume', useVolume.toString());
+  formData.append('use_ma', useMa.toString());
+
+  try {
+    const r = await fetch('/api/semi_daily/run', {
+      method: 'POST',
+      body: formData
+    });
+    const result = await r.json();
+    loading.style.display = 'none';
+    loadingText.style.display = 'none';
+    btn.disabled = false;
+
+    if (result.status === 'ok') {
+      msg.textContent = result.message + (result.match_count ? `（共 ${result.match_count} 条匹配）` : '');
+      msg.style.color = '#22c55e';
+      if (result.report_url) {
+        link.href = result.report_url;
+        link.style.display = 'inline-block';
+      }
+    } else {
+      msg.textContent = '✗ ' + (result.error || '运行失败');
+      msg.style.color = '#ef4444';
+    }
+  } catch(e) {
+    loading.style.display = 'none';
+    loadingText.style.display = 'none';
+    btn.disabled = false;
+    msg.textContent = '✗ 请求失败：' + e.message;
+    msg.style.color = '#ef4444';
   }
 }
 </script>

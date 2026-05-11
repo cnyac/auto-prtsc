@@ -582,6 +582,81 @@ def api_data_stop():
         f.write("\n--- 已手动停止 ---\n")
     return jsonify({"status": "stopped"})
 
+
+# ========== 日内数据匹配 ==========
+SEMI_DAILY_DIR = os.path.join(BASE_DIR, "semi_daily_data")
+
+@app.route("/api/semi_daily/run", methods=["POST"])
+def api_semi_daily_run():
+    """日内数据形态匹配接口"""
+    try:
+        # 检查是否有上传的文件
+        if 'file' not in request.files:
+            return jsonify({"error": "请上传 XLS 文件"}), 400
+
+        file = request.files['file']
+        if file.filename == '':
+            return jsonify({"error": "未选择文件"}), 400
+
+        # 验证文件类型
+        if not file.filename.lower().endswith(('.xls', '.xlsx')):
+            return jsonify({"error": "仅支持 XLS/XLSX 格式"}), 400
+
+        # 保存文件到 semi_daily_data 目录
+        os.makedirs(SEMI_DAILY_DIR, exist_ok=True)
+        xls_path = os.path.join(SEMI_DAILY_DIR, file.filename)
+        file.save(xls_path)
+
+        # 获取表单参数
+        target_code = request.form.get('code', '').strip()
+        target_name = request.form.get('name', '').strip()
+        min_len = int(request.form.get('min_len', 9))
+        max_len = int(request.form.get('max_len', 12))
+        use_volume = request.form.get('use_volume') == 'true'
+        use_ma = request.form.get('use_ma') == 'true'
+
+        if not target_code:
+            return jsonify({"error": "请提供股票代码"}), 400
+
+        # 参数验证
+        if min_len < 2 or max_len > 60 or min_len > max_len:
+            return jsonify({"error": "形态长度必须在 2-60 之间，且 min_len <= max_len"}), 400
+
+        # 调用匹配模块
+        from a.semi_daily_match import run_semi_daily_match
+        result = run_semi_daily_match(
+            xls_path=xls_path,
+            target_code=target_code,
+            target_name=target_name,
+            length_range=(min_len, max_len),
+            use_volume=use_volume,
+            use_ma=use_ma,
+        )
+
+        if result["status"] == "ok":
+            response = {
+                "status": "ok",
+                "message": result.get("message", ""),
+                "match_count": result.get("match_count", 0),
+            }
+            if result.get("report_path"):
+                # 生成相对路径用于前端访问
+                report_name = os.path.basename(result["report_path"])
+                response["report_url"] = f"/reports/a/{report_name}"
+            return jsonify(response)
+        else:
+            return jsonify({"error": result.get("message", "匹配失败")}), 500
+
+    except Exception as e:
+        return jsonify({"error": f"匹配异常：{str(e)}"}), 500
+
+
+@app.route("/reports/a/<filename>")
+def serve_semi_daily_report(filename):
+    """提供日内数据匹配生成的报告"""
+    report_dir = os.path.join(BASE_DIR, "a", "报告")
+    return send_from_directory(report_dir, filename)
+
 if __name__ == "__main__":
     from scheduler import start_scheduler
     threading.Thread(target=start_scheduler, daemon=True).start()

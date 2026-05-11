@@ -4330,6 +4330,11 @@
       "code": "CCC",
       "name": "CCC",
       "market": "US"
+    },
+    {
+      "code": "BZ=F",
+      "name": "布伦特原油主连",
+      "market": "US"
     }
   ]
 }
