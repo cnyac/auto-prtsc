@@ -65,6 +65,14 @@ auto prtsc/
 │
 ├── etf_weight_reports/           # ETF 权重报告输出目录（不入 git）
 │
+├── report-manager/               # 报告管理工具（Electron 桌面端，可打包分发）
+│   ├── main.js                   # 主进程：BrowserWindow + IPC handlers
+│   ├── preload.js                # contextBridge 桥接（catalog / dialog / fs）
+│   ├── renderer/index.html       # 渲染进程：全功能单页应用（内联 CSS/JS）
+│   ├── build/installer.nsh       # NSIS 自定义安装目录脚本
+│   ├── 用户手册.html             # 客户端使用教程（随安装包分发）
+│   └── package.json              # Electron 29 + electron-builder 24 + ECharts 5
+│
 └── docs/                         # 项目文档（本文件所在位置）
 ```
 
@@ -266,6 +274,61 @@ etf_weight_reports/
 - 宽表修改前必须检查 launcher.py 前端是否同步
 - ETF 权重监控不做推送/邮件集成，不做 Web UI，仅输出本地 HTML
 
+## 1.10 报告管理工具规格（report-manager）
+
+### 定位
+
+独立于引擎之外的**桌面客户端工具**，用于对引擎生成的 HTML 报告进行本地管理、浏览与编辑，可打包为 `.exe` 安装包分发给用户。
+
+### 技术栈
+
+| 依赖 | 版本 | 说明 |
+|------|------|------|
+| Electron | 29.4 | 桌面容器，contextIsolation=true |
+| electron-builder | 24.13 | NSIS 打包，免管理员权限安装 |
+| ECharts | 5.4.3 | K 线图渲染（bundled 到 app.asar）|
+
+### 架构：Catalog + Diff（模式三）
+
+```
+原始 HTML 报告文件（只读，用户指定路径）
+         ↓ 扫描 / 手动导入
+report_catalog.json（存于 userData，记录栏目结构 + 删除标记）
+         ↓ 渲染时合并
+viewer 层（从原文件解析 DATA JSON，叠加 deletedMatchIndices，重绘图表）
+         ↓ 用户主动执行
+"覆盖保存"→ 将删除后的新 DATA 写回原文件（不可逆）
+"另存为" → 输出到新路径（原文件不变）
+```
+
+**关键设计决策：**
+- 从报告 HTML 提取 `const DATA = {...}` 使用括号计数法（非正则），可靠处理大型嵌套 JSON
+- 不使用 iframe 加载原报告；改为提取数据后用同款 ECharts 配置原地重绘
+- 删除记录仅存 catalog，不自动修改原始文件；"覆盖保存"后清空 deletedMatchIndices
+
+### 主要功能
+
+| 功能 | 实现方式 |
+|------|---------|
+| 25 个默认行业栏目 | 硬编码初始化，可增删改 |
+| 栏目拖拽排序 | HTML5 DnD API |
+| 栏目重命名 | 双击 → `<dialog>` 弹窗 |
+| 报告导入 | 直接选文件 / 来源文件夹批量扫描（重复检测）|
+| K 线图渲染 | ECharts 5，与 engine.py 报告样式完全一致 |
+| 删除匹配结果 | ✕ 按钮 → Set 记录，不写文件 |
+| 撤销 | Ctrl+Z，最多 20 步（viewer 编辑 / 栏目操作分轨）|
+| 保存 | 覆盖保存（写回原文件）/ 另存为 |
+| 同步状态检测 | 对比 catalog mtime 与文件系统 mtime |
+
+### 打包配置
+
+```
+输出目录: C:\Users\{user}\Desktop\报告管理工具-build\
+安装包名: 报告管理工具_安装包_1.0.0.exe（约 80MB）
+默认安装路径: C:\Users\{user}\报告管理工具（用户可更改）
+权限要求: 无需管理员（perMachine: false）
+```
+
 ---
 
 # Part 2：使用者阅读版
@@ -398,6 +461,37 @@ A：检查 `a/报告/` 目录是否有新文件，或查看终端日志报错信
 
 ---
 
+## 报告管理工具（桌面端）
+
+引擎生成的 HTML 报告可以用**报告管理工具**进行本地归档管理。
+
+> 该工具是一个独立的 Electron 桌面程序，可打包为 `.exe` 安装包，无需安装 Python 或 Node.js 即可在用户电脑上运行。
+
+**主要功能：**
+- 按行业**栏目**归类管理报告（25 个默认分类，支持增删改、拖拽排序）
+- 在软件内**直接浏览** K 线图和匹配结果，与原报告渲染效果一致
+- **删除**不需要的匹配结果条目，支持 Ctrl+Z 最多 20 步撤销
+- **覆盖保存**（写回原文件）或**另存为**新文件
+- **来源文件夹**管理：添加报告所在目录后可批量导入，自动检测重复
+
+**启动（开发模式）：**
+```bash
+cd report-manager
+npm install
+npm start
+```
+
+**打包安装包（Windows x64）：**
+```bash
+cd report-manager
+npm run build
+# 输出: C:\Users\{你的用户名}\Desktop\报告管理工具-build\报告管理工具_安装包_1.0.0.exe
+```
+
+安装包约 80MB，用户安装时可自选盘符，无需管理员权限。详细使用说明见 `report-manager/用户手册.html`。
+
+---
+
 ## 文件说明速查
 
 | 文件/目录 | 说明 |
@@ -410,6 +504,8 @@ A：检查 `a/报告/` 目录是否有新文件，或查看终端日志报错信
 | `etf_weight_reports/` | ETF 权重日报/周报输出目录 |
 | `quant_data/etf_weights/` | ETF 权重历史日表（parquet，按日累积） |
 | `scheduler.log` | 定时任务日志 |
+| `report-manager/` | 报告管理桌面工具（Electron，可独立分发） |
+| `report-manager/用户手册.html` | 客户端用户手册 |
 
 ---
 

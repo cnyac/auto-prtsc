@@ -1,0 +1,46 @@
+{
+  "name": "report-manager",
+  "version": "1.0.0",
+  "description": "形态匹配报告管理工具",
+  "author": "PatternReplay",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win --x64"
+  },
+  "dependencies": {
+    "echarts": "^5.4.3"
+  },
+  "devDependencies": {
+    "electron": "^29.4.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.patternreplay.reportmanager",
+    "productName": "报告管理工具",
+    "directories": { "output": "C:\\Users\\chenc\\Desktop\\报告管理工具-build" },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**",
+      "node_modules/echarts/dist/echarts.min.js"
+    ],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "unicode": true,
+      "include": "build/installer.nsh",
+      "shortcutName": "报告管理工具",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "menuCategory": "报告管理工具",
+      "runAfterFinish": true,
+      "artifactName": "报告管理工具_安装包_${version}.exe"
+    }
+  }
+}
