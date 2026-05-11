@@ -125,6 +125,26 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 **任何时候，如果我的需求或建议偏离了上述核心目标，请立即提醒我。**
 
+## 8. 指数切片数据规范（index_slices/）
+
+### 文件格式
+- 路径：`quant_data/index_slices/{symbol}.parquet`
+- SH/SZ 格式：`sh000001`、`sz399006`（6位数字代码加前缀）
+- CNI 国证格式：`980018.CNI`（直接用 ts_code 作文件名）
+
+### 数据来源与单位
+- **历史数据**：全部来自 Tushare `index_daily`，vol 和 amount **不做单位转换**，原样存入
+- **增量更新**（`a/update.py`）：优先 `rt_idx_k`，失败回退 `index_daily`，两路**均不乘 ×100 / ×1000**，与历史保持同一单位
+- **成交量字段**：存储的是 Tushare 原始 vol（手），不是股数
+
+### 成交量兜底规则
+- 历史 `成交量=0` 的行（akshare 来源遗留），已用同行 `成交额` 值填充
+- SH/SZ 665 只指数已于 2026-05-11 全量用 Tushare `index_daily` 回填，数据完整
+
+### CNI 国证指数追踪
+- `a/update.py` 的 `index_daily` fallback 已支持非 sh/sz 格式：文件名即 ts_code
+- 已纳入 16 只主流国证行业指数（980016~980112.CNI），日常 `python a/update.py` 自动更新
+
 ## 7. ETF 权重监控功能目标
 
 **功能定位：**

@@ -11,7 +11,7 @@
 | 项目名 | 形态复盘引擎 |
 | 本质 | 本地量化分析工具，K线形态相似度匹配 |
 | 用途 | 个人研究与学习，非商业、非云端、非交易 |
-| 市场覆盖 | A股（Tushare 数据源）、美股（yfinance 数据源） |
+| 市场覆盖 | A股（Tushare 数据源）、美股（yfinance 数据源）、大宗商品（布伦特原油 BZ=F） |
 | 运行环境 | Windows 本地，Python 3.x，无需外网（数据更新除外） |
 
 ## 1.2 目录结构
@@ -42,8 +42,9 @@ auto prtsc/
 │   ├── crawl_csi_industry.py     # 中证行业数据
 │   ├── refine_pool.py            # 股票池二次过滤
 │   ├── retry_failed.py           # 失败切片重试
-│   ├── fix_volume_units.py       # 成交额单位修正
-│   ├── stock_pool_filtered.json  # 运算池（~1125只）
+│   ├── semi_daily_match.py           # 日内形态匹配（同花顺 XLS/XLSX 输入）
+│   ├── fix_volume_units.py           # 成交额单位修正
+│   ├── stock_pool_filtered.json      # 运算池（~1125只）
 │   ├── A_Share_Daily_Close_Wide.parquet   # 收盘价宽表（主矩阵）
 │   ├── A_Share_Daily_Amount_Wide.parquet  # 成交额宽表（可选维度）
 │   └── 报告/                     # HTML 报告输出目录
@@ -59,6 +60,7 @@ auto prtsc/
 ├── quant_data/                   # 数据存储根目录（不入 git）
 │   ├── slices/                   # A股切片（每只一个 parquet，~5455 个）
 │   ├── us/slices/                # 美股切片（~937 个）
+│   ├── index_slices/             # 指数切片（SH/SZ 665只 + CNI 16只，每只一个 parquet）
 │   ├── A_Share_Universe.parquet  # A股全市场合并（~663 MB）
 │   ├── us/US_Universe.parquet    # 美股全市场合并
 │   └── etf_weights/              # ETF 权重日表（每只 ETF 一个 parquet，按日追加）
@@ -266,7 +268,28 @@ etf_weight_reports/
 └── etf_monthly_20260530.html    # 月报（月末最后工作日生成）
 ```
 
-## 1.9 关键约束与禁区
+## 1.9 指数切片数据规格（quant_data/index_slices/）
+
+### 文件命名
+
+| 格式 | 示例 |
+|------|------|
+| SH/SZ 交易所指数 | `sh000001.parquet`、`sz399006.parquet` |
+| CNI 国证指数 | `980018.CNI.parquet` |
+
+### 数据规范
+
+- 数据源：Tushare `index_daily` API
+- `vol`、`amount` 字段**原样存储**，不做单位转换（与 Tushare 返回值一致）
+- 成交量字段为 Tushare 原始 vol（单位：手）
+- 日常增量更新：`a/update.py`，优先 `rt_idx_k`，失败回退 `index_daily`
+
+### 已纳入指数
+
+- SH/SZ 交易所指数：665 只（已于 2026-05-11 全量用 Tushare `index_daily` 回填）
+- CNI 国证行业指数：16 只（980016 ~ 980112.CNI），随 `python a/update.py` 自动更新
+
+## 1.10 关键约束与禁区
 
 - **不允许**篡改、平滑或伪造原始数据
 - **不允许**在未获确认前切换数据源
@@ -274,7 +297,7 @@ etf_weight_reports/
 - 宽表修改前必须检查 launcher.py 前端是否同步
 - ETF 权重监控不做推送/邮件集成，不做 Web UI，仅输出本地 HTML
 
-## 1.10 报告管理工具规格（report-manager）
+## 1.11 报告管理工具规格（report-manager）
 
 ### 定位
 
@@ -411,6 +434,18 @@ python update_all.py
 | 成交额加权 | 想找量价配合相似的历史案例 |
 | 均线偏离率加权 | 关注均线位置（超买/超卖状态） |
 | 成交额+均线加权 | 最严格，计算稍慢 |
+
+---
+
+## 日内形态匹配
+
+除了标准的历史 K 线匹配，还支持**日内数据**输入模式：
+
+1. 从同花顺导出当前行情截图的 XLS/XLSX 文件
+2. 在界面选择"日内匹配"入口，上传该文件
+3. 引擎解析后复用同一套相似度算法，在历史库中找出形态相近的历史片段
+
+此功能以最小侵入方式集成到 `launcher.py`，处理逻辑在 `a/semi_daily_match.py`。
 
 ---
 
