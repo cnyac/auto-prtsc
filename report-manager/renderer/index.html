@@ -359,6 +359,46 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
 
 /* confirm dialog */
 #dlg-confirm .dlg-body{color:#94a3b8;line-height:1.6;}
+
+/* ─── 时间轴每日双栏（左报告 / 右备注）───────────────────────────────────── */
+.tl-day-row{display:flex;gap:14px;align-items:stretch;}
+.tl-reports{flex:1 1 60%;min-width:0;display:flex;flex-direction:column;}
+.tl-notes{
+  flex:0 0 38%;background:#0a0a0a;border:1px solid #1e1e1e;border-radius:6px;
+  padding:10px 12px;display:flex;flex-direction:column;min-height:120px;
+}
+.tl-notes-label{
+  font-size:10px;color:#475569;font-weight:700;letter-spacing:.8px;
+  margin-bottom:6px;text-transform:uppercase;flex-shrink:0;
+}
+.tl-notes-input{
+  flex:1;width:100%;min-height:96px;background:transparent;border:none;outline:none;
+  color:#cbd5e1;font-size:13px;font-family:inherit;resize:vertical;line-height:1.6;
+  padding:2px 0;
+}
+.tl-notes-input::placeholder{color:#334155;}
+
+/* ─── Viewer 顶部备注栏 ─────────────────────────────────────────────────── */
+.viewer-notes{
+  display:flex;align-items:flex-start;gap:12px;padding:8px 16px 10px;
+  background:#080808;border-bottom:1px solid #1e1e1e;flex-shrink:0;
+}
+.vn-label{
+  font-size:11px;color:#475569;font-weight:700;flex-shrink:0;
+  padding-top:8px;width:70px;letter-spacing:.5px;
+}
+.vn-input{
+  flex:1;min-height:38px;max-height:90px;background:#0a0a0a;border:1px solid #1e1e1e;
+  border-radius:5px;color:#cbd5e1;font-size:13px;font-family:inherit;padding:7px 10px;
+  resize:vertical;outline:none;line-height:1.5;
+}
+.vn-input:focus{border-color:#2d5a9e;background:#0d0d0d;}
+.vn-input::placeholder{color:#334155;}
+
+/* ─── 移除报告对话框 ─────────────────────────────────────────────────────── */
+#dlg-remove-report{width:480px;}
+#dlg-remove-report .dlg-footer{justify-content:space-between;}
+.dlg-remove-options{display:flex;gap:8px;}
 </style>
 </head>
 <body>
@@ -420,8 +460,13 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
         <div class="viewer-title" id="v-title"></div>
         <span class="v-undo-info" id="v-undo-info">撤回 0/20</span>
         <button class="v-undo-btn" id="v-undo-btn" onclick="undoViewerEdit()" disabled>↩ 撤回</button>
-        <button class="v-save-as" id="v-save-as-btn" onclick="saveReportAs()">💾 另存为</button>
+        <button class="v-save-as" id="v-save-as-btn" onclick="saveReportAs()" title="导出当前编辑后的版本到新文件，原文件和管理工具不变">📤 导出 HTML</button>
         <button class="v-overwrite" id="v-overwrite-btn" onclick="overwriteReport()">⬆ 覆盖保存</button>
+      </div>
+      <div class="viewer-notes">
+        <div class="vn-label">📝 当日备注</div>
+        <textarea class="vn-input" id="v-notes-input" oninput="onViewerNoteInput(this)"
+          placeholder="此处备注与时间轴当日备注同步…"></textarea>
       </div>
       <div class="viewer-body">
         <div class="v-target-panel">
@@ -445,7 +490,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
         </div>
       </div>
       <div class="tags-panel">
-        <div class="tags-label">匹配结果列表（点击切换 · ✕ 删除）</div>
+        <div class="tags-label">匹配结果列表（点击切换 · ✕ 删除 · 删除自动保存为草稿，覆盖保存才写回原文件）</div>
         <div class="tags-grid" id="v-tags-grid"></div>
       </div>
     </div>
@@ -503,6 +548,28 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
   </div>
 </dialog>
 
+<dialog id="dlg-remove-report">
+  <div class="dlg-header">
+    <span>移除报告</span>
+    <button class="dlg-close" onclick="document.getElementById('dlg-remove-report').close()">✕</button>
+  </div>
+  <div class="dlg-body">
+    <div id="dlg-remove-report-name" style="margin-bottom:14px;color:#cbd5e1;font-size:13px;line-height:1.5;"></div>
+    <div style="color:#94a3b8;font-size:12px;line-height:1.8;">
+      请选择移除方式：<br>
+      <span style="color:#cbd5e1;font-weight:600;">仅从分类移除</span>：保留磁盘文件，仅删除导入记录与备注/编辑记录。<br>
+      <span style="color:#f87171;font-weight:600;">彻底删除</span>：同时删除磁盘上的报告文件，<strong>此操作不可恢复</strong>。
+    </div>
+  </div>
+  <div class="dlg-footer">
+    <button class="btn-secondary" onclick="document.getElementById('dlg-remove-report').close()">取消</button>
+    <div class="dlg-remove-options">
+      <button class="btn-secondary" onclick="confirmRemoveReport(false)">仅从分类移除</button>
+      <button class="btn-danger" onclick="confirmRemoveReport(true)">彻底删除（含磁盘文件）</button>
+    </div>
+  </div>
+</dialog>
+
 <!-- Context menu -->
 <div id="ctx-menu">
   <div class="ctx-item" onclick="ctxAction('rename')">✏️ 重命名</div>
@@ -526,7 +593,7 @@ const DEFAULT_CATS = [
 ];
 const STATUS_LABEL = {
   synced:        ['🟢','已同步','status-synced'],
-  modified:      ['🟡','有改动','status-modified'],
+  modified:      ['🟡','有草稿','status-modified'],
   source_changed:['🔴','原文件已变更','status-source_changed'],
   source_missing:['⚫','原文件不存在','status-source_missing'],
 };
@@ -593,14 +660,29 @@ function showView(id) {
   if (id === 'view-timeline') document.getElementById(id).style.display = 'flex';
 }
 
-function groupByYearMonth(reports) {
+function groupByDay(reports) {
   const groups = {};
   reports.forEach(r => {
-    const ym = r.date ? r.date.slice(0,7) : '未知';
-    if (!groups[ym]) groups[ym] = [];
-    groups[ym].push(r);
+    const d = r.date || '未知';
+    if (!groups[d]) groups[d] = [];
+    groups[d].push(r);
   });
   return Object.entries(groups).sort((a,b)=>b[0].localeCompare(a[0]));
+}
+
+function formatDayLabel(date) {
+  if (!date || date === '未知') return '未知日期';
+  const m = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return date;
+  const dt = new Date(+m[1], +m[2]-1, +m[3]);
+  if (isNaN(dt.getTime())) return date;
+  const wd = ['日','一','二','三','四','五','六'][dt.getDay()];
+  return `${date}  周${wd}`;
+}
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g,
+    c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
 // ── HTML ↔ DATA 提取/重建 ──────────────────────────────────────────────────
@@ -680,17 +762,44 @@ async function undoCatalog() {
 
 function getDefaultCatalog() {
   return {
-    version: 1,
+    version: 2,
     categories: DEFAULT_CATS.map((name, i) => ({ id: uid(), name, order: i })),
     sourceFolders: [],
     reports: {},
+    notes: {},   // notes[catId][date] = "备注文本"
   };
 }
 
 async function loadCatalog() {
   let cat = await api.catalog.read();
   if (!cat) cat = getDefaultCatalog();
+  if (!cat.notes) cat.notes = {};   // 兼容旧版本
   S.catalog = cat;
+}
+
+// ── 备注：防抖保存 ───────────────────────────────────────────────────────
+const _noteSaveTimers = {};
+function scheduleNoteSave(catId, date, val) {
+  if (!S.catalog.notes) S.catalog.notes = {};
+  if (!S.catalog.notes[catId]) S.catalog.notes[catId] = {};
+  if (val && val.trim()) S.catalog.notes[catId][date] = val;
+  else delete S.catalog.notes[catId][date];
+  const key = `${catId}|${date}`;
+  if (_noteSaveTimers[key]) clearTimeout(_noteSaveTimers[key]);
+  _noteSaveTimers[key] = setTimeout(() => {
+    saveCatalog();
+    delete _noteSaveTimers[key];
+  }, 500);
+}
+
+function onNoteInput(textarea) {
+  scheduleNoteSave(textarea.dataset.cat, textarea.dataset.date, textarea.value);
+}
+
+function onViewerNoteInput(textarea) {
+  const r = S.catalog.reports[S.viewer.reportId];
+  if (!r) return;
+  scheduleNoteSave(r.categoryId, r.date, textarea.value);
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -900,14 +1009,23 @@ function renderTimeline(catId) {
     return;
   }
 
-  const groups = groupByYearMonth(reports);
-  body.innerHTML = groups.map(([ym, reps]) => {
-    const [y, m] = ym.split('-');
-    const label = y && m ? `${y}年${parseInt(m)}月` : ym;
+  const groups = groupByDay(reports);
+  const notes = (S.catalog.notes || {})[catId] || {};
+  body.innerHTML = groups.map(([date, reps]) => {
+    const noteText = notes[date] || '';
     return `
       <div class="tl-group">
-        <div class="tl-group-label">${label}  <span style="font-weight:400;color:#334155;">${reps.length} 份</span></div>
-        ${reps.map(r => renderTimelineItem(r)).join('')}
+        <div class="tl-group-label">${formatDayLabel(date)}  <span style="font-weight:400;color:#334155;">${reps.length} 份</span></div>
+        <div class="tl-day-row">
+          <div class="tl-reports">
+            ${reps.map(r => renderTimelineItem(r)).join('')}
+          </div>
+          <div class="tl-notes">
+            <div class="tl-notes-label">📝 当日备注</div>
+            <textarea class="tl-notes-input" data-cat="${catId}" data-date="${date}"
+              oninput="onNoteInput(this)" placeholder="记录这天的复盘思考、市场观察、操作要点…">${escapeHtml(noteText)}</textarea>
+          </div>
+        </div>
       </div>`;
   }).join('');
 }
@@ -929,17 +1047,45 @@ function renderTimelineItem(r) {
     </div>`;
 }
 
-async function removeReport(id) {
+let _removeReportTarget = null;
+function removeReport(id) {
   const r = S.catalog.reports[id];
   if (!r) return;
-  const ok = await confirm('移除报告', `从栏目中移除「${r.name}」？\n（磁盘文件不受影响）`, '移除');
-  if (!ok) return;
+  _removeReportTarget = id;
+  document.getElementById('dlg-remove-report-name').innerHTML =
+    `📄 <strong>${escapeHtml(r.name)}</strong> <span style="color:#475569;">(${escapeHtml(r.code)})</span>` +
+    `<br><span style="color:#475569;font-size:11px;">${escapeHtml(r.sourcePath)}</span>`;
+  document.getElementById('dlg-remove-report').showModal();
+}
+
+async function confirmRemoveReport(deleteDisk) {
+  document.getElementById('dlg-remove-report').close();
+  const id = _removeReportTarget;
+  _removeReportTarget = null;
+  if (!id) return;
+  const r = S.catalog.reports[id];
+  if (!r) return;
+
+  if (deleteDisk) {
+    const ok = await confirm(
+      '彻底删除',
+      `将永久删除磁盘上的报告文件：\n${r.sourcePath}\n\n此操作不可恢复，确定继续？`,
+      '确认删除'
+    );
+    if (!ok) return;
+    const res = await api.fs.deleteFile(r.sourcePath);
+    if (!res.ok) {
+      toast('删除磁盘文件失败：' + (res.error || ''), 'err');
+      return;
+    }
+  }
+
   snapshotCatalog();
   delete S.catalog.reports[id];
   await saveCatalog();
   renderSidebar();
   renderTimeline(S.selectedCatId);
-  toast('已移除', 'ok');
+  toast(deleteDisk ? '已删除（含磁盘文件）' : '已从分类移除', 'ok');
 }
 
 // ── 导入：直接选文件 ──────────────────────────────────────────────────────
@@ -1096,20 +1242,14 @@ async function openReport(reportId) {
     return;
   }
 
-  // 检测源文件是否变更
+  // 检测源文件是否变更（只更新状态，不丢弃 draft）
   const mtime = await api.fs.getMtime(r.sourcePath);
   if (mtime && r.sourceMtime && Math.abs(mtime - r.sourceMtime) > 1000) {
-    if (r.edits.deletedMatchIndices.length > 0) {
-      const ok = await confirm(
-        '原文件已变更',
-        `「${r.name}」的磁盘文件在导入后已被修改。\n本地有 ${r.edits.deletedMatchIndices.length} 个删除记录。\n\n是否丢弃本地改动，加载最新版本？`,
-        '加载最新'
-      );
-      if (ok) r.edits.deletedMatchIndices = [];
-    }
-    r.sourceMtime = mtime;
-    r.syncStatus = r.edits.deletedMatchIndices.length > 0 ? 'modified' : 'synced';
+    r.syncStatus = 'source_changed';
     await saveCatalog();
+    toast('原文件在外部已被修改，编辑前请确认', 'info');
+  } else {
+    r.syncStatus = computeSyncStatus(r);
   }
 
   // 读取文件
@@ -1119,7 +1259,7 @@ async function openReport(reportId) {
   const data = extractDataFromHtml(res.content);
   if (!data) { toast('无法解析报告数据，文件可能不是有效的形态匹配报告', 'err'); return; }
 
-  // 初始化 viewer 状态
+  // 初始化 viewer 状态（draft 来自 catalog）
   const v = S.viewer;
   v.reportId = reportId;
   v.data = data;
@@ -1128,12 +1268,31 @@ async function openReport(reportId) {
   v.deleted = new Set(r.edits.deletedMatchIndices || []);
   v.undoStack = [];
 
+  // 填充当日备注
+  const notes = (S.catalog.notes || {})[r.categoryId] || {};
+  document.getElementById('v-notes-input').value = notes[r.date] || '';
+
   // 销毁旧图表
   Object.values(v.charts).forEach(c => { try { c.dispose(); } catch{} });
   v.charts = {};
 
   showView('view-viewer');
   renderViewer();
+}
+
+function computeSyncStatus(r) {
+  if (r.syncStatus === 'source_missing' || r.syncStatus === 'source_changed') return r.syncStatus;
+  return (r.edits.deletedMatchIndices && r.edits.deletedMatchIndices.length > 0) ? 'modified' : 'synced';
+}
+
+function persistViewerEdits() {
+  const v = S.viewer;
+  const r = S.catalog.reports[v.reportId];
+  if (!r) return;
+  if (!r.edits) r.edits = { deletedMatchIndices: [] };
+  r.edits.deletedMatchIndices = [...v.deleted];
+  r.syncStatus = computeSyncStatus(r);
+  saveCatalog();   // 不 await，后台写盘
 }
 
 function closeViewer() {
@@ -1252,6 +1411,7 @@ function deleteMatch(rawIndex, e) {
   const tagEl = document.querySelector(`.match-tag[data-idx="${rawIndex}"]`);
   if (tagEl) tagEl.classList.add('deleted');
 
+  persistViewerEdits();   // 实时落 catalog（路 B：草稿持久化）
   updateUndoBtn();
   updateSaveBtn();
 }
@@ -1267,6 +1427,7 @@ function undoViewerEdit() {
     const cur = actives.find(({i}) => i === v.currentMatch) ? v.currentMatch : actives[0].i;
     switchViewerMatch(cur);
   }
+  persistViewerEdits();   // 实时落 catalog
   updateUndoBtn();
   updateSaveBtn();
 }
@@ -1292,10 +1453,10 @@ async function saveReportAs() {
   const newData = buildModifiedData(v.data, v.deleted);
   const newHtml = rebuildHtml(v.htmlContent, newData);
   if (!newHtml) { toast('构建HTML失败', 'err'); return; }
-  const defaultName = r.filename.replace('.html', '_筛选版.html');
+  const defaultName = r.filename.replace('.html', '_导出版.html');
   const res = await api.dialog.saveFile(defaultName, newHtml);
-  if (res.ok) toast(`已另存为：${res.filePath.split(/[/\\]/).pop()}`, 'ok');
-  else if (res.error) toast('保存失败：' + res.error, 'err');
+  if (res.ok) toast(`已导出：${res.filePath.split(/[/\\]/).pop()}`, 'ok');
+  else if (res.error) toast('导出失败：' + res.error, 'err');
 }
 
 async function overwriteReport() {
@@ -1555,6 +1716,12 @@ async function init() {
       }
     }
   });
+
+  // 主进程菜单事件
+  if (window.api && window.api.menu) {
+    window.api.menu.on('menu:importFiles', () => importFiles());
+    window.api.menu.on('menu:importFromFolders', () => importFromFolders());
+  }
 }
 
 init();

@@ -23,6 +23,7 @@
       "main.js",
       "preload.js",
       "renderer/**",
+      "用户手册.html",
       "node_modules/echarts/dist/echarts.min.js"
     ],
     "win": {

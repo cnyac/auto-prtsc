@@ -16,5 +16,14 @@ contextBridge.exposeInMainWorld('api', {
     writeFile:  (filePath, content)       => ipcRenderer.invoke('fs:writeFile', filePath, content),
     getMtime:   (filePath)                => ipcRenderer.invoke('fs:getMtime', filePath),
     exists:     (filePath)                => ipcRenderer.invoke('fs:exists', filePath),
+    deleteFile: (filePath)                => ipcRenderer.invoke('fs:deleteFile', filePath),
+  },
+  menu: {
+    on: (channel, callback) => {
+      const allowed = ['menu:importFiles', 'menu:importFromFolders'];
+      if (allowed.includes(channel)) {
+        ipcRenderer.on(channel, () => callback());
+      }
+    },
   },
 });

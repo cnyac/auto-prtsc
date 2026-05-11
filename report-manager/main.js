@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -23,7 +23,107 @@ function createWindow() {
   // mainWindow.webContents.openDevTools();
 }
 
-app.whenReady().then(createWindow);
+// ── 中文菜单 ───────────────────────────────────────────────────────────────
+function buildMenu() {
+  const template = [
+    {
+      label: '文件',
+      submenu: [
+        {
+          label: '导入报告文件',
+          accelerator: 'CmdOrCtrl+O',
+          click: () => mainWindow.webContents.send('menu:importFiles'),
+        },
+        {
+          label: '从来源文件夹导入',
+          accelerator: 'CmdOrCtrl+Shift+O',
+          click: () => mainWindow.webContents.send('menu:importFromFolders'),
+        },
+        { type: 'separator' },
+        { label: '退出', accelerator: 'CmdOrCtrl+Q', click: () => app.quit() },
+      ],
+    },
+    {
+      label: '编辑',
+      submenu: [
+        { label: '撤销', accelerator: 'CmdOrCtrl+Z', role: 'undo' },
+        { label: '重做', accelerator: 'CmdOrCtrl+Y', role: 'redo' },
+        { type: 'separator' },
+        { label: '剪切', accelerator: 'CmdOrCtrl+X', role: 'cut' },
+        { label: '复制', accelerator: 'CmdOrCtrl+C', role: 'copy' },
+        { label: '粘贴', accelerator: 'CmdOrCtrl+V', role: 'paste' },
+        { label: '全选', accelerator: 'CmdOrCtrl+A', role: 'selectAll' },
+      ],
+    },
+    {
+      label: '视图',
+      submenu: [
+        { label: '重新加载', accelerator: 'CmdOrCtrl+R', role: 'reload' },
+        { label: '强制重新加载', accelerator: 'CmdOrCtrl+Shift+R', role: 'forceReload' },
+        { label: '开发者工具', accelerator: 'F12', role: 'toggleDevTools' },
+        { type: 'separator' },
+        { label: '实际大小', accelerator: 'CmdOrCtrl+0', role: 'resetZoom' },
+        { label: '放大', accelerator: 'CmdOrCtrl+Plus', role: 'zoomIn' },
+        { label: '缩小', accelerator: 'CmdOrCtrl+-', role: 'zoomOut' },
+        { type: 'separator' },
+        { label: '全屏', accelerator: 'F11', role: 'togglefullscreen' },
+      ],
+    },
+    {
+      label: '窗口',
+      submenu: [
+        { label: '最小化', accelerator: 'CmdOrCtrl+M', role: 'minimize' },
+        { label: '关闭', accelerator: 'CmdOrCtrl+W', role: 'close' },
+      ],
+    },
+    {
+      label: '帮助',
+      submenu: [
+        { label: '用户手册', accelerator: 'F1', click: () => openUserManual() },
+        { label: '关于', click: () => showAbout() },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function openUserManual() {
+  const manualPath = path.join(__dirname, '用户手册.html');
+  if (!fs.existsSync(manualPath)) {
+    dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: '用户手册',
+      message: '未找到用户手册文件',
+      detail: manualPath,
+      buttons: ['确定'],
+    });
+    return;
+  }
+  const helpWin = new BrowserWindow({
+    width: 980,
+    height: 760,
+    parent: mainWindow,
+    backgroundColor: '#f5f6fa',
+    title: '用户手册 — 报告管理工具',
+    autoHideMenuBar: true,
+  });
+  helpWin.loadFile(manualPath);
+}
+
+function showAbout() {
+  dialog.showMessageBox(mainWindow, {
+    type: 'info',
+    title: '关于',
+    message: '报告管理工具',
+    detail: '版本 1.0.0\n\n形态匹配报告的本地管理、浏览与编辑平台。\n仅供个人研究使用。',
+    buttons: ['确定'],
+  });
+}
+
+app.whenReady().then(() => {
+  createWindow();
+  buildMenu();
+});
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 
@@ -71,7 +171,7 @@ ipcMain.handle('dialog:saveFile', async (_e, defaultName, content) => {
   const result = await dialog.showSaveDialog(mainWindow, {
     defaultPath: defaultName,
     filters: [{ name: 'HTML 文件', extensions: ['html'] }],
-    title: '另存为',
+    title: '导出 HTML',
   });
   if (result.canceled || !result.filePath) return { ok: false };
   try {
@@ -135,4 +235,14 @@ ipcMain.handle('fs:getMtime', async (_e, filePath) => {
 
 ipcMain.handle('fs:exists', async (_e, filePath) => {
   return fs.existsSync(filePath);
+});
+
+ipcMain.handle('fs:deleteFile', async (_e, filePath) => {
+  if (!fs.existsSync(filePath)) return { ok: true, alreadyGone: true };
+  try {
+    fs.unlinkSync(filePath);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
 });
