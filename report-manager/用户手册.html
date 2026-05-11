@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>报告管理工具 · 用户手册</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+      background: #f5f6fa;
+      color: #1a1a2e;
+      line-height: 1.8;
+    }
+
+    /* ── 顶部横幅 ── */
+    header {
+      background: linear-gradient(135deg, #0a0e27 0%, #1a1a4e 60%, #0d2060 100%);
+      color: #fff;
+      padding: 48px 64px 40px;
+      border-bottom: 3px solid #2a5cff;
+    }
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      margin-bottom: 8px;
+    }
+    header p {
+      color: #8899cc;
+      font-size: 0.95rem;
+    }
+    header .badge {
+      display: inline-block;
+      background: #2a5cff22;
+      border: 1px solid #2a5cff;
+      color: #7ab3ff;
+      border-radius: 4px;
+      font-size: 0.78rem;
+      padding: 2px 10px;
+      margin-top: 10px;
+    }
+
+    /* ── 布局 ── */
+    .wrapper {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+    }
+
+    /* ── 目录 ── */
+    .toc {
+      background: #fff;
+      border: 1px solid #e0e4f0;
+      border-radius: 10px;
+      padding: 24px 28px;
+      margin-bottom: 40px;
+    }
+    .toc h2 {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: #8899cc;
+      margin-bottom: 14px;
+    }
+    .toc ol {
+      padding-left: 20px;
+    }
+    .toc li {
+      margin: 4px 0;
+    }
+    .toc a {
+      color: #2a5cff;
+      text-decoration: none;
+      font-size: 0.93rem;
+    }
+    .toc a:hover { text-decoration: underline; }
+
+    /* ── 章节 ── */
+    section {
+      background: #fff;
+      border: 1px solid #e0e4f0;
+      border-radius: 10px;
+      padding: 32px 36px;
+      margin-bottom: 28px;
+    }
+    section h2 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #0d2060;
+      border-left: 4px solid #2a5cff;
+      padding-left: 12px;
+      margin-bottom: 20px;
+    }
+    section h3 {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #1a3080;
+      margin: 24px 0 10px;
+    }
+    section p {
+      margin-bottom: 12px;
+      font-size: 0.95rem;
+      color: #333;
+    }
+    section ul, section ol {
+      padding-left: 22px;
+      margin-bottom: 12px;
+    }
+    section li {
+      font-size: 0.95rem;
+      color: #333;
+      margin: 5px 0;
+    }
+
+    /* ── 步骤编号 ── */
+    .steps {
+      counter-reset: step;
+      list-style: none;
+      padding-left: 0;
+    }
+    .steps li {
+      counter-increment: step;
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      margin: 12px 0;
+    }
+    .steps li::before {
+      content: counter(step);
+      flex-shrink: 0;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #2a5cff;
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 2px;
+    }
+
+    /* ── 提示框 ── */
+    .tip, .warn, .info {
+      border-radius: 8px;
+      padding: 14px 18px;
+      font-size: 0.9rem;
+      margin: 16px 0;
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .tip  { background: #eef6ee; border-left: 4px solid #3aac3a; color: #1a4a1a; }
+    .warn { background: #fff7e6; border-left: 4px solid #f5a623; color: #5a3a00; }
+    .info { background: #eef2ff; border-left: 4px solid #2a5cff; color: #0d2060; }
+    .tip-icon { font-size: 1.1rem; flex-shrink: 0; }
+
+    /* ── 行内代码 / 快捷键 ── */
+    kbd {
+      display: inline-block;
+      background: #f0f2fa;
+      border: 1px solid #c0c8e0;
+      border-bottom: 2px solid #a0aac8;
+      border-radius: 4px;
+      padding: 1px 7px;
+      font-size: 0.82rem;
+      font-family: Consolas, monospace;
+      color: #1a3080;
+    }
+
+    /* ── 功能表格 ── */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      margin: 14px 0;
+    }
+    th {
+      background: #f0f4ff;
+      color: #0d2060;
+      font-weight: 700;
+      padding: 10px 14px;
+      text-align: left;
+      border-bottom: 2px solid #c8d4ff;
+    }
+    td {
+      padding: 10px 14px;
+      border-bottom: 1px solid #e8ecf8;
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f8faff; }
+
+    /* ── 文件名标签 ── */
+    .tag {
+      display: inline-block;
+      background: #eef2ff;
+      border: 1px solid #c0ccff;
+      border-radius: 4px;
+      padding: 1px 8px;
+      font-size: 0.82rem;
+      color: #2a5cff;
+      font-family: Consolas, monospace;
+    }
+
+    /* ── 页脚 ── */
+    footer {
+      text-align: center;
+      color: #aaa;
+      font-size: 0.82rem;
+      margin-top: 48px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>报告管理工具</h1>
+  <p>形态匹配报告的本地管理、浏览与编辑平台</p>
+  <span class="badge">v1.0.0 · 用户手册</span>
+</header>
+
+<div class="wrapper">
+
+  <!-- 目录 -->
+  <div class="toc">
+    <h2>目录</h2>
+    <ol>
+      <li><a href="#install">安装软件</a></li>
+      <li><a href="#first-run">首次启动与界面概览</a></li>
+      <li><a href="#category">管理左侧栏目</a></li>
+      <li><a href="#import">导入报告</a></li>
+      <li><a href="#view">查看报告</a></li>
+      <li><a href="#edit">删除匹配结果与撤销</a></li>
+      <li><a href="#save">保存报告</a></li>
+      <li><a href="#folder">来源文件夹管理</a></li>
+      <li><a href="#shortcuts">常用快捷键</a></li>
+      <li><a href="#faq">常见问题</a></li>
+    </ol>
+  </div>
+
+  <!-- 1. 安装 -->
+  <section id="install">
+    <h2>1. 安装软件</h2>
+    <ol class="steps">
+      <li>双击安装包文件 <span class="tag">报告管理工具_安装包_1.0.0.exe</span> 启动安装向导。</li>
+      <li>在"安装位置"页面，默认路径为 <span class="tag">C:\Users\你的用户名\报告管理工具</span>。
+          如需安装到其他盘（如 D 盘），直接将路径改为 <span class="tag">D:\报告管理工具</span> 即可，
+          软件会自动在所选位置创建该文件夹。</li>
+      <li>点击"安装"，等待进度条完成。</li>
+      <li>安装完成后勾选"运行报告管理工具"，点击"完成"即可启动。</li>
+    </ol>
+    <div class="info">
+      <span class="tip-icon">ℹ️</span>
+      <div>安装不需要管理员权限，数据文件保存在您的个人目录下，不影响系统设置。卸载可在"控制面板 → 程序"中完成，也可使用安装目录内的卸载程序。</div>
+    </div>
+  </section>
+
+  <!-- 2. 首次启动 -->
+  <section id="first-run">
+    <h2>2. 首次启动与界面概览</h2>
+    <p>启动后，软件窗口分为三个区域：</p>
+    <table>
+      <tr><th>区域</th><th>位置</th><th>作用</th></tr>
+      <tr><td><strong>左侧栏</strong></td><td>窗口左侧约 220px</td><td>行业栏目列表，点击栏目切换右侧报告列表</td></tr>
+      <tr><td><strong>中间列表</strong></td><td>左侧栏右方</td><td>当前栏目下的所有报告，按年月分组展示</td></tr>
+      <tr><td><strong>右侧查看区</strong></td><td>点击报告后展开</td><td>展示报告内容、K 线图与匹配结果列表</td></tr>
+    </table>
+    <p>首次打开时，软件已内置以下 25 个默认栏目，可按需增删改：</p>
+    <p style="color:#666;font-size:0.88rem;">
+      通信 · 芯片 · 稀土 · 新能源车 · 光伏 · 储能 · 军工 · 医疗器械 · 创新药 ·
+      消费 · 地产 · 建材 · 银行 · 保险 · 券商 · 有色金属 · 煤炭 · 化工 ·
+      农业 · 传媒 · 游戏 · 机器人 · 人工智能 · ETF · 其他
+    </p>
+  </section>
+
+  <!-- 3. 栏目管理 -->
+  <section id="category">
+    <h2>3. 管理左侧栏目</h2>
+
+    <h3>新建栏目</h3>
+    <p>点击左侧栏顶部的 <strong>＋</strong> 按钮，在弹窗中输入栏目名称，点击"确定"即可。</p>
+
+    <h3>重命名栏目</h3>
+    <p>在栏目名上<strong>双击</strong>，弹窗中修改名称后点击"确定"。</p>
+
+    <h3>调整顺序</h3>
+    <p>按住栏目名称<strong>拖拽</strong>到目标位置后松开，顺序实时保存。</p>
+
+    <h3>删除栏目</h3>
+    <p>右键点击栏目，在菜单中选择"删除栏目"。删除后该栏目下的报告记录也会一并移除（原始文件不受影响）。</p>
+
+    <div class="warn">
+      <span class="tip-icon">⚠️</span>
+      <div>栏目操作支持 <kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销，最多撤销 <strong>20 步</strong>。请谨慎删除含有大量报告的栏目。</div>
+    </div>
+  </section>
+
+  <!-- 4. 导入报告 -->
+  <section id="import">
+    <h2>4. 导入报告</h2>
+    <p>报告文件为 <span class="tag">.html</span> 格式，文件名须符合以下规则：</p>
+    <p style="background:#f5f6fa;padding:10px 16px;border-radius:6px;font-family:Consolas;font-size:0.88rem;color:#333;">
+      YYYYMMDD_股票代码_股票名称.html<br>
+      <span style="color:#888;">例：20240315_600036_招商银行.html</span>
+    </p>
+
+    <h3>方式一：直接选文件</h3>
+    <ol class="steps">
+      <li>在左侧点击目标栏目，使其高亮选中。</li>
+      <li>点击中间列表顶部的"导入报告"按钮，在弹出的文件选择窗口中选择一个或多个 <span class="tag">.html</span> 文件。</li>
+      <li>选好后点击"打开"，报告即出现在对应栏目的列表中。</li>
+    </ol>
+
+    <h3>方式二：从来源文件夹批量导入</h3>
+    <ol class="steps">
+      <li>先在"来源文件夹"管理中添加报告所在的文件夹（见第 8 节）。</li>
+      <li>点击"从来源文件夹导入"，弹窗将列出所有文件夹中符合命名规范的报告，并标注哪些已被导入过。</li>
+      <li>勾选需要导入的报告，选择目标栏目，点击"导入所选"。</li>
+    </ol>
+
+    <div class="tip">
+      <span class="tip-icon">✅</span>
+      <div>软件会自动检测重复报告并给出提示。同一文件可以同时存在于多个栏目中（相互独立）。</div>
+    </div>
+  </section>
+
+  <!-- 5. 查看报告 -->
+  <section id="view">
+    <h2>5. 查看报告</h2>
+    <ol class="steps">
+      <li>在中间列表中点击任意报告卡片，右侧查看区展开。</li>
+      <li>报告顶部显示<strong>标的名称、日期</strong>以及"同步状态"标签：
+        <ul>
+          <li><strong>已同步</strong>：管理工具内的状态与原始文件一致</li>
+          <li><strong>有未保存编辑</strong>：已删除部分匹配结果，尚未写回文件</li>
+          <li><strong>文件已变更</strong>：原始文件在外部被修改，与记录不符</li>
+        </ul>
+      </li>
+      <li>下方为 <strong>K 线图与成交量图</strong>，与原始报告完全一致。</li>
+      <li>再下方为<strong>匹配结果列表</strong>（以标签形式排列），点击标签切换当前展示的匹配案例，同时图表高亮对应区间。</li>
+    </ol>
+  </section>
+
+  <!-- 6. 删除与撤销 -->
+  <section id="edit">
+    <h2>6. 删除匹配结果与撤销</h2>
+
+    <h3>删除单条匹配结果</h3>
+    <p>在匹配结果标签右上角点击 <strong>✕</strong>，该条结果被标记为已删除（标签变灰），不再出现在列表中。</p>
+
+    <h3>撤销删除</h3>
+    <p>按 <kbd>Ctrl</kbd>+<kbd>Z</kbd> 可逐步撤销删除操作，最多支持 <strong>20 步</strong>。查看区打开时撤销的是报告内部的删除操作；查看区关闭时撤销的是栏目级别的操作。</p>
+
+    <div class="info">
+      <span class="tip-icon">ℹ️</span>
+      <div>此时原始文件<strong>不会</strong>被修改。删除记录仅保存在软件的本地数据中，需手动执行"保存"才会写入文件。</div>
+    </div>
+  </section>
+
+  <!-- 7. 保存 -->
+  <section id="save">
+    <h2>7. 保存报告</h2>
+    <p>完成删除操作后，查看区顶部会出现两个保存按钮：</p>
+    <table>
+      <tr><th>按钮</th><th>行为</th></tr>
+      <tr>
+        <td><strong>覆盖保存</strong></td>
+        <td>将删除操作直接写回原始文件，原文件被更新。操作不可逆，请确认无误后再保存。</td>
+      </tr>
+      <tr>
+        <td><strong>另存为</strong></td>
+        <td>选择新的保存位置，原始文件保持不变，生成一份新的 HTML 报告文件。</td>
+      </tr>
+    </table>
+    <div class="warn">
+      <span class="tip-icon">⚠️</span>
+      <div>"覆盖保存"会直接修改原始文件，且<strong>无法通过软件撤销</strong>。如需保留原版本，请先使用"另存为"备份。</div>
+    </div>
+  </section>
+
+  <!-- 8. 来源文件夹 -->
+  <section id="folder">
+    <h2>8. 来源文件夹管理</h2>
+    <p>来源文件夹用于批量导入报告，无需每次手动选择文件。</p>
+    <ol class="steps">
+      <li>点击左侧栏底部的"管理来源文件夹"（或顶部菜单入口）。</li>
+      <li>点击"添加文件夹"，在弹出的目录选择窗口中选择存放报告的文件夹路径。</li>
+      <li>该文件夹会被记录，下次点击"从来源文件夹导入"时自动扫描其中的报告文件。</li>
+      <li>如需移除某文件夹，点击对应条目右侧的删除按钮即可（不影响磁盘上的实际文件）。</li>
+    </ol>
+    <div class="tip">
+      <span class="tip-icon">✅</span>
+      <div>可以同时添加多个来源文件夹，软件在导入时会合并扫描所有文件夹的结果。</div>
+    </div>
+  </section>
+
+  <!-- 9. 快捷键 -->
+  <section id="shortcuts">
+    <h2>9. 常用快捷键</h2>
+    <table>
+      <tr><th>快捷键</th><th>功能</th></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>撤销（最多 20 步；报告查看区打开时撤销匹配结果删除，关闭时撤销栏目操作）</td></tr>
+      <tr><td>栏目名<strong>双击</strong></td><td>重命名栏目</td></tr>
+      <tr><td>栏目名<strong>右键</strong></td><td>打开栏目右键菜单（重命名 / 删除）</td></tr>
+      <tr><td>栏目<strong>拖拽</strong></td><td>调整栏目顺序</td></tr>
+      <tr><td>匹配标签 <strong>✕</strong></td><td>删除该条匹配结果</td></tr>
+    </table>
+  </section>
+
+  <!-- 10. 常见问题 -->
+  <section id="faq">
+    <h2>10. 常见问题</h2>
+
+    <h3>Q：报告导入后图表显示空白？</h3>
+    <p>请确认报告文件是由配套的形态匹配引擎生成的标准 HTML 报告。第三方或手动编辑的 HTML 文件可能无法正常解析。</p>
+
+    <h3>Q：软件显示"文件已变更"是什么意思？</h3>
+    <p>表示该报告的原始文件在软件外部被修改过（例如手动替换了文件）。点击报告可查看最新内容，系统会自动读取文件的当前版本。</p>
+
+    <h3>Q：删除匹配结果后，想恢复怎么办？</h3>
+    <p>在<strong>保存之前</strong>，按 <kbd>Ctrl</kbd>+<kbd>Z</kbd> 可逐步恢复。一旦执行"覆盖保存"，原始文件即被更新，软件内无法再撤销。建议在覆盖前先"另存为"备份。</p>
+
+    <h3>Q：栏目数据存放在哪里？</h3>
+    <p>软件的所有分类记录（栏目结构、报告归属、删除标记等）保存在系统用户目录下的应用数据文件夹中，路径为：</p>
+    <p style="background:#f5f6fa;padding:10px 16px;border-radius:6px;font-family:Consolas;font-size:0.88rem;color:#333;">
+      C:\Users\你的用户名\AppData\Roaming\报告管理工具\report_catalog.json
+    </p>
+    <p>原始报告文件始终保存在您原来的位置，软件不会自动移动或复制文件。</p>
+
+    <h3>Q：如何彻底卸载？</h3>
+    <p>在"控制面板 → 程序和功能"中找到"报告管理工具"，点击卸载。若需同时清除所有分类数据，手动删除上述 <span class="tag">AppData\Roaming\报告管理工具</span> 文件夹即可。</p>
+
+    <h3>Q：能在多台电脑上使用同一份报告吗？</h3>
+    <p>可以。将报告文件夹复制到另一台电脑，安装软件后重新添加来源文件夹并导入即可。两台电脑的分类记录相互独立，不会自动同步。</p>
+  </section>
+
+  <footer>
+    <p>报告管理工具 v1.0.0 &nbsp;·&nbsp; 仅供个人研究使用 &nbsp;·&nbsp; 如有使用问题请联系分发方</p>
+  </footer>
+
+</div>
+</body>
+</html>

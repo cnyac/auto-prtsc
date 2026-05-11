@@ -1,0 +1,1730 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>报告管理工具</title>
+<script src="../node_modules/echarts/dist/echarts.min.js"></script>
+<style>
+/* ─── Reset & Base ─────────────────────────────────────────────────────── */
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;background:#000;color:#e2e8f0;
+  font-family:'Segoe UI','Microsoft YaHei',sans-serif;font-size:13px;overflow:hidden;}
+::-webkit-scrollbar{width:6px;height:6px;}
+::-webkit-scrollbar-track{background:#0a0a0a;}
+::-webkit-scrollbar-thumb{background:#2a2a2a;border-radius:3px;}
+::-webkit-scrollbar-thumb:hover{background:#3a3a3a;}
+button{cursor:pointer;border:none;outline:none;background:none;color:inherit;font-family:inherit;font-size:inherit;}
+
+/* ─── Layout ───────────────────────────────────────────────────────────── */
+#app{display:flex;height:100vh;overflow:hidden;}
+
+/* ─── Sidebar ───────────────────────────────────────────────────────────── */
+#sidebar{
+  width:220px;min-width:220px;background:#0a0a0a;border-right:1px solid #1e1e1e;
+  display:flex;flex-direction:column;transition:width .2s,min-width .2s;overflow:hidden;
+  position:relative;z-index:10;
+}
+#sidebar.collapsed{width:48px;min-width:48px;}
+
+.sb-header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 12px;border-bottom:1px solid #1e1e1e;flex-shrink:0;
+}
+.sb-brand{font-size:14px;font-weight:700;color:#3b82f6;white-space:nowrap;
+  overflow:hidden;display:flex;align-items:center;gap:8px;}
+.sb-brand .brand-icon{font-size:18px;flex-shrink:0;}
+.sb-brand .brand-text{transition:opacity .15s;}
+#sidebar.collapsed .brand-text{opacity:0;width:0;}
+.sb-toggle{
+  width:24px;height:24px;border-radius:4px;display:flex;align-items:center;
+  justify-content:center;color:#555;transition:all .2s;flex-shrink:0;
+}
+.sb-toggle:hover{background:#1a1a1a;color:#aaa;}
+
+/* folder section */
+.sb-section{flex-shrink:0;border-bottom:1px solid #1e1e1e;}
+.sb-section-label{
+  padding:8px 12px 4px;font-size:10px;color:#475569;text-transform:uppercase;
+  letter-spacing:.8px;white-space:nowrap;overflow:hidden;
+}
+#sidebar.collapsed .sb-section-label{opacity:0;}
+.sb-add-btn{
+  display:flex;align-items:center;gap:6px;width:100%;padding:7px 12px;
+  color:#475569;font-size:12px;transition:all .15s;white-space:nowrap;
+}
+.sb-add-btn:hover{background:#111;color:#94a3b8;}
+.sb-add-btn .btn-icon{flex-shrink:0;font-size:14px;}
+#sidebar.collapsed .sb-add-btn .btn-text{display:none;}
+
+.folder-item{
+  display:flex;align-items:center;gap:7px;padding:6px 12px;
+  cursor:pointer;transition:background .15s;position:relative;
+  white-space:nowrap;overflow:hidden;
+}
+.folder-item:hover{background:#111;}
+.folder-item .fi-icon{font-size:13px;flex-shrink:0;color:#f59e0b;}
+.folder-item .fi-name{flex:1;overflow:hidden;text-overflow:ellipsis;color:#94a3b8;font-size:12px;}
+.folder-item .fi-del{opacity:0;color:#ef4444;padding:2px 4px;font-size:12px;}
+.folder-item:hover .fi-del{opacity:1;}
+#sidebar.collapsed .fi-name,.sb-section-folders .fi-name{transition:opacity .15s;}
+#sidebar.collapsed .folder-item .fi-name{display:none;}
+
+/* category list */
+#cat-list{flex:1;overflow-y:auto;padding:4px 0;}
+.cat-item{
+  display:flex;align-items:center;gap:0;padding:0 4px 0 0;
+  cursor:pointer;transition:background .15s;position:relative;border-radius:0;
+  user-select:none;
+}
+.cat-item:hover{background:#111;}
+.cat-item.active{background:#111;border-left:2px solid #3b82f6;}
+.cat-item:not(.active){border-left:2px solid transparent;}
+.cat-item .drag-handle{
+  padding:8px 4px 8px 8px;color:#2a2a2a;font-size:12px;cursor:grab;flex-shrink:0;
+  transition:color .15s;
+}
+.cat-item:hover .drag-handle{color:#444;}
+.cat-item.drag-over{border-top:2px solid #3b82f6;}
+.cat-item .cat-name{
+  flex:1;padding:8px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:#cbd5e1;font-size:13px;
+}
+.cat-item.active .cat-name{color:#fff;}
+.cat-item .cat-badge{
+  font-size:10px;background:#1e3a5f;color:#60a5fa;border-radius:10px;
+  padding:1px 6px;margin-right:4px;flex-shrink:0;
+}
+.cat-item .cat-menu{
+  opacity:0;padding:6px 6px;color:#555;font-size:14px;flex-shrink:0;
+  line-height:1;transition:opacity .15s;
+}
+.cat-item:hover .cat-menu{opacity:1;}
+#sidebar.collapsed .cat-name,#sidebar.collapsed .cat-badge,
+#sidebar.collapsed .cat-menu,#sidebar.collapsed .drag-handle{display:none;}
+#sidebar.collapsed .cat-item{padding:10px 0;justify-content:center;}
+#sidebar.collapsed .cat-item::before{content:'•';color:#555;font-size:16px;}
+#sidebar.collapsed .cat-item.active::before{color:#3b82f6;}
+
+/* ─── Context Menu ──────────────────────────────────────────────────────── */
+#ctx-menu{
+  position:fixed;background:#1a1a1a;border:1px solid #333;border-radius:6px;
+  padding:4px 0;z-index:1000;display:none;box-shadow:0 8px 24px rgba(0,0,0,.6);
+  min-width:140px;
+}
+.ctx-item{padding:8px 16px;cursor:pointer;transition:background .1s;color:#cbd5e1;}
+.ctx-item:hover{background:#2a2a2a;}
+.ctx-item.danger{color:#ef4444;}
+.ctx-sep{border-top:1px solid #222;margin:3px 0;}
+
+/* ─── Main Area ─────────────────────────────────────────────────────────── */
+#main{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+
+/* welcome */
+#view-welcome{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  color:#334155;gap:12px;
+}
+#view-welcome .w-icon{font-size:56px;}
+#view-welcome .w-title{font-size:20px;color:#475569;font-weight:600;}
+#view-welcome .w-sub{font-size:13px;color:#334155;}
+
+/* ─── Timeline View ─────────────────────────────────────────────────────── */
+#view-timeline{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+.content-header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 20px;border-bottom:1px solid #1e1e1e;flex-shrink:0;background:#050505;
+}
+.content-header h2{font-size:16px;font-weight:700;color:#fff;}
+.header-actions{display:flex;gap:8px;}
+.btn-primary{
+  padding:6px 14px;background:#1e3a5f;border:1px solid #2d5a9e;border-radius:5px;
+  color:#60a5fa;font-size:12px;transition:all .15s;
+}
+.btn-primary:hover{background:#2d4a7e;border-color:#3b82f6;color:#93c5fd;}
+.btn-secondary{
+  padding:6px 14px;background:#1a1a1a;border:1px solid #333;border-radius:5px;
+  color:#94a3b8;font-size:12px;transition:all .15s;
+}
+.btn-secondary:hover{background:#222;border-color:#555;color:#cbd5e1;}
+.btn-danger{
+  padding:6px 14px;background:#2d1515;border:1px solid #7f1d1d;border-radius:5px;
+  color:#f87171;font-size:12px;transition:all .15s;
+}
+.btn-danger:hover{background:#3d1a1a;border-color:#ef4444;}
+
+#timeline-body{flex:1;overflow-y:auto;padding:16px 20px;}
+.empty-cat{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  height:60%;color:#334155;gap:12px;
+}
+.empty-cat .e-icon{font-size:44px;}
+.empty-cat .e-title{font-size:16px;color:#475569;}
+.empty-cat .e-sub{font-size:12px;}
+.empty-cat .e-actions{display:flex;gap:10px;margin-top:8px;}
+
+/* timeline groups */
+.tl-group{margin-bottom:24px;}
+.tl-group-label{
+  font-size:11px;color:#475569;font-weight:700;letter-spacing:.5px;
+  padding:4px 0 8px;border-bottom:1px solid #1e1e1e;margin-bottom:8px;
+  text-transform:uppercase;
+}
+.tl-item{
+  display:flex;align-items:center;gap:12px;padding:9px 12px;
+  background:#0d0d0d;border:1px solid #1e1e1e;border-radius:6px;
+  margin-bottom:6px;cursor:pointer;transition:all .15s;position:relative;
+}
+.tl-item:hover{background:#111;border-color:#2a2a2a;}
+.tl-date{
+  font-size:12px;color:#475569;width:84px;flex-shrink:0;font-variant-numeric:tabular-nums;
+}
+.tl-code{font-size:13px;font-weight:600;color:#fff;width:80px;flex-shrink:0;}
+.tl-name{flex:1;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.tl-status{
+  font-size:11px;padding:2px 8px;border-radius:10px;flex-shrink:0;font-weight:600;
+}
+.status-synced{background:#052e16;color:#4ade80;}
+.status-modified{background:#1c1917;color:#fbbf24;}
+.status-source_changed{background:#2d1515;color:#f87171;}
+.status-source_missing{background:#1a1a1a;color:#555;}
+.tl-actions{display:flex;gap:6px;flex-shrink:0;}
+.tl-btn{
+  padding:4px 10px;border-radius:4px;font-size:11px;transition:all .15s;
+  background:#1a1a1a;border:1px solid #2a2a2a;color:#94a3b8;
+}
+.tl-btn:hover{background:#222;border-color:#444;color:#e2e8f0;}
+.tl-btn.tl-btn-danger:hover{background:#2d1515;border-color:#ef4444;color:#f87171;}
+.tl-edits-badge{
+  font-size:10px;color:#f59e0b;background:#1c1505;border:1px solid #78350f;
+  border-radius:10px;padding:1px 6px;flex-shrink:0;
+}
+
+/* ─── Report Viewer ─────────────────────────────────────────────────────── */
+#view-viewer{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+.viewer-toolbar{
+  display:flex;align-items:center;gap:10px;padding:10px 16px;
+  background:#080808;border-bottom:1px solid #1e1e1e;flex-shrink:0;
+}
+.v-back{
+  padding:6px 12px;background:#1a1a1a;border:1px solid #2a2a2a;border-radius:5px;
+  color:#94a3b8;font-size:12px;transition:all .15s;
+}
+.v-back:hover{background:#222;border-color:#444;color:#fff;}
+.viewer-title{flex:1;font-size:14px;font-weight:600;color:#fff;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 8px;}
+.v-undo-info{font-size:11px;color:#475569;white-space:nowrap;}
+.v-undo-btn{
+  padding:6px 12px;background:#1c1917;border:1px solid #3d2b00;border-radius:5px;
+  color:#fbbf24;font-size:12px;transition:all .15s;
+}
+.v-undo-btn:hover:not(:disabled){background:#292217;border-color:#fbbf24;}
+.v-undo-btn:disabled{opacity:.35;cursor:not-allowed;}
+.v-save-as{
+  padding:6px 14px;background:#14532d;border:1px solid #166534;border-radius:5px;
+  color:#4ade80;font-size:12px;transition:all .15s;
+}
+.v-save-as:hover{background:#1a6b38;border-color:#22c55e;}
+.v-overwrite{
+  padding:6px 14px;background:#1e3a5f;border:1px solid #2d5a9e;border-radius:5px;
+  color:#60a5fa;font-size:12px;transition:all .15s;
+}
+.v-overwrite:hover{background:#2d4a7e;border-color:#3b82f6;}
+.v-overwrite:disabled,.v-save-as:disabled{opacity:.35;cursor:not-allowed;}
+
+/* viewer body – mirror the original report layout */
+.viewer-body{
+  display:flex;gap:12px;padding:14px 16px;flex:1;min-height:0;overflow:hidden;
+}
+.v-target-panel{flex:0 0 33.33%;display:flex;flex-direction:column;}
+.v-match-panel{flex:1;display:flex;flex-direction:column;}
+.v-panel-title{
+  font-size:13px;font-weight:700;color:#fff;margin-bottom:8px;
+  display:flex;align-items:center;gap:8px;
+}
+.v-panel-title .bar{width:3px;height:16px;border-radius:2px;}
+.v-card{
+  background:#0d0d0d;border:1px solid #222;border-radius:8px;
+  padding:10px;display:flex;flex-direction:column;flex:1;min-height:0;
+}
+.v-card-header{
+  display:flex;justify-content:space-between;align-items:flex-start;
+  margin-bottom:6px;flex-shrink:0;
+}
+.v-card-code{font-size:15px;font-weight:700;color:#fff;}
+.v-card-meta{font-size:11px;color:#475569;margin-top:2px;}
+.v-card-score{font-size:18px;font-weight:700;color:#00ffcc;
+  font-family:'Times New Roman',serif;}
+.v-chart-wrap{flex:1;min-height:0;}
+.v-chart{width:100%;height:100%;}
+
+/* tags panel */
+.tags-panel{
+  flex-shrink:0;max-height:190px;overflow-y:auto;
+  padding:10px 16px;background:#050505;border-top:1px solid #1e1e1e;
+}
+.tags-label{font-size:12px;color:#475569;margin-bottom:8px;font-weight:600;}
+.tags-grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:6px;
+}
+.match-tag{
+  background:#0d0d0d;border:1px solid #222;border-radius:5px;
+  padding:7px 10px;cursor:pointer;transition:all .15s;
+  display:flex;justify-content:space-between;align-items:center;position:relative;
+}
+.match-tag:hover{border-color:#3b82f6;background:#111;}
+.match-tag.active{border-color:#22c55e;background:#0a1a0a;}
+.match-tag.deleted{display:none;}
+.mt-info{flex:1;}
+.mt-code{font-size:12px;font-weight:600;color:#fff;margin-bottom:1px;}
+.mt-meta{font-size:10px;color:#475569;}
+.mt-score{font-size:15px;font-weight:700;color:#00ffcc;
+  font-family:'Times New Roman',serif;margin:0 8px;}
+.mt-del{
+  width:20px;height:20px;border-radius:3px;display:flex;align-items:center;
+  justify-content:center;font-size:13px;color:#ef4444;opacity:0;
+  transition:opacity .15s;flex-shrink:0;
+}
+.match-tag:hover .mt-del{opacity:1;}
+.mt-del:hover{background:#2d1515;}
+.match-indicator{font-size:12px;color:#475569;margin-left:8px;}
+
+/* ─── Dialogs ───────────────────────────────────────────────────────────── */
+dialog{
+  background:#111;border:1px solid #333;border-radius:10px;padding:0;
+  color:#e2e8f0;box-shadow:0 20px 60px rgba(0,0,0,.8);max-width:90vw;
+}
+dialog::backdrop{background:rgba(0,0,0,.7);}
+.dlg-header{
+  padding:16px 20px;border-bottom:1px solid #222;font-size:15px;
+  font-weight:700;color:#fff;display:flex;justify-content:space-between;align-items:center;
+}
+.dlg-close{color:#555;font-size:18px;padding:2px 6px;}
+.dlg-close:hover{color:#fff;}
+.dlg-body{padding:16px 20px;}
+.dlg-footer{
+  padding:12px 20px;border-top:1px solid #222;display:flex;
+  justify-content:flex-end;gap:8px;
+}
+.dlg-input{
+  width:100%;padding:8px 12px;background:#1a1a1a;border:1px solid #333;
+  border-radius:5px;color:#e2e8f0;font-size:13px;outline:none;font-family:inherit;
+}
+.dlg-input:focus{border-color:#3b82f6;}
+.dlg-label{font-size:12px;color:#94a3b8;margin-bottom:6px;display:block;}
+
+/* import dialog */
+#dlg-import{width:600px;}
+.import-folders-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;}
+.import-tab{
+  padding:5px 12px;border-radius:4px;border:1px solid #333;
+  color:#94a3b8;font-size:12px;transition:all .15s;
+}
+.import-tab.active{background:#1e3a5f;border-color:#3b82f6;color:#60a5fa;}
+.import-tab:hover:not(.active){background:#1a1a1a;}
+.import-file-list{
+  max-height:300px;overflow-y:auto;border:1px solid #1e1e1e;border-radius:6px;
+}
+.import-file-item{
+  display:flex;align-items:center;gap:10px;padding:8px 12px;
+  border-bottom:1px solid #111;transition:background .1s;
+}
+.import-file-item:last-child{border-bottom:none;}
+.import-file-item:hover{background:#111;}
+.import-file-item input[type=checkbox]{width:14px;height:14px;cursor:pointer;
+  accent-color:#3b82f6;}
+.import-file-date{font-size:11px;color:#475569;width:76px;flex-shrink:0;}
+.import-file-code{font-size:12px;font-weight:600;color:#fff;width:70px;flex-shrink:0;}
+.import-file-name{flex:1;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.import-file-dup{font-size:10px;color:#f59e0b;flex-shrink:0;}
+.import-select-all{
+  display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:12px;color:#94a3b8;
+}
+.import-select-all input{accent-color:#3b82f6;}
+.import-status{font-size:12px;color:#475569;margin-top:8px;}
+
+/* ─── Toast ─────────────────────────────────────────────────────────────── */
+#toasts{
+  position:fixed;bottom:20px;right:20px;z-index:2000;
+  display:flex;flex-direction:column;gap:8px;pointer-events:none;
+}
+.toast{
+  padding:10px 16px;border-radius:6px;font-size:13px;
+  box-shadow:0 4px 12px rgba(0,0,0,.5);pointer-events:auto;
+  max-width:320px;animation:toastIn .2s ease;
+}
+.toast-ok{background:#14532d;border:1px solid #166534;color:#4ade80;}
+.toast-err{background:#2d1515;border:1px solid #7f1d1d;color:#f87171;}
+.toast-info{background:#1e3a5f;border:1px solid #2d5a9e;color:#93c5fd;}
+@keyframes toastIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
+
+/* confirm dialog */
+#dlg-confirm .dlg-body{color:#94a3b8;line-height:1.6;}
+
+/* ─── 时间轴每日双栏（左报告 / 右备注）───────────────────────────────────── */
+.tl-day-row{display:flex;gap:14px;align-items:stretch;}
+.tl-reports{flex:1 1 60%;min-width:0;display:flex;flex-direction:column;}
+.tl-notes{
+  flex:0 0 38%;background:#0a0a0a;border:1px solid #1e1e1e;border-radius:6px;
+  padding:10px 12px;display:flex;flex-direction:column;min-height:120px;
+}
+.tl-notes-label{
+  font-size:10px;color:#475569;font-weight:700;letter-spacing:.8px;
+  margin-bottom:6px;text-transform:uppercase;flex-shrink:0;
+}
+.tl-notes-input{
+  flex:1;width:100%;min-height:96px;background:transparent;border:none;outline:none;
+  color:#cbd5e1;font-size:13px;font-family:inherit;resize:vertical;line-height:1.6;
+  padding:2px 0;
+}
+.tl-notes-input::placeholder{color:#334155;}
+
+/* ─── Viewer 顶部备注栏 ─────────────────────────────────────────────────── */
+.viewer-notes{
+  display:flex;align-items:flex-start;gap:12px;padding:8px 16px 10px;
+  background:#080808;border-bottom:1px solid #1e1e1e;flex-shrink:0;
+}
+.vn-label{
+  font-size:11px;color:#475569;font-weight:700;flex-shrink:0;
+  padding-top:8px;width:70px;letter-spacing:.5px;
+}
+.vn-input{
+  flex:1;min-height:38px;max-height:90px;background:#0a0a0a;border:1px solid #1e1e1e;
+  border-radius:5px;color:#cbd5e1;font-size:13px;font-family:inherit;padding:7px 10px;
+  resize:vertical;outline:none;line-height:1.5;
+}
+.vn-input:focus{border-color:#2d5a9e;background:#0d0d0d;}
+.vn-input::placeholder{color:#334155;}
+
+/* ─── 移除报告对话框 ─────────────────────────────────────────────────────── */
+#dlg-remove-report{width:480px;}
+#dlg-remove-report .dlg-footer{justify-content:space-between;}
+.dlg-remove-options{display:flex;gap:8px;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ════════════ SIDEBAR ════════════ -->
+  <div id="sidebar">
+    <div class="sb-header">
+      <div class="sb-brand">
+        <span class="brand-icon">📊</span>
+        <span class="brand-text">报告管理</span>
+      </div>
+      <button class="sb-toggle" id="sb-toggle-btn" title="收起/展开">◀</button>
+    </div>
+
+    <!-- Source folders -->
+    <div class="sb-section sb-section-folders">
+      <div class="sb-section-label">来源文件夹</div>
+      <div id="folder-list"></div>
+      <button class="sb-add-btn" onclick="addFolder()">
+        <span class="btn-icon">➕</span><span class="btn-text">添加文件夹</span>
+      </button>
+    </div>
+
+    <!-- Categories -->
+    <div class="sb-section-label" style="padding:10px 12px 4px;">栏目</div>
+    <div id="cat-list"></div>
+    <button class="sb-add-btn" onclick="addCategory()" style="border-top:1px solid #1e1e1e;flex-shrink:0;">
+      <span class="btn-icon">➕</span><span class="btn-text">新建栏目</span>
+    </button>
+  </div>
+
+  <!-- ════════════ MAIN ════════════ -->
+  <div id="main">
+
+    <!-- Welcome -->
+    <div id="view-welcome">
+      <div class="w-icon">📋</div>
+      <div class="w-title">形态匹配报告管理工具</div>
+      <div class="w-sub">从左侧选择栏目开始管理报告</div>
+    </div>
+
+    <!-- Timeline view -->
+    <div id="view-timeline" style="display:none;">
+      <div class="content-header">
+        <h2 id="tl-cat-title">栏目名称</h2>
+        <div class="header-actions">
+          <button class="btn-secondary" onclick="importFromFolders()" id="btn-import-folder">从来源文件夹导入</button>
+          <button class="btn-primary" onclick="importFiles()">＋ 导入报告文件</button>
+        </div>
+      </div>
+      <div id="timeline-body"></div>
+    </div>
+
+    <!-- Report viewer -->
+    <div id="view-viewer" style="display:none;">
+      <div class="viewer-toolbar">
+        <button class="v-back" onclick="closeViewer()">← 返回</button>
+        <div class="viewer-title" id="v-title"></div>
+        <span class="v-undo-info" id="v-undo-info">撤回 0/20</span>
+        <button class="v-undo-btn" id="v-undo-btn" onclick="undoViewerEdit()" disabled>↩ 撤回</button>
+        <button class="v-save-as" id="v-save-as-btn" onclick="saveReportAs()" title="导出当前编辑后的版本到新文件，原文件和管理工具不变">📤 导出 HTML</button>
+        <button class="v-overwrite" id="v-overwrite-btn" onclick="overwriteReport()">⬆ 覆盖保存</button>
+      </div>
+      <div class="viewer-notes">
+        <div class="vn-label">📝 当日备注</div>
+        <textarea class="vn-input" id="v-notes-input" oninput="onViewerNoteInput(this)"
+          placeholder="此处备注与时间轴当日备注同步…"></textarea>
+      </div>
+      <div class="viewer-body">
+        <div class="v-target-panel">
+          <div class="v-panel-title">
+            <span class="bar" style="background:#3b82f6;"></span>目标形态
+          </div>
+          <div class="v-card" style="border-color:#3b82f6;">
+            <div class="v-card-header" id="v-target-header"></div>
+            <div class="v-chart-wrap"><div class="v-chart" id="vc-target"></div></div>
+          </div>
+        </div>
+        <div class="v-match-panel">
+          <div class="v-panel-title">
+            <span class="bar" style="background:#22c55e;"></span>
+            匹配结果<span class="match-indicator" id="v-match-indicator"></span>
+          </div>
+          <div class="v-card" id="v-match-card">
+            <div class="v-card-header" id="v-match-header"></div>
+            <div class="v-chart-wrap"><div class="v-chart" id="vc-match"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="tags-panel">
+        <div class="tags-label">匹配结果列表（点击切换 · ✕ 删除 · 删除自动保存为草稿，覆盖保存才写回原文件）</div>
+        <div class="tags-grid" id="v-tags-grid"></div>
+      </div>
+    </div>
+
+  </div><!-- /main -->
+</div><!-- /app -->
+
+<!-- ════════════ DIALOGS ════════════ -->
+<dialog id="dlg-rename">
+  <div class="dlg-header">
+    <span id="dlg-rename-title">重命名栏目</span>
+    <button class="dlg-close" onclick="document.getElementById('dlg-rename').close()">✕</button>
+  </div>
+  <div class="dlg-body">
+    <label class="dlg-label">栏目名称</label>
+    <input class="dlg-input" id="dlg-rename-input" type="text" maxlength="20"
+      onkeydown="if(event.key==='Enter')confirmRename()">
+  </div>
+  <div class="dlg-footer">
+    <button class="btn-secondary" onclick="document.getElementById('dlg-rename').close()">取消</button>
+    <button class="btn-primary" onclick="confirmRename()">确认</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-import">
+  <div class="dlg-header">
+    <span>从来源文件夹导入报告</span>
+    <button class="dlg-close" onclick="document.getElementById('dlg-import').close()">✕</button>
+  </div>
+  <div class="dlg-body" style="min-width:560px;">
+    <div class="import-folders-tabs" id="import-tabs"></div>
+    <div class="import-select-all">
+      <input type="checkbox" id="chk-all" onchange="toggleSelectAll(this.checked)">
+      <label for="chk-all">全选</label>
+      <span id="import-sel-count" style="margin-left:auto;"></span>
+    </div>
+    <div class="import-file-list" id="import-file-list"></div>
+    <div class="import-status" id="import-status"></div>
+  </div>
+  <div class="dlg-footer">
+    <button class="btn-secondary" onclick="document.getElementById('dlg-import').close()">取消</button>
+    <button class="btn-primary" onclick="confirmImport()">导入选中</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-confirm">
+  <div class="dlg-header">
+    <span id="dlg-confirm-title">确认</span>
+    <button class="dlg-close" onclick="resolveConfirm(false)">✕</button>
+  </div>
+  <div class="dlg-body" id="dlg-confirm-body"></div>
+  <div class="dlg-footer">
+    <button class="btn-secondary" onclick="resolveConfirm(false)">取消</button>
+    <button class="btn-danger" id="dlg-confirm-ok" onclick="resolveConfirm(true)">确认</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-remove-report">
+  <div class="dlg-header">
+    <span>移除报告</span>
+    <button class="dlg-close" onclick="document.getElementById('dlg-remove-report').close()">✕</button>
+  </div>
+  <div class="dlg-body">
+    <div id="dlg-remove-report-name" style="margin-bottom:14px;color:#cbd5e1;font-size:13px;line-height:1.5;"></div>
+    <div style="color:#94a3b8;font-size:12px;line-height:1.8;">
+      请选择移除方式：<br>
+      <span style="color:#cbd5e1;font-weight:600;">仅从分类移除</span>：保留磁盘文件，仅删除导入记录与备注/编辑记录。<br>
+      <span style="color:#f87171;font-weight:600;">彻底删除</span>：同时删除磁盘上的报告文件，<strong>此操作不可恢复</strong>。
+    </div>
+  </div>
+  <div class="dlg-footer">
+    <button class="btn-secondary" onclick="document.getElementById('dlg-remove-report').close()">取消</button>
+    <div class="dlg-remove-options">
+      <button class="btn-secondary" onclick="confirmRemoveReport(false)">仅从分类移除</button>
+      <button class="btn-danger" onclick="confirmRemoveReport(true)">彻底删除（含磁盘文件）</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Context menu -->
+<div id="ctx-menu">
+  <div class="ctx-item" onclick="ctxAction('rename')">✏️ 重命名</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item danger" onclick="ctxAction('delete')">🗑️ 删除栏目</div>
+</div>
+
+<!-- Toasts -->
+<div id="toasts"></div>
+
+<script>
+'use strict';
+// ══════════════════════════════════════════════════════════════════════════
+// 常量
+// ══════════════════════════════════════════════════════════════════════════
+const MAX_UNDO = 20;
+const DEFAULT_CATS = [
+  '通信','芯片','稀土','新能源','计算机','创业板指','证券','银行',
+  '中证1000','香港恒生指数','同花顺全A','上证指数','同花顺热股','煤炭',
+  '黄金','国债','白酒','房地产','军工','医药','石油','商品','钢铁','汽车','消费电子'
+];
+const STATUS_LABEL = {
+  synced:        ['🟢','已同步','status-synced'],
+  modified:      ['🟡','有草稿','status-modified'],
+  source_changed:['🔴','原文件已变更','status-source_changed'],
+  source_missing:['⚫','原文件不存在','status-source_missing'],
+};
+
+// ══════════════════════════════════════════════════════════════════════════
+// 全局状态
+// ══════════════════════════════════════════════════════════════════════════
+const S = {
+  catalog: null,          // 完整目录数据
+  selectedCatId: null,    // 当前选中栏目
+  catUndoStack: [],       // 目录操作撤回栈（最多20条，存JSON快照）
+
+  viewer: {
+    reportId: null,
+    data: null,           // 从HTML提取的 DATA 对象
+    htmlContent: null,    // 原始HTML全文
+    currentMatch: 0,
+    deleted: new Set(),   // 当前已删除的匹配索引集合
+    undoStack: [],        // 每步快照：Set的数组快照（[...set]）
+    charts: {},           // echarts实例
+  },
+
+  ctx: { catId: null },   // 右键菜单状态
+  drag: { catId: null },  // 拖拽状态
+  importState: {          // 导入对话框状态
+    activeFolderId: null,
+    filesByFolder: {},    // folderId -> [{filename,path,date,code,name,mtime}]
+  },
+  _renameTarget: null,    // 正在重命名的栏目id
+  _confirmResolve: null,  // 确认对话框的 resolve 函数
+};
+
+// ══════════════════════════════════════════════════════════════════════════
+// 工具函数
+// ══════════════════════════════════════════════════════════════════════════
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+
+function toast(msg, type='info') {
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+  el.textContent = msg;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+function confirm(title, body, okLabel='确认') {
+  return new Promise(resolve => {
+    S._confirmResolve = resolve;
+    document.getElementById('dlg-confirm-title').textContent = title;
+    document.getElementById('dlg-confirm-body').textContent = body;
+    document.getElementById('dlg-confirm-ok').textContent = okLabel;
+    document.getElementById('dlg-confirm').showModal();
+  });
+}
+function resolveConfirm(ok) {
+  document.getElementById('dlg-confirm').close();
+  if (S._confirmResolve) { S._confirmResolve(ok); S._confirmResolve = null; }
+}
+
+function showView(id) {
+  ['view-welcome','view-timeline','view-viewer'].forEach(v => {
+    document.getElementById(v).style.display = (v === id) ? 'flex' : 'none';
+  });
+  if (id === 'view-timeline') document.getElementById(id).style.display = 'flex';
+}
+
+function groupByDay(reports) {
+  const groups = {};
+  reports.forEach(r => {
+    const d = r.date || '未知';
+    if (!groups[d]) groups[d] = [];
+    groups[d].push(r);
+  });
+  return Object.entries(groups).sort((a,b)=>b[0].localeCompare(a[0]));
+}
+
+function formatDayLabel(date) {
+  if (!date || date === '未知') return '未知日期';
+  const m = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return date;
+  const dt = new Date(+m[1], +m[2]-1, +m[3]);
+  if (isNaN(dt.getTime())) return date;
+  const wd = ['日','一','二','三','四','五','六'][dt.getDay()];
+  return `${date}  周${wd}`;
+}
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g,
+    c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ── HTML ↔ DATA 提取/重建 ──────────────────────────────────────────────────
+function extractDataFromHtml(html) {
+  const MARKER = 'const DATA = ';
+  const start = html.indexOf(MARKER);
+  if (start === -1) return null;
+  let i = start + MARKER.length;
+  let depth = 0, inStr = false, strCh = '', esc = false;
+  while (i < html.length) {
+    const c = html[i];
+    if (esc) { esc = false; i++; continue; }
+    if (inStr && c === '\\') { esc = true; i++; continue; }
+    if (!inStr && (c === '"' || c === "'")) { inStr = true; strCh = c; i++; continue; }
+    if (inStr && c === strCh) { inStr = false; i++; continue; }
+    if (!inStr) {
+      if (c === '{') depth++;
+      else if (c === '}') { depth--; if (depth === 0) break; }
+    }
+    i++;
+  }
+  try { return JSON.parse(html.slice(start + MARKER.length, i + 1)); }
+  catch(e) { console.error('DATA parse error', e); return null; }
+}
+
+function rebuildHtml(originalHtml, newData) {
+  const MARKER = 'const DATA = ';
+  const start = originalHtml.indexOf(MARKER);
+  if (start === -1) return null;
+  let i = start + MARKER.length;
+  let depth = 0, inStr = false, strCh = '', esc = false;
+  while (i < originalHtml.length) {
+    const c = originalHtml[i];
+    if (esc) { esc = false; i++; continue; }
+    if (inStr && c === '\\') { esc = true; i++; continue; }
+    if (!inStr && (c === '"' || c === "'")) { inStr = true; strCh = c; i++; continue; }
+    if (inStr && c === strCh) { inStr = false; i++; continue; }
+    if (!inStr) {
+      if (c === '{') depth++;
+      else if (c === '}') { depth--; if (depth === 0) break; }
+    }
+    i++;
+  }
+  return (
+    originalHtml.slice(0, start + MARKER.length) +
+    JSON.stringify(newData) +
+    originalHtml.slice(i + 1)
+  );
+}
+
+function buildModifiedData(originalData, deletedSet) {
+  const kept = originalData.matches.filter((_, idx) => !deletedSet.has(idx));
+  return { ...originalData, matches: kept };
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// 目录（Catalog）操作
+// ══════════════════════════════════════════════════════════════════════════
+function snapshotCatalog() {
+  S.catUndoStack.push(JSON.stringify(S.catalog));
+  if (S.catUndoStack.length > MAX_UNDO) S.catUndoStack.shift();
+}
+
+async function saveCatalog() {
+  const res = await api.catalog.write(S.catalog);
+  if (!res.ok) toast('目录保存失败：' + (res.error || ''), 'err');
+}
+
+async function undoCatalog() {
+  if (!S.catUndoStack.length) return;
+  S.catalog = JSON.parse(S.catUndoStack.pop());
+  await saveCatalog();
+  renderSidebar();
+  if (S.selectedCatId) renderTimeline(S.selectedCatId);
+  toast('已撤回', 'info');
+}
+
+function getDefaultCatalog() {
+  return {
+    version: 2,
+    categories: DEFAULT_CATS.map((name, i) => ({ id: uid(), name, order: i })),
+    sourceFolders: [],
+    reports: {},
+    notes: {},   // notes[catId][date] = "备注文本"
+  };
+}
+
+async function loadCatalog() {
+  let cat = await api.catalog.read();
+  if (!cat) cat = getDefaultCatalog();
+  if (!cat.notes) cat.notes = {};   // 兼容旧版本
+  S.catalog = cat;
+}
+
+// ── 备注：防抖保存 ───────────────────────────────────────────────────────
+const _noteSaveTimers = {};
+function scheduleNoteSave(catId, date, val) {
+  if (!S.catalog.notes) S.catalog.notes = {};
+  if (!S.catalog.notes[catId]) S.catalog.notes[catId] = {};
+  if (val && val.trim()) S.catalog.notes[catId][date] = val;
+  else delete S.catalog.notes[catId][date];
+  const key = `${catId}|${date}`;
+  if (_noteSaveTimers[key]) clearTimeout(_noteSaveTimers[key]);
+  _noteSaveTimers[key] = setTimeout(() => {
+    saveCatalog();
+    delete _noteSaveTimers[key];
+  }, 500);
+}
+
+function onNoteInput(textarea) {
+  scheduleNoteSave(textarea.dataset.cat, textarea.dataset.date, textarea.value);
+}
+
+function onViewerNoteInput(textarea) {
+  const r = S.catalog.reports[S.viewer.reportId];
+  if (!r) return;
+  scheduleNoteSave(r.categoryId, r.date, textarea.value);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// Sidebar 渲染
+// ══════════════════════════════════════════════════════════════════════════
+function renderSidebar() {
+  renderFolderList();
+  renderCatList();
+}
+
+function renderFolderList() {
+  const folders = S.catalog.sourceFolders || [];
+  const el = document.getElementById('folder-list');
+  el.innerHTML = folders.map(f => `
+    <div class="folder-item" title="${f.path}">
+      <span class="fi-icon">📁</span>
+      <span class="fi-name">${f.alias || f.path.split(/[/\\]/).pop()}</span>
+      <button class="fi-del" onclick="removeFolder('${f.id}',event)" title="移除">✕</button>
+    </div>
+  `).join('');
+}
+
+function renderCatList() {
+  const cats = sortedCats();
+  const reportCounts = countReportsByCat();
+  const el = document.getElementById('cat-list');
+  el.innerHTML = cats.map(c => {
+    const cnt = reportCounts[c.id] || 0;
+    const active = S.selectedCatId === c.id ? 'active' : '';
+    return `
+      <div class="cat-item ${active}" data-id="${c.id}"
+        draggable="true"
+        onclick="selectCategory('${c.id}')"
+        oncontextmenu="showCtxMenu(event,'${c.id}')"
+        ondragstart="onDragStart(event,'${c.id}')"
+        ondragover="onDragOver(event,'${c.id}')"
+        ondragleave="onDragLeave(event)"
+        ondrop="onDrop(event,'${c.id}')">
+        <span class="drag-handle" onclick="event.stopPropagation()">⠿</span>
+        <span class="cat-name">${c.name}</span>
+        ${cnt > 0 ? `<span class="cat-badge">${cnt}</span>` : ''}
+        <button class="cat-menu" onclick="event.stopPropagation();showCtxMenu(event,'${c.id}')">⋯</button>
+      </div>
+    `;
+  }).join('');
+}
+
+function sortedCats() {
+  return [...(S.catalog.categories || [])].sort((a,b) => a.order - b.order);
+}
+
+function countReportsByCat() {
+  const counts = {};
+  Object.values(S.catalog.reports || {}).forEach(r => {
+    if (r.categoryId) counts[r.categoryId] = (counts[r.categoryId] || 0) + 1;
+  });
+  return counts;
+}
+
+// ── 栏目操作 ───────────────────────────────────────────────────────────────
+async function addCategory() {
+  S._renameTarget = null;
+  document.getElementById('dlg-rename-title').textContent = '新建栏目';
+  document.getElementById('dlg-rename-input').value = '';
+  document.getElementById('dlg-rename').showModal();
+  setTimeout(() => document.getElementById('dlg-rename-input').focus(), 50);
+}
+
+function renameCategory(id) {
+  S._renameTarget = id;
+  const cat = S.catalog.categories.find(c => c.id === id);
+  document.getElementById('dlg-rename-title').textContent = '重命名栏目';
+  document.getElementById('dlg-rename-input').value = cat ? cat.name : '';
+  document.getElementById('dlg-rename').showModal();
+  setTimeout(() => document.getElementById('dlg-rename-input').focus(), 50);
+}
+
+async function confirmRename() {
+  const val = document.getElementById('dlg-rename-input').value.trim();
+  if (!val) return;
+  document.getElementById('dlg-rename').close();
+  snapshotCatalog();
+  if (S._renameTarget) {
+    const cat = S.catalog.categories.find(c => c.id === S._renameTarget);
+    if (cat) cat.name = val;
+  } else {
+    const maxOrder = S.catalog.categories.reduce((m, c) => Math.max(m, c.order), -1);
+    S.catalog.categories.push({ id: uid(), name: val, order: maxOrder + 1 });
+  }
+  await saveCatalog();
+  renderSidebar();
+}
+
+async function deleteCategory(id) {
+  const cat = S.catalog.categories.find(c => c.id === id);
+  const name = cat ? cat.name : id;
+  const cnt = countReportsByCat()[id] || 0;
+  const ok = await confirm(
+    '删除栏目',
+    `确认删除栏目「${name}」？${cnt > 0 ? `\n该栏目下 ${cnt} 份报告的导入记录将同时删除（磁盘文件不受影响）。` : ''}`,
+    '删除'
+  );
+  if (!ok) return;
+  snapshotCatalog();
+  S.catalog.categories = S.catalog.categories.filter(c => c.id !== id);
+  Object.values(S.catalog.reports).forEach(r => {
+    if (r.categoryId === id) delete S.catalog.reports[r.id];
+  });
+  if (S.selectedCatId === id) { S.selectedCatId = null; showView('view-welcome'); }
+  await saveCatalog();
+  renderSidebar();
+}
+
+// ── 拖拽排序 ──────────────────────────────────────────────────────────────
+function onDragStart(e, catId) { S.drag.catId = catId; e.dataTransfer.effectAllowed = 'move'; }
+function onDragOver(e, catId) {
+  if (catId === S.drag.catId) return;
+  e.preventDefault();
+  document.querySelectorAll('.cat-item').forEach(el => el.classList.remove('drag-over'));
+  e.currentTarget.classList.add('drag-over');
+}
+function onDragLeave(e) { e.currentTarget.classList.remove('drag-over'); }
+async function onDrop(e, targetId) {
+  e.preventDefault();
+  document.querySelectorAll('.cat-item').forEach(el => el.classList.remove('drag-over'));
+  if (!S.drag.catId || S.drag.catId === targetId) return;
+  snapshotCatalog();
+  const cats = sortedCats();
+  const fromIdx = cats.findIndex(c => c.id === S.drag.catId);
+  const toIdx = cats.findIndex(c => c.id === targetId);
+  cats.splice(toIdx, 0, cats.splice(fromIdx, 1)[0]);
+  cats.forEach((c, i) => { const cat = S.catalog.categories.find(x => x.id === c.id); if (cat) cat.order = i; });
+  await saveCatalog();
+  renderSidebar();
+}
+
+// ── 右键菜单 ──────────────────────────────────────────────────────────────
+function showCtxMenu(e, catId) {
+  e.preventDefault(); e.stopPropagation();
+  S.ctx.catId = catId;
+  const m = document.getElementById('ctx-menu');
+  m.style.display = 'block';
+  m.style.left = Math.min(e.clientX, window.innerWidth - 160) + 'px';
+  m.style.top = Math.min(e.clientY, window.innerHeight - 80) + 'px';
+}
+function ctxAction(action) {
+  document.getElementById('ctx-menu').style.display = 'none';
+  if (action === 'rename') renameCategory(S.ctx.catId);
+  if (action === 'delete') deleteCategory(S.ctx.catId);
+}
+document.addEventListener('click', () => { document.getElementById('ctx-menu').style.display = 'none'; });
+
+// ── 来源文件夹 ────────────────────────────────────────────────────────────
+async function addFolder() {
+  const p = await api.dialog.openFolder();
+  if (!p) return;
+  if (S.catalog.sourceFolders.some(f => f.path === p)) { toast('该文件夹已存在', 'info'); return; }
+  snapshotCatalog();
+  S.catalog.sourceFolders.push({ id: uid(), path: p });
+  await saveCatalog();
+  renderSidebar();
+  toast('已添加文件夹', 'ok');
+}
+async function removeFolder(id, e) {
+  e.stopPropagation();
+  const f = S.catalog.sourceFolders.find(x => x.id === id);
+  if (!f) return;
+  const ok = await confirm('移除文件夹', `移除来源文件夹？\n${f.path}\n（已导入的报告记录不受影响）`, '移除');
+  if (!ok) return;
+  snapshotCatalog();
+  S.catalog.sourceFolders = S.catalog.sourceFolders.filter(x => x.id !== id);
+  await saveCatalog();
+  renderSidebar();
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// Timeline 视图
+// ══════════════════════════════════════════════════════════════════════════
+function selectCategory(id) {
+  S.selectedCatId = id;
+  renderCatList();
+  renderTimeline(id);
+  showView('view-timeline');
+}
+
+function renderTimeline(catId) {
+  const cat = S.catalog.categories.find(c => c.id === catId);
+  document.getElementById('tl-cat-title').textContent = cat ? cat.name : '';
+
+  const reports = Object.values(S.catalog.reports || {})
+    .filter(r => r.categoryId === catId)
+    .sort((a,b) => (b.date||'').localeCompare(a.date||''));
+
+  const body = document.getElementById('timeline-body');
+
+  if (!reports.length) {
+    body.innerHTML = `
+      <div class="empty-cat">
+        <div class="e-icon">📂</div>
+        <div class="e-title">栏目暂无报告</div>
+        <div class="e-sub">从来源文件夹批量导入，或直接选择报告文件</div>
+        <div class="e-actions">
+          <button class="btn-secondary" onclick="importFromFolders()">从来源文件夹导入</button>
+          <button class="btn-primary" onclick="importFiles()">＋ 导入报告文件</button>
+        </div>
+      </div>`;
+    return;
+  }
+
+  const groups = groupByDay(reports);
+  const notes = (S.catalog.notes || {})[catId] || {};
+  body.innerHTML = groups.map(([date, reps]) => {
+    const noteText = notes[date] || '';
+    return `
+      <div class="tl-group">
+        <div class="tl-group-label">${formatDayLabel(date)}  <span style="font-weight:400;color:#334155;">${reps.length} 份</span></div>
+        <div class="tl-day-row">
+          <div class="tl-reports">
+            ${reps.map(r => renderTimelineItem(r)).join('')}
+          </div>
+          <div class="tl-notes">
+            <div class="tl-notes-label">📝 当日备注</div>
+            <textarea class="tl-notes-input" data-cat="${catId}" data-date="${date}"
+              oninput="onNoteInput(this)" placeholder="记录这天的复盘思考、市场观察、操作要点…">${escapeHtml(noteText)}</textarea>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function renderTimelineItem(r) {
+  const [icon, label, cls] = STATUS_LABEL[r.syncStatus] || STATUS_LABEL.synced;
+  const editCnt = r.edits && r.edits.deletedMatchIndices ? r.edits.deletedMatchIndices.length : 0;
+  return `
+    <div class="tl-item" onclick="openReport('${r.id}')">
+      <span class="tl-date">${r.date||''}</span>
+      <span class="tl-code">${r.code||''}</span>
+      <span class="tl-name">${r.name||''}</span>
+      ${editCnt > 0 ? `<span class="tl-edits-badge">已删 ${editCnt} 个</span>` : ''}
+      <span class="tl-status ${cls}" title="${r.sourcePath||''}">${icon} ${label}</span>
+      <div class="tl-actions" onclick="event.stopPropagation()">
+        <button class="tl-btn" onclick="openReport('${r.id}')">打开</button>
+        <button class="tl-btn tl-btn-danger" onclick="removeReport('${r.id}')">移除</button>
+      </div>
+    </div>`;
+}
+
+let _removeReportTarget = null;
+function removeReport(id) {
+  const r = S.catalog.reports[id];
+  if (!r) return;
+  _removeReportTarget = id;
+  document.getElementById('dlg-remove-report-name').innerHTML =
+    `📄 <strong>${escapeHtml(r.name)}</strong> <span style="color:#475569;">(${escapeHtml(r.code)})</span>` +
+    `<br><span style="color:#475569;font-size:11px;">${escapeHtml(r.sourcePath)}</span>`;
+  document.getElementById('dlg-remove-report').showModal();
+}
+
+async function confirmRemoveReport(deleteDisk) {
+  document.getElementById('dlg-remove-report').close();
+  const id = _removeReportTarget;
+  _removeReportTarget = null;
+  if (!id) return;
+  const r = S.catalog.reports[id];
+  if (!r) return;
+
+  if (deleteDisk) {
+    const ok = await confirm(
+      '彻底删除',
+      `将永久删除磁盘上的报告文件：\n${r.sourcePath}\n\n此操作不可恢复，确定继续？`,
+      '确认删除'
+    );
+    if (!ok) return;
+    const res = await api.fs.deleteFile(r.sourcePath);
+    if (!res.ok) {
+      toast('删除磁盘文件失败：' + (res.error || ''), 'err');
+      return;
+    }
+  }
+
+  snapshotCatalog();
+  delete S.catalog.reports[id];
+  await saveCatalog();
+  renderSidebar();
+  renderTimeline(S.selectedCatId);
+  toast(deleteDisk ? '已删除（含磁盘文件）' : '已从分类移除', 'ok');
+}
+
+// ── 导入：直接选文件 ──────────────────────────────────────────────────────
+async function importFiles() {
+  const paths = await api.dialog.openFiles();
+  if (!paths.length) return;
+  let imported = 0, dupes = 0;
+  snapshotCatalog();
+  for (const p of paths) {
+    const filename = p.split(/[/\\]/).pop();
+    const existing = Object.values(S.catalog.reports).find(r => r.sourcePath === p);
+    if (existing) { dupes++; continue; }
+    const pattern = /^(\d{8})_([^_]+)_(.+)\.html$/;
+    const m = filename.match(pattern);
+    const mtime = await api.fs.getMtime(p);
+    const id = uid();
+    S.catalog.reports[id] = {
+      id, filename,
+      sourcePath: p,
+      categoryId: S.selectedCatId,
+      date: m ? `${m[1].slice(0,4)}-${m[1].slice(4,6)}-${m[1].slice(6,8)}` : '',
+      code: m ? m[2] : filename,
+      name: m ? m[3].replace(/\.html$/, '') : filename,
+      importedAt: new Date().toISOString(),
+      sourceMtime: mtime,
+      edits: { deletedMatchIndices: [] },
+      syncStatus: 'synced',
+    };
+    imported++;
+  }
+  if (!imported && !dupes) return;
+  await saveCatalog();
+  renderSidebar();
+  renderTimeline(S.selectedCatId);
+  const msg = [imported && `导入 ${imported} 份`, dupes && `${dupes} 份重复跳过`].filter(Boolean).join('，');
+  toast(msg, imported > 0 ? 'ok' : 'info');
+}
+
+// ── 导入：从来源文件夹 ────────────────────────────────────────────────────
+async function importFromFolders() {
+  const folders = S.catalog.sourceFolders || [];
+  if (!folders.length) { toast('请先在侧栏添加来源文件夹', 'info'); return; }
+
+  S.importState.filesByFolder = {};
+  for (const f of folders) {
+    const res = await api.fs.scanFolder(f.path);
+    S.importState.filesByFolder[f.id] = res.ok ? res.files : [];
+  }
+
+  S.importState.activeFolderId = folders[0].id;
+  renderImportDialog();
+  document.getElementById('dlg-import').showModal();
+}
+
+function renderImportDialog() {
+  const folders = S.catalog.sourceFolders || [];
+  const imported = new Set(Object.values(S.catalog.reports).map(r => r.sourcePath));
+
+  // tabs
+  document.getElementById('import-tabs').innerHTML = folders.map(f => `
+    <button class="import-tab ${f.id === S.importState.activeFolderId ? 'active' : ''}"
+      onclick="switchImportTab('${f.id}')">
+      ${f.path.split(/[/\\]/).pop()}
+      <span style="color:#475569;margin-left:4px;">(${(S.importState.filesByFolder[f.id]||[]).length})</span>
+    </button>`).join('');
+
+  // file list
+  const files = S.importState.filesByFolder[S.importState.activeFolderId] || [];
+  const listEl = document.getElementById('import-file-list');
+  if (!files.length) {
+    listEl.innerHTML = '<div style="padding:20px;text-align:center;color:#334155;">该文件夹暂无匹配报告</div>';
+    document.getElementById('import-status').textContent = '';
+    return;
+  }
+
+  listEl.innerHTML = files.map(f => {
+    const isDup = imported.has(f.path);
+    return `
+      <div class="import-file-item">
+        <input type="checkbox" class="import-chk" data-path="${f.path}" data-folder="${S.importState.activeFolderId}"
+          data-filename="${f.filename}" data-date="${f.date}" data-code="${f.code}" data-name="${f.name}"
+          data-mtime="${f.mtime}" ${isDup ? 'disabled' : ''}>
+        <span class="import-file-date">${f.date}</span>
+        <span class="import-file-code">${f.code}</span>
+        <span class="import-file-name">${f.name}</span>
+        ${isDup ? '<span class="import-file-dup">已导入</span>' : ''}
+      </div>`;
+  }).join('');
+
+  document.getElementById('chk-all').checked = false;
+  updateImportCount();
+
+  listEl.querySelectorAll('.import-chk:not(:disabled)').forEach(c => {
+    c.addEventListener('change', updateImportCount);
+  });
+}
+
+function switchImportTab(folderId) {
+  S.importState.activeFolderId = folderId;
+  renderImportDialog();
+}
+
+function toggleSelectAll(checked) {
+  document.querySelectorAll('.import-chk:not(:disabled)').forEach(c => c.checked = checked);
+  updateImportCount();
+}
+
+function updateImportCount() {
+  const cnt = document.querySelectorAll('.import-chk:not(:disabled):checked').length;
+  document.getElementById('import-sel-count').textContent = cnt ? `已选 ${cnt} 份` : '';
+}
+
+async function confirmImport() {
+  const checked = [...document.querySelectorAll('.import-chk:not(:disabled):checked')];
+  if (!checked.length) { toast('请先选择要导入的报告', 'info'); return; }
+  document.getElementById('dlg-import').close();
+  snapshotCatalog();
+  for (const chk of checked) {
+    const id = uid();
+    S.catalog.reports[id] = {
+      id,
+      filename: chk.dataset.filename,
+      sourcePath: chk.dataset.path,
+      categoryId: S.selectedCatId,
+      date: chk.dataset.date,
+      code: chk.dataset.code,
+      name: chk.dataset.name,
+      importedAt: new Date().toISOString(),
+      sourceMtime: parseFloat(chk.dataset.mtime),
+      edits: { deletedMatchIndices: [] },
+      syncStatus: 'synced',
+    };
+  }
+  await saveCatalog();
+  renderSidebar();
+  renderTimeline(S.selectedCatId);
+  toast(`已导入 ${checked.length} 份报告`, 'ok');
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// 报告查看器
+// ══════════════════════════════════════════════════════════════════════════
+async function openReport(reportId) {
+  const r = S.catalog.reports[reportId];
+  if (!r) return;
+
+  // 检查源文件是否存在
+  const exists = await api.fs.exists(r.sourcePath);
+  if (!exists) {
+    r.syncStatus = 'source_missing';
+    await saveCatalog();
+    renderTimeline(S.selectedCatId);
+    toast('原文件不存在：' + r.sourcePath, 'err');
+    return;
+  }
+
+  // 检测源文件是否变更（只更新状态，不丢弃 draft）
+  const mtime = await api.fs.getMtime(r.sourcePath);
+  if (mtime && r.sourceMtime && Math.abs(mtime - r.sourceMtime) > 1000) {
+    r.syncStatus = 'source_changed';
+    await saveCatalog();
+    toast('原文件在外部已被修改，编辑前请确认', 'info');
+  } else {
+    r.syncStatus = computeSyncStatus(r);
+  }
+
+  // 读取文件
+  const res = await api.fs.readFile(r.sourcePath);
+  if (!res.ok) { toast('读取文件失败：' + res.error, 'err'); return; }
+
+  const data = extractDataFromHtml(res.content);
+  if (!data) { toast('无法解析报告数据，文件可能不是有效的形态匹配报告', 'err'); return; }
+
+  // 初始化 viewer 状态（draft 来自 catalog）
+  const v = S.viewer;
+  v.reportId = reportId;
+  v.data = data;
+  v.htmlContent = res.content;
+  v.currentMatch = 0;
+  v.deleted = new Set(r.edits.deletedMatchIndices || []);
+  v.undoStack = [];
+
+  // 填充当日备注
+  const notes = (S.catalog.notes || {})[r.categoryId] || {};
+  document.getElementById('v-notes-input').value = notes[r.date] || '';
+
+  // 销毁旧图表
+  Object.values(v.charts).forEach(c => { try { c.dispose(); } catch{} });
+  v.charts = {};
+
+  showView('view-viewer');
+  renderViewer();
+}
+
+function computeSyncStatus(r) {
+  if (r.syncStatus === 'source_missing' || r.syncStatus === 'source_changed') return r.syncStatus;
+  return (r.edits.deletedMatchIndices && r.edits.deletedMatchIndices.length > 0) ? 'modified' : 'synced';
+}
+
+function persistViewerEdits() {
+  const v = S.viewer;
+  const r = S.catalog.reports[v.reportId];
+  if (!r) return;
+  if (!r.edits) r.edits = { deletedMatchIndices: [] };
+  r.edits.deletedMatchIndices = [...v.deleted];
+  r.syncStatus = computeSyncStatus(r);
+  saveCatalog();   // 不 await，后台写盘
+}
+
+function closeViewer() {
+  const v = S.viewer;
+  Object.values(v.charts).forEach(c => { try { c.dispose(); } catch{} });
+  v.charts = {};
+  v.reportId = null;
+  v.data = null;
+  v.htmlContent = null;
+  showView('view-timeline');
+  renderTimeline(S.selectedCatId);
+}
+
+function renderViewer() {
+  const v = S.viewer;
+  const r = S.catalog.reports[v.reportId];
+  if (!r || !v.data) return;
+
+  document.getElementById('v-title').textContent = `${r.code} ${r.name}  ·  ${r.date}`;
+
+  // 目标形态头部
+  const tgt = v.data.target;
+  document.getElementById('v-target-header').innerHTML = `
+    <div>
+      <div class="v-card-code">${tgt.code||''} ${tgt.name||''}</div>
+      <div class="v-card-meta">${tgt.date_range||''}</div>
+    </div>
+    <div class="v-card-score">100.00%</div>`;
+
+  // 渲染目标图表
+  setTimeout(() => {
+    renderChart('vc-target', tgt);
+    // 找第一个未删除的匹配（使用原始索引，非过滤后位置）
+    const actives = getActiveMatches();
+    switchViewerMatch(actives.length > 0 ? actives[0].i : 0);
+    updateUndoBtn();
+    updateSaveBtn();
+    renderTags();
+  }, 30);
+}
+
+function getActiveMatches() {
+  return (v => v.data.matches.map((m, i) => ({ m, i })).filter(({i}) => !v.deleted.has(i)))(S.viewer);
+}
+
+function switchViewerMatch(rawIndex) {
+  const v = S.viewer;
+  if (!v.data || !v.data.matches) return;
+
+  // rawIndex = index in original matches array
+  const match = v.data.matches[rawIndex];
+  if (!match) return;
+  v.currentMatch = rawIndex;
+
+  const actives = getActiveMatches();
+  const rank = actives.findIndex(({i}) => i === rawIndex);
+  document.getElementById('v-match-indicator').textContent =
+    `(${rank + 1} / ${actives.length})`;
+
+  document.getElementById('v-match-header').innerHTML = `
+    <div>
+      <div class="v-card-code">${match.code||''} ${match.name||''}</div>
+      <div class="v-card-meta">Len: ${match.length||''}K · ${match.date_range||''}</div>
+    </div>
+    <div class="v-card-score">${(match.similarity||0).toFixed(2)}%</div>`;
+
+  renderChart('vc-match', match, true);
+  // 更新标签激活状态
+  document.querySelectorAll('.match-tag').forEach(el => {
+    el.classList.toggle('active', parseInt(el.dataset.idx) === rawIndex);
+  });
+}
+
+function renderTags() {
+  const v = S.viewer;
+  if (!v.data) return;
+  const grid = document.getElementById('v-tags-grid');
+  grid.innerHTML = v.data.matches.map((m, i) => {
+    const del = v.deleted.has(i) ? 'deleted' : '';
+    const active = v.currentMatch === i ? 'active' : '';
+    return `
+      <div class="match-tag ${del} ${active}" data-idx="${i}" onclick="switchViewerMatch(${i})">
+        <div class="mt-info">
+          <div class="mt-code">${m.code||''} ${m.name||''}</div>
+          <div class="mt-meta">Len: ${m.length||''}K · ${m.date_range||''}</div>
+        </div>
+        <div class="mt-score">${(m.similarity||0).toFixed(2)}%</div>
+        <button class="mt-del" onclick="deleteMatch(${i},event)" title="删除此结果">✕</button>
+      </div>`;
+  }).join('');
+}
+
+function deleteMatch(rawIndex, e) {
+  e.stopPropagation();
+  const v = S.viewer;
+  if (v.deleted.has(rawIndex)) return;
+
+  // 保存撤回快照
+  v.undoStack.push([...v.deleted]);
+  if (v.undoStack.length > MAX_UNDO) v.undoStack.shift();
+
+  v.deleted.add(rawIndex);
+
+  // 如果删的是当前显示的，跳到下一个
+  const actives = getActiveMatches();
+  if (actives.length > 0) {
+    const nextActive = actives[0].i;
+    switchViewerMatch(nextActive);
+  } else {
+    document.getElementById('v-match-header').innerHTML = '<div class="v-card-code" style="color:#475569;">所有匹配结果已删除</div>';
+    document.getElementById('v-match-indicator').textContent = '';
+    if (v.charts['vc-match']) { try { v.charts['vc-match'].dispose(); } catch{} delete v.charts['vc-match']; }
+  }
+
+  // 隐藏标签
+  const tagEl = document.querySelector(`.match-tag[data-idx="${rawIndex}"]`);
+  if (tagEl) tagEl.classList.add('deleted');
+
+  persistViewerEdits();   // 实时落 catalog（路 B：草稿持久化）
+  updateUndoBtn();
+  updateSaveBtn();
+}
+
+function undoViewerEdit() {
+  const v = S.viewer;
+  if (!v.undoStack.length) return;
+  v.deleted = new Set(v.undoStack.pop());
+  renderTags();
+  // 恢复当前匹配显示
+  const actives = getActiveMatches();
+  if (actives.length > 0) {
+    const cur = actives.find(({i}) => i === v.currentMatch) ? v.currentMatch : actives[0].i;
+    switchViewerMatch(cur);
+  }
+  persistViewerEdits();   // 实时落 catalog
+  updateUndoBtn();
+  updateSaveBtn();
+}
+
+function updateUndoBtn() {
+  const n = S.viewer.undoStack.length;
+  document.getElementById('v-undo-info').textContent = `撤回 ${n}/${MAX_UNDO}`;
+  document.getElementById('v-undo-btn').disabled = n === 0;
+}
+
+function updateSaveBtn() {
+  const v = S.viewer;
+  const r = S.catalog.reports[v.reportId];
+  const hasChange = v.deleted.size > 0 ||
+    (r && r.edits.deletedMatchIndices.length > 0);
+  document.getElementById('v-overwrite-btn').disabled = !hasChange;
+}
+
+async function saveReportAs() {
+  const v = S.viewer;
+  const r = S.catalog.reports[v.reportId];
+  if (!r || !v.data || !v.htmlContent) return;
+  const newData = buildModifiedData(v.data, v.deleted);
+  const newHtml = rebuildHtml(v.htmlContent, newData);
+  if (!newHtml) { toast('构建HTML失败', 'err'); return; }
+  const defaultName = r.filename.replace('.html', '_导出版.html');
+  const res = await api.dialog.saveFile(defaultName, newHtml);
+  if (res.ok) toast(`已导出：${res.filePath.split(/[/\\]/).pop()}`, 'ok');
+  else if (res.error) toast('导出失败：' + res.error, 'err');
+}
+
+async function overwriteReport() {
+  const v = S.viewer;
+  const r = S.catalog.reports[v.reportId];
+  if (!r || !v.data || !v.htmlContent) return;
+
+  const ok = await confirm(
+    '覆盖保存',
+    `将删减结果写回原文件：\n${r.sourcePath}\n\n此操作不可通过磁盘还原，请确认。`,
+    '覆盖保存'
+  );
+  if (!ok) return;
+
+  const newData = buildModifiedData(v.data, v.deleted);
+  const newHtml = rebuildHtml(v.htmlContent, newData);
+  if (!newHtml) { toast('构建HTML失败', 'err'); return; }
+
+  const res = await api.fs.writeFile(r.sourcePath, newHtml);
+  if (!res.ok) { toast('写入失败：' + (res.error||''), 'err'); return; }
+
+  // 更新目录记录：文件已写回，清空待处理改动，状态归 synced
+  snapshotCatalog();
+  r.edits.deletedMatchIndices = [];   // 文件已包含改动，无待处理项
+  r.syncStatus = 'synced';
+  r.sourceMtime = await api.fs.getMtime(r.sourcePath);
+  await saveCatalog();
+
+  // 用新内容更新 viewer 状态
+  v.htmlContent = newHtml;
+  v.data = newData;      // 已过滤的 DATA（deleted 匹配已移除，索引从 0 重排）
+  v.deleted = new Set();
+  v.undoStack = [];
+
+  // 刷新 viewer UI（索引已重排，从第 0 个开始）
+  renderTags();
+  if (v.data.matches && v.data.matches.length > 0) {
+    switchViewerMatch(0);
+  } else {
+    document.getElementById('v-match-header').innerHTML =
+      '<div class="v-card-code" style="color:#475569;">所有匹配结果已删除</div>';
+    document.getElementById('v-match-indicator').textContent = '';
+  }
+  updateUndoBtn();
+  updateSaveBtn();
+  renderSidebar();
+  toast('已覆盖保存', 'ok');
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// ECharts 图表渲染（与 engine.py 生成报告的逻辑完全一致）
+// ══════════════════════════════════════════════════════════════════════════
+function ohlcvToArray(ohlcv) {
+  return Object.keys(ohlcv).sort().map(k => ({
+    date: k,
+    open:   ohlcv[k].open   || 0,
+    close:  ohlcv[k].close  || 0,
+    high:   ohlcv[k].high   || 0,
+    low:    ohlcv[k].low    || 0,
+    volume: ohlcv[k].volume || 0,
+    amount: ohlcv[k].amount || 0,
+    ma5:  ohlcv[k].ma5,  ma10: ohlcv[k].ma10, ma20: ohlcv[k].ma20,
+    ma30: ohlcv[k].ma30, ma60: ohlcv[k].ma60,
+  }));
+}
+
+function buildKLineOption(dataPoints, highlightStart, highlightEnd, title, score, startDate, zoomStart) {
+  if (!dataPoints || !dataPoints.length) return {};
+  zoomStart = zoomStart || 0;
+  const dates = dataPoints.map(d => d.date);
+  const kData = dataPoints.map(d => [d.open, d.close, d.low, d.high]);
+
+  const nonZeroVol = dataPoints.filter(d => (d.volume||0) > 0).length;
+  const useAmount = nonZeroVol < dataPoints.length * 0.1;
+  const volumeLabel = useAmount ? '成交额' : '成交量';
+
+  const rawVol = dataPoints.map(d => useAmount ? (d.amount||0) : (d.volume||0));
+  const nzVols = rawVol.filter(v => v > 0).sort((a,b) => a-b);
+  const volCap = nzVols.length ? nzVols[Math.floor(nzVols.length/2)] * 50 : Infinity;
+  const volData = dataPoints.map((d, i) => ({
+    value: Math.min(rawVol[i], volCap),
+    itemStyle: { color: d.open > d.close ? '#54FCFC' : '#FF3232' }
+  }));
+
+  let markAreaData = [];
+  if (highlightStart && highlightEnd) {
+    markAreaData = [[
+      { xAxis: highlightStart, itemStyle: { color: 'rgba(250,204,21,0.12)' } },
+      { xAxis: highlightEnd }
+    ]];
+  }
+
+  const commonAxis = {
+    type: 'category', data: dates, scale: true, boundaryGap: true,
+    axisLine: { lineStyle: { color: '#333' } }
+  };
+
+  return {
+    backgroundColor: '#080808',
+    animation: false,
+    axisPointer: { link: { xAxisIndex: 'all' }, label: { backgroundColor: '#777' } },
+    grid: [
+      { left:'10%', right:'8%', top:'18%', height:'55%' },
+      { left:'10%', right:'8%', top:'74%', height:'14%' },
+      { left:'10%', right:'8%', top:'18%', height:'70%', show:false }
+    ],
+    title: {
+      show: true, text: title,
+      subtext: startDate ? `Start: ${startDate}` : '',
+      left:'center', top:4,
+      textStyle:{ color:'#e2e8f0', fontSize:13, fontWeight:'bold' },
+      subtextStyle:{ color:'#94a3b8', fontSize:11 }
+    },
+    tooltip: {
+      trigger:'axis', axisPointer:{ type:'cross' },
+      backgroundColor:'rgba(20,20,20,0.85)', borderColor:'#333',
+      textStyle:{ color:'#eee', fontSize:11 },
+      position: (pos, _p, _d, _r, size) => ({
+        top:35,
+        right: pos[0] < size.viewSize[0]/2 ? 10 : undefined,
+        left:  pos[0] >= size.viewSize[0]/2 ? 10 : undefined,
+      }),
+      formatter: params => {
+        const k = params.find(p => p.seriesName === 'K线');
+        if (!k) return '';
+        const [,o,c,l,h] = k.data;
+        const clr = c > o ? '#FF3232' : '#54FCFC';
+        const ma = (name, color) => {
+          const p = params.find(x => x.seriesName === name);
+          return p && p.value != null ? `<span style="color:${color}">${name}: ${(+p.value).toFixed(2)}</span> ` : '';
+        };
+        return `<div style="font-weight:700;color:#aaa;font-size:11px">${k.name}</div>
+          <div style="font-size:11px;margin:4px 0">
+            O:<span style="color:${clr}">${(+o).toFixed(2)}</span>
+            C:<span style="color:${clr}">${(+c).toFixed(2)}</span><br>
+            L:<span style="color:#ddd">${(+l).toFixed(2)}</span>
+            H:<span style="color:#ddd">${(+h).toFixed(2)}</span>
+          </div>
+          <div style="font-size:10px;line-height:1.4">
+            ${ma('MA5','#fff')}${ma('MA10','#D4D40B')}<br>
+            ${ma('MA20','#FF80FF')}${ma('MA30','#00E600')}<br>
+            ${ma('MA60','#54FCFC')}
+          </div>`;
+      }
+    },
+    xAxis: [
+      { ...commonAxis, gridIndex:0, axisLabel:{ show:false } },
+      { ...commonAxis, gridIndex:1, axisLine:{show:false}, axisTick:{show:false}, axisLabel:{show:false} },
+      { ...commonAxis, gridIndex:2, show:false }
+    ],
+    yAxis: [
+      { scale:true, gridIndex:0,
+        splitLine:{ lineStyle:{ color:'#333', type:'dashed', opacity:.5 } },
+        axisLabel:{ color:'#FF3232', fontSize:10 } },
+      { scale:true, gridIndex:1, splitNumber:2,
+        axisLabel:{ show:true, color:'#888', fontSize:9,
+          formatter: v => v >= 1e8 ? (v/1e8).toFixed(1)+'亿' : v >= 1e4 ? (v/1e4).toFixed(1)+'万' : v.toFixed(0)
+        },
+        splitLine:{ show:false } },
+      { scale:true, gridIndex:2, show:false }
+    ],
+    series: [
+      { name:'K线', type:'candlestick', xAxisIndex:0, yAxisIndex:0, data:kData,
+        itemStyle:{ color:'#000000', color0:'#54FCFC', borderColor:'#FF3232', borderColor0:'#54FCFC' } },
+      { name:'MA5',  type:'line', xAxisIndex:0, yAxisIndex:0, data:dataPoints.map(d=>d.ma5),
+        smooth:true, showSymbol:false, lineStyle:{ width:1, color:'#FFFFFF', opacity:.8 } },
+      { name:'MA10', type:'line', xAxisIndex:0, yAxisIndex:0, data:dataPoints.map(d=>d.ma10),
+        smooth:true, showSymbol:false, lineStyle:{ width:1, color:'#D4D40B', opacity:.8 } },
+      { name:'MA20', type:'line', xAxisIndex:0, yAxisIndex:0, data:dataPoints.map(d=>d.ma20),
+        smooth:true, showSymbol:false, lineStyle:{ width:1, color:'#FF80FF', opacity:.8 } },
+      { name:'MA30', type:'line', xAxisIndex:0, yAxisIndex:0, data:dataPoints.map(d=>d.ma30),
+        smooth:true, showSymbol:false, lineStyle:{ width:1, color:'#00E600', opacity:.8 } },
+      { name:'MA60', type:'line', xAxisIndex:0, yAxisIndex:0, data:dataPoints.map(d=>d.ma60),
+        smooth:true, showSymbol:false, lineStyle:{ width:1, color:'#54FCFC', opacity:.8 } },
+      { name:volumeLabel, type:'bar', xAxisIndex:1, yAxisIndex:1, data:volData,
+        itemStyle:{ color: p => p.data.itemStyle.color } },
+      { name:'HL', type:'line', xAxisIndex:2, yAxisIndex:2,
+        data:dataPoints.map(()=>0), showSymbol:false, lineStyle:{ opacity:0 },
+        markArea:{ silent:true, data:markAreaData } }
+    ],
+    dataZoom: [{ type:'inside', xAxisIndex:[0,1,2], start:zoomStart, end:100 }]
+  };
+}
+
+function renderChart(containerId, srcData, isMatch) {
+  const v = S.viewer;
+  if (v.charts[containerId]) {
+    try { v.charts[containerId].dispose(); } catch{}
+    delete v.charts[containerId];
+  }
+  const el = document.getElementById(containerId);
+  if (!el || !srcData || !srcData.ohlcv) return;
+
+  const pts = ohlcvToArray(srcData.ohlcv);
+  if (!pts.length) return;
+
+  let zoomStart = 0;
+  if (isMatch) {
+    const hlIdx = pts.findIndex(p => p.date === srcData.highlight_start);
+    if (hlIdx > 0) zoomStart = Math.max(0, hlIdx - 40) / pts.length * 100;
+  } else {
+    const hlIdx = pts.findIndex(p => p.date === srcData.highlight_start);
+    if (hlIdx > 0) zoomStart = Math.max(0, hlIdx - 60) / pts.length * 100;
+  }
+
+  const chart = echarts.init(el, null, { renderer:'canvas' });
+  v.charts[containerId] = chart;
+  chart.setOption(buildKLineOption(
+    pts,
+    srcData.highlight_start, srcData.highlight_end,
+    isMatch ? srcData.code : (srcData.code + ' ' + (srcData.name||'')),
+    isMatch ? srcData.similarity : 100,
+    pts[0]?.date,
+    zoomStart
+  ), true);
+  // 确保容器尺寸已稳定后 resize（解决 flex 布局下首次渲染尺寸问题）
+  requestAnimationFrame(() => { try { chart.resize(); } catch{} });
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// Sidebar 折叠
+// ══════════════════════════════════════════════════════════════════════════
+document.getElementById('sb-toggle-btn').addEventListener('click', () => {
+  const sb = document.getElementById('sidebar');
+  const btn = document.getElementById('sb-toggle-btn');
+  const collapsed = sb.classList.toggle('collapsed');
+  btn.textContent = collapsed ? '▶' : '◀';
+  // 延迟后触发图表 resize
+  setTimeout(() => {
+    Object.values(S.viewer.charts).forEach(c => { try { c.resize(); } catch{} });
+  }, 220);
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// 窗口 resize → 图表自适应
+// ══════════════════════════════════════════════════════════════════════════
+window.addEventListener('resize', () => {
+  Object.values(S.viewer.charts).forEach(c => { try { c.resize(); } catch{} });
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// 初始化
+// ══════════════════════════════════════════════════════════════════════════
+async function init() {
+  await loadCatalog();
+  renderSidebar();
+  showView('view-welcome');
+
+  // 键盘快捷键：Ctrl+Z 撤回目录操作
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+      if (document.activeElement.tagName !== 'INPUT' &&
+          document.activeElement.tagName !== 'TEXTAREA') {
+        e.preventDefault();
+        if (S.viewer.reportId && S.viewer.undoStack.length) undoViewerEdit();
+        else if (!S.viewer.reportId && S.catUndoStack.length) undoCatalog();
+      }
+    }
+  });
+
+  // 主进程菜单事件
+  if (window.api && window.api.menu) {
+    window.api.menu.on('menu:importFiles', () => importFiles());
+    window.api.menu.on('menu:importFromFolders', () => importFromFolders());
+  }
+}
+
+init();
+</script>
+</body>
+</html>

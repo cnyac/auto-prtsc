@@ -1,0 +1,248 @@
+const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+let mainWindow;
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 960,
+    minHeight: 640,
+    backgroundColor: '#000000',
+    title: '报告管理工具',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // 开发时取消注释以查看 DevTools:
+  // mainWindow.webContents.openDevTools();
+}
+
+// ── 中文菜单 ───────────────────────────────────────────────────────────────
+function buildMenu() {
+  const template = [
+    {
+      label: '文件',
+      submenu: [
+        {
+          label: '导入报告文件',
+          accelerator: 'CmdOrCtrl+O',
+          click: () => mainWindow.webContents.send('menu:importFiles'),
+        },
+        {
+          label: '从来源文件夹导入',
+          accelerator: 'CmdOrCtrl+Shift+O',
+          click: () => mainWindow.webContents.send('menu:importFromFolders'),
+        },
+        { type: 'separator' },
+        { label: '退出', accelerator: 'CmdOrCtrl+Q', click: () => app.quit() },
+      ],
+    },
+    {
+      label: '编辑',
+      submenu: [
+        { label: '撤销', accelerator: 'CmdOrCtrl+Z', role: 'undo' },
+        { label: '重做', accelerator: 'CmdOrCtrl+Y', role: 'redo' },
+        { type: 'separator' },
+        { label: '剪切', accelerator: 'CmdOrCtrl+X', role: 'cut' },
+        { label: '复制', accelerator: 'CmdOrCtrl+C', role: 'copy' },
+        { label: '粘贴', accelerator: 'CmdOrCtrl+V', role: 'paste' },
+        { label: '全选', accelerator: 'CmdOrCtrl+A', role: 'selectAll' },
+      ],
+    },
+    {
+      label: '视图',
+      submenu: [
+        { label: '重新加载', accelerator: 'CmdOrCtrl+R', role: 'reload' },
+        { label: '强制重新加载', accelerator: 'CmdOrCtrl+Shift+R', role: 'forceReload' },
+        { label: '开发者工具', accelerator: 'F12', role: 'toggleDevTools' },
+        { type: 'separator' },
+        { label: '实际大小', accelerator: 'CmdOrCtrl+0', role: 'resetZoom' },
+        { label: '放大', accelerator: 'CmdOrCtrl+Plus', role: 'zoomIn' },
+        { label: '缩小', accelerator: 'CmdOrCtrl+-', role: 'zoomOut' },
+        { type: 'separator' },
+        { label: '全屏', accelerator: 'F11', role: 'togglefullscreen' },
+      ],
+    },
+    {
+      label: '窗口',
+      submenu: [
+        { label: '最小化', accelerator: 'CmdOrCtrl+M', role: 'minimize' },
+        { label: '关闭', accelerator: 'CmdOrCtrl+W', role: 'close' },
+      ],
+    },
+    {
+      label: '帮助',
+      submenu: [
+        { label: '用户手册', accelerator: 'F1', click: () => openUserManual() },
+        { label: '关于', click: () => showAbout() },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function openUserManual() {
+  const manualPath = path.join(__dirname, '用户手册.html');
+  if (!fs.existsSync(manualPath)) {
+    dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: '用户手册',
+      message: '未找到用户手册文件',
+      detail: manualPath,
+      buttons: ['确定'],
+    });
+    return;
+  }
+  const helpWin = new BrowserWindow({
+    width: 980,
+    height: 760,
+    parent: mainWindow,
+    backgroundColor: '#f5f6fa',
+    title: '用户手册 — 报告管理工具',
+    autoHideMenuBar: true,
+  });
+  helpWin.loadFile(manualPath);
+}
+
+function showAbout() {
+  dialog.showMessageBox(mainWindow, {
+    type: 'info',
+    title: '关于',
+    message: '报告管理工具',
+    detail: '版本 1.0.0\n\n形态匹配报告的本地管理、浏览与编辑平台。\n仅供个人研究使用。',
+    buttons: ['确定'],
+  });
+}
+
+app.whenReady().then(() => {
+  createWindow();
+  buildMenu();
+});
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+
+// ── 目录文件 ───────────────────────────────────────────────────────────────
+function getCatalogPath() {
+  return path.join(app.getPath('userData'), 'report_catalog.json');
+}
+
+// ── IPC: 目录读写 ───────────────────────────────────────────────────────────
+ipcMain.handle('catalog:read', async () => {
+  const p = getCatalogPath();
+  if (!fs.existsSync(p)) return null;
+  try { return JSON.parse(fs.readFileSync(p, 'utf-8')); }
+  catch { return null; }
+});
+
+ipcMain.handle('catalog:write', async (_e, data) => {
+  try {
+    fs.writeFileSync(getCatalogPath(), JSON.stringify(data, null, 2), 'utf-8');
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// ── IPC: 对话框 ──────────────────────────────────────────────────────────────
+ipcMain.handle('dialog:openFolder', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openDirectory'],
+    title: '选择报告文件夹',
+  });
+  return result.canceled ? null : result.filePaths[0];
+});
+
+ipcMain.handle('dialog:openFiles', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile', 'multiSelections'],
+    title: '选择报告文件',
+    filters: [{ name: 'HTML 报告', extensions: ['html'] }],
+  });
+  return result.canceled ? [] : result.filePaths;
+});
+
+ipcMain.handle('dialog:saveFile', async (_e, defaultName, content) => {
+  const result = await dialog.showSaveDialog(mainWindow, {
+    defaultPath: defaultName,
+    filters: [{ name: 'HTML 文件', extensions: ['html'] }],
+    title: '导出 HTML',
+  });
+  if (result.canceled || !result.filePath) return { ok: false };
+  try {
+    fs.writeFileSync(result.filePath, content, 'utf-8');
+    return { ok: true, filePath: result.filePath };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// ── IPC: 文件系统 ─────────────────────────────────────────────────────────────
+ipcMain.handle('fs:scanFolder', async (_e, folderPath) => {
+  if (!fs.existsSync(folderPath)) return { ok: false, error: '路径不存在', files: [] };
+  try {
+    const pattern = /^(\d{8})_([^_]+)_(.+)\.html$/;
+    const files = fs.readdirSync(folderPath)
+      .filter(f => pattern.test(f))
+      .map(filename => {
+        const m = filename.match(pattern);
+        const fullPath = path.join(folderPath, filename);
+        const stat = fs.statSync(fullPath);
+        return {
+          filename,
+          path: fullPath,
+          date: `${m[1].slice(0,4)}-${m[1].slice(4,6)}-${m[1].slice(6,8)}`,
+          code: m[2],
+          name: m[3],
+          mtime: stat.mtimeMs,
+        };
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
+    return { ok: true, files };
+  } catch (e) {
+    return { ok: false, error: e.message, files: [] };
+  }
+});
+
+ipcMain.handle('fs:readFile', async (_e, filePath) => {
+  if (!fs.existsSync(filePath)) return { ok: false, error: '文件不存在' };
+  try {
+    return { ok: true, content: fs.readFileSync(filePath, 'utf-8') };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+ipcMain.handle('fs:writeFile', async (_e, filePath, content) => {
+  try {
+    fs.writeFileSync(filePath, content, 'utf-8');
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+ipcMain.handle('fs:getMtime', async (_e, filePath) => {
+  if (!fs.existsSync(filePath)) return null;
+  try { return fs.statSync(filePath).mtimeMs; }
+  catch { return null; }
+});
+
+ipcMain.handle('fs:exists', async (_e, filePath) => {
+  return fs.existsSync(filePath);
+});
+
+ipcMain.handle('fs:deleteFile', async (_e, filePath) => {
+  if (!fs.existsSync(filePath)) return { ok: true, alreadyGone: true };
+  try {
+    fs.unlinkSync(filePath);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
