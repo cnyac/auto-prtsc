@@ -325,8 +325,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     # 参数验证
-    if args.min_len < 2 or args.max_len > 60 or args.min_len > args.max_len:
-        print("错误：形态长度必须在 2-60 之间，且 min_len <= max_len")
+    if args.min_len < 2 or args.max_len > 150 or args.min_len > args.max_len:
+        print("错误：形态长度必须在 2-150 之间，且 min_len <= max_len")
         sys.exit(1)
 
     # 确保 semi_daily_data 目录存在

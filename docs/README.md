@@ -471,9 +471,24 @@ python update_all.py
 脚本会：
 1. 从 Tushare 拉取 A股今日数据，追加到各只股票的切片文件
 2. 从 yfinance 拉取美股今日数据（如失败自动降级）
-3. 重建宽表（约1~2分钟）
+3. 重建宽表（约7~12分钟）
 
 **注意**：不要在交易日9:30~15:00之间更新，Tushare 当日数据未收盘。
+
+### ⚠️ Claude Code 操作规范（AI 助手专用）
+
+以下是 Claude Code 在此项目中执行更新任务时**必须遵守**的规范：
+
+1. **必须在主项目目录运行脚本**：`D:\git\auto prtsc\`，工作树路径（`.claude\worktrees\...`）没有 `.env` 和数据，在那里运行更新会因找不到 token 而失败。
+
+2. **禁止使用 Monitor 或 run_in_background 运行更新脚本**：这两个工具内部走 bash 执行，PowerShell 语法无法工作，会导致脚本静默失败、无任何输出。
+
+3. **必须用前台 PowerShell 工具执行**，设置 `timeout: 600000`（10分钟）：
+   ```
+   $env:PYTHONIOENCODING = "utf-8" ; Set-Location "D:\git\auto prtsc" ; python update_all.py --market A
+   ```
+
+4. **Tushare 报 `api init error`** 时，首先检查是否在主项目目录运行（`.env` 是否可读），而不是立即怀疑 token 失效。
 
 ---
 

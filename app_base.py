@@ -451,9 +451,9 @@ def create_app(config):
             return jsonify(ErrorMessage.invalid_parameters("code", "", "非空股票代码")), 400
 
         # 参数验证
-        if min_len < 2 or max_len > 60 or min_len > max_len:
+        if min_len < 2 or max_len > 150 or min_len > max_len:
             return jsonify(ErrorMessage.invalid_parameters(
-                "length_range", f"{min_len}-{max_len}", "2 ≤ min_len ≤ max_len ≤ 60"
+                "length_range", f"{min_len}-{max_len}", "2 ≤ min_len ≤ max_len ≤ 150"
             )), 400
 
         if not os.path.exists(config.parquet_file) or not os.path.exists(config.detail_file):

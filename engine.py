@@ -196,8 +196,8 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
     min_len, max_len = length_range
     if min_len < 2:
         raise ValueError(f"最小形态长度不能小于2，当前值：{min_len}")
-    if max_len > 60:
-        raise ValueError(f"最大形态长度不能超过60（避免过拟合），当前值：{max_len}")
+    if max_len > 150:
+        raise ValueError(f"最大形态长度不能超过150（避免过拟合），当前值：{max_len}")
     if min_len > max_len:
         raise ValueError(f"最小长度({min_len})不能大于最大长度({max_len})")
 

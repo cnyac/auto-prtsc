@@ -619,8 +619,8 @@ def api_semi_daily_run():
             return jsonify({"error": "请提供股票代码"}), 400
 
         # 参数验证
-        if min_len < 2 or max_len > 60 or min_len > max_len:
-            return jsonify({"error": "形态长度必须在 2-60 之间，且 min_len <= max_len"}), 400
+        if min_len < 2 or max_len > 150 or min_len > max_len:
+            return jsonify({"error": "形态长度必须在 2-150 之间，且 min_len <= max_len"}), 400
 
         # 调用匹配模块
         from a.semi_daily_match import run_semi_daily_match

@@ -85,6 +85,39 @@ button{cursor:pointer;border:none;outline:none;background:none;color:inherit;fon
 }
 .cat-item:hover .drag-handle{color:#444;}
 .cat-item.drag-over{border-top:2px solid #3b82f6;}
+/* 报告拖到栏目上的左右半区悬浮态 */
+.cat-item.drag-over-move{
+  background:#0e1c33;box-shadow:inset 4px 0 0 #3b82f6;position:relative;
+}
+.cat-item.drag-over-move::after{
+  content:'↪ 转移到此';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  font-size:11px;color:#60a5fa;background:#0b1626;padding:3px 8px;border-radius:4px;
+  border:1px solid #1e3a5f;pointer-events:none;font-weight:600;
+}
+.cat-item.drag-over-copy{
+  background:#0d1f12;box-shadow:inset -4px 0 0 #22c55e;position:relative;
+}
+.cat-item.drag-over-copy::after{
+  content:'＋ 复制到此';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  font-size:11px;color:#4ade80;background:#0a1810;padding:3px 8px;border-radius:4px;
+  border:1px solid #14532d;pointer-events:none;font-weight:600;
+}
+.tl-item[draggable="true"]{cursor:grab;}
+.tl-item[draggable="true"]:active{cursor:grabbing;}
+.tl-item.dragging{opacity:.4;}
+
+/* 外部文件拖入遮罩 */
+#file-drop-overlay{
+  position:fixed;inset:0;background:rgba(15,23,42,.75);display:none;
+  z-index:9999;pointer-events:none;
+  align-items:center;justify-content:center;flex-direction:column;gap:18px;
+  border:3px dashed #3b82f6;
+}
+#file-drop-overlay.show{display:flex;}
+#file-drop-overlay .fdo-icon{font-size:64px;}
+#file-drop-overlay .fdo-title{color:#fff;font-size:20px;font-weight:700;letter-spacing:1px;}
+#file-drop-overlay .fdo-hint{color:#94a3b8;font-size:13px;line-height:1.6;text-align:center;max-width:420px;}
+.cat-item.drag-over-file{background:#0e1c33;box-shadow:inset 0 0 0 2px #3b82f6;}
 .cat-item .cat-name{
   flex:1;padding:8px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   color:#cbd5e1;font-size:13px;
@@ -219,6 +252,16 @@ button{cursor:pointer;border:none;outline:none;background:none;color:inherit;fon
 }
 .v-undo-btn:hover:not(:disabled){background:#292217;border-color:#fbbf24;}
 .v-undo-btn:disabled{opacity:.35;cursor:not-allowed;}
+.v-undo-all{
+  display:none;padding:7px 14px;background:#3b0d0d;border:2px solid #dc2626;border-radius:6px;
+  color:#fecaca;font-size:12px;font-weight:700;letter-spacing:.5px;transition:all .15s;
+  box-shadow:0 0 0 0 rgba(220,38,38,.4);animation:undoAllPulse 1.8s ease-in-out infinite;
+}
+.v-undo-all:hover{background:#5b1414;border-color:#ef4444;color:#fff;}
+@keyframes undoAllPulse{
+  0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.35);}
+  50%{box-shadow:0 0 0 6px rgba(220,38,38,0);}
+}
 .v-save-as{
   padding:6px 14px;background:#14532d;border:1px solid #166534;border-radius:5px;
   color:#4ade80;font-size:12px;transition:all .15s;
@@ -402,6 +445,15 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
 </style>
 </head>
 <body>
+<div id="file-drop-overlay">
+  <div class="fdo-icon">📥</div>
+  <div class="fdo-title">拖入 HTML 报告文件</div>
+  <div class="fdo-hint">
+    放到左侧栏目项 → 导入到该栏目<br>
+    放到中央时间轴 → 导入到当前栏目<br>
+    <span style="color:#475569;">文件名需符合 YYYYMMDD_代码_名称.html，其他文件会被自动跳过</span>
+  </div>
+</div>
 <div id="app">
 
   <!-- ════════════ SIDEBAR ════════════ -->
@@ -460,6 +512,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
         <div class="viewer-title" id="v-title"></div>
         <span class="v-undo-info" id="v-undo-info">撤回 0/20</span>
         <button class="v-undo-btn" id="v-undo-btn" onclick="undoViewerEdit()" disabled>↩ 撤回</button>
+        <button class="v-undo-all" id="v-undo-all-btn" onclick="undoAllInheritedEdits()" title="一次性撤销所有未保存的删除，恢复到原始报告">⟲ 全部撤回到原始</button>
         <button class="v-save-as" id="v-save-as-btn" onclick="saveReportAs()" title="导出当前编辑后的版本到新文件，原文件和管理工具不变">📤 导出 HTML</button>
         <button class="v-overwrite" id="v-overwrite-btn" onclick="overwriteReport()">⬆ 覆盖保存</button>
       </div>
@@ -555,16 +608,17 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
   </div>
   <div class="dlg-body">
     <div id="dlg-remove-report-name" style="margin-bottom:14px;color:#cbd5e1;font-size:13px;line-height:1.5;"></div>
+    <div id="dlg-remove-report-cats" style="margin-bottom:10px;color:#94a3b8;font-size:12px;"></div>
     <div style="color:#94a3b8;font-size:12px;line-height:1.8;">
       请选择移除方式：<br>
-      <span style="color:#cbd5e1;font-weight:600;">仅从分类移除</span>：保留磁盘文件，仅删除导入记录与备注/编辑记录。<br>
-      <span style="color:#f87171;font-weight:600;">彻底删除</span>：同时删除磁盘上的报告文件，<strong>此操作不可恢复</strong>。
+      <span style="color:#cbd5e1;font-weight:600;">从当前栏目移除</span>：仅把它从本栏目踢出；若它还在其他栏目，依然保留；编辑/备注记录保留。<br>
+      <span style="color:#f87171;font-weight:600;">彻底删除</span>：从所有栏目移除，并删除磁盘上的报告文件，<strong>此操作不可恢复</strong>。
     </div>
   </div>
   <div class="dlg-footer">
     <button class="btn-secondary" onclick="document.getElementById('dlg-remove-report').close()">取消</button>
     <div class="dlg-remove-options">
-      <button class="btn-secondary" onclick="confirmRemoveReport(false)">仅从分类移除</button>
+      <button class="btn-secondary" onclick="confirmRemoveReport(false)">从当前栏目移除</button>
       <button class="btn-danger" onclick="confirmRemoveReport(true)">彻底删除（含磁盘文件）</button>
     </div>
   </div>
@@ -613,11 +667,13 @@ const S = {
     currentMatch: 0,
     deleted: new Set(),   // 当前已删除的匹配索引集合
     undoStack: [],        // 每步快照：Set的数组快照（[...set]）
+    hasInheritedDraft: false, // 打开时即带未保存草稿 → 显示「全部撤回到原始」按钮
+    currentCatId: null,   // 打开时所处栏目（用于备注绑定，多栏目模型）
     charts: {},           // echarts实例
   },
 
   ctx: { catId: null },   // 右键菜单状态
-  drag: { catId: null },  // 拖拽状态
+  drag: { catId: null, type: null, reportId: null, fromCatId: null },  // 拖拽状态：type=category|report
   importState: {          // 导入对话框状态
     activeFolderId: null,
     filesByFolder: {},    // folderId -> [{filename,path,date,code,name,mtime}]
@@ -762,7 +818,7 @@ async function undoCatalog() {
 
 function getDefaultCatalog() {
   return {
-    version: 2,
+    version: 3,
     categories: DEFAULT_CATS.map((name, i) => ({ id: uid(), name, order: i })),
     sourceFolders: [],
     reports: {},
@@ -770,11 +826,39 @@ function getDefaultCatalog() {
   };
 }
 
+// 数据迁移：v2(categoryId 字符串) → v3(categoryIds 数组)
+function migrateCatalog(cat) {
+  if (!cat.notes) cat.notes = {};
+  let migrated = 0;
+  Object.values(cat.reports || {}).forEach(r => {
+    if (!Array.isArray(r.categoryIds)) {
+      r.categoryIds = r.categoryId ? [r.categoryId] : [];
+      delete r.categoryId;
+      migrated++;
+    }
+  });
+  // 清理 categoryIds 中已不存在的栏目 id（孤儿在 Task 3 处理）
+  const validCats = new Set((cat.categories || []).map(c => c.id));
+  Object.values(cat.reports || {}).forEach(r => {
+    r.categoryIds = (r.categoryIds || []).filter(id => validCats.has(id));
+  });
+  cat.version = 3;
+  if (migrated > 0) console.log(`[migrate] v2→v3: ${migrated} 份报告升级为多栏目`);
+  return cat;
+}
+
+// 安全访问报告所属栏目（始终返回数组）
+function getReportCats(r) {
+  if (!r) return [];
+  if (Array.isArray(r.categoryIds)) return r.categoryIds;
+  if (r.categoryId) return [r.categoryId];
+  return [];
+}
+
 async function loadCatalog() {
   let cat = await api.catalog.read();
   if (!cat) cat = getDefaultCatalog();
-  if (!cat.notes) cat.notes = {};   // 兼容旧版本
-  S.catalog = cat;
+  S.catalog = migrateCatalog(cat);
 }
 
 // ── 备注：防抖保存 ───────────────────────────────────────────────────────
@@ -799,7 +883,10 @@ function onNoteInput(textarea) {
 function onViewerNoteInput(textarea) {
   const r = S.catalog.reports[S.viewer.reportId];
   if (!r) return;
-  scheduleNoteSave(r.categoryId, r.date, textarea.value);
+  // 多栏目模型：备注按「当前打开的栏目 + 日期」绑定（用户决策：备注保持栏目+日期绑定，不跨栏目同步）
+  const catId = S.viewer.currentCatId || getReportCats(r)[0];
+  if (!catId) return;
+  scheduleNoteSave(catId, r.date, textarea.value);
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -822,11 +909,26 @@ function renderFolderList() {
   `).join('');
 }
 
+const ORPHAN_CAT_ID = '__orphan__';
+
+function countOrphans() {
+  return Object.values(S.catalog.reports || {}).filter(r => getReportCats(r).length === 0).length;
+}
+
 function renderCatList() {
   const cats = sortedCats();
   const reportCounts = countReportsByCat();
   const el = document.getElementById('cat-list');
-  el.innerHTML = cats.map(c => {
+  const orphans = countOrphans();
+  const orphanItem = orphans > 0 ? `
+      <div class="cat-item cat-orphan ${S.selectedCatId === ORPHAN_CAT_ID ? 'active' : ''}" data-id="${ORPHAN_CAT_ID}"
+        onclick="selectCategory('${ORPHAN_CAT_ID}')"
+        title="所属栏目被删除后保留下来的报告">
+        <span class="drag-handle" style="visibility:hidden;">⠿</span>
+        <span class="cat-name">📥 未归类</span>
+        <span class="cat-badge" style="background:#3b0d0d;color:#fca5a5;">${orphans}</span>
+      </div>` : '';
+  el.innerHTML = orphanItem + cats.map(c => {
     const cnt = reportCounts[c.id] || 0;
     const active = S.selectedCatId === c.id ? 'active' : '';
     return `
@@ -854,7 +956,7 @@ function sortedCats() {
 function countReportsByCat() {
   const counts = {};
   Object.values(S.catalog.reports || {}).forEach(r => {
-    if (r.categoryId) counts[r.categoryId] = (counts[r.categoryId] || 0) + 1;
+    getReportCats(r).forEach(cid => { counts[cid] = (counts[cid] || 0) + 1; });
   });
   return counts;
 }
@@ -905,26 +1007,116 @@ async function deleteCategory(id) {
   if (!ok) return;
   snapshotCatalog();
   S.catalog.categories = S.catalog.categories.filter(c => c.id !== id);
+  // 多栏目模型：从所有报告的 categoryIds 中移除此 cat，不级联删除报告对象
+  // 删完后变成孤儿的报告由 Task 3「未归类」视图接管
   Object.values(S.catalog.reports).forEach(r => {
-    if (r.categoryId === id) delete S.catalog.reports[r.id];
+    r.categoryIds = getReportCats(r).filter(cid => cid !== id);
   });
   if (S.selectedCatId === id) { S.selectedCatId = null; showView('view-welcome'); }
   await saveCatalog();
   renderSidebar();
 }
 
-// ── 拖拽排序 ──────────────────────────────────────────────────────────────
-function onDragStart(e, catId) { S.drag.catId = catId; e.dataTransfer.effectAllowed = 'move'; }
+// ── 拖拽：栏目排序 + 报告跨栏目移动/复制 ──────────────────────────────────
+function onDragStart(e, catId) {
+  S.drag.type = 'category';
+  S.drag.catId = catId;
+  S.drag.reportId = null;
+  S.drag.fromCatId = null;
+  e.dataTransfer.effectAllowed = 'move';
+  try { e.dataTransfer.setData('text/plain', 'category:' + catId); } catch{}
+}
+
+function onReportDragStart(e, reportId, fromCatId) {
+  e.stopPropagation();
+  S.drag.type = 'report';
+  S.drag.reportId = reportId;
+  S.drag.fromCatId = fromCatId;
+  S.drag.catId = null;
+  e.dataTransfer.effectAllowed = 'copyMove';
+  try { e.dataTransfer.setData('text/plain', 'report:' + reportId); } catch{}
+  e.currentTarget.classList.add('dragging');
+}
+
+function onReportDragEnd(e) {
+  e.currentTarget.classList.remove('dragging');
+  S.drag.type = null;
+  S.drag.reportId = null;
+  S.drag.fromCatId = null;
+}
+
+function _clearCatDragHover() {
+  document.querySelectorAll('.cat-item').forEach(el => {
+    el.classList.remove('drag-over', 'drag-over-move', 'drag-over-copy');
+  });
+}
+
 function onDragOver(e, catId) {
+  // 外部文件拖入：标记目标栏目高亮，window 级 drop 会处理实际导入
+  if (onCatItemDragOverWithFiles(e, catId)) return;
+  // 未归类不可作为放置目标
+  if (catId === ORPHAN_CAT_ID) return;
+  if (S.drag.type === 'report') {
+    // 不能拖回自己来源栏目
+    if (catId === S.drag.fromCatId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copyMove';
+    _clearCatDragHover();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const isCopy = (e.clientX - rect.left) > rect.width / 2;
+    // 从未归类拖出时统一视为「转移」，不区分左右
+    const fromOrphan = S.drag.fromCatId === ORPHAN_CAT_ID || !S.drag.fromCatId;
+    e.currentTarget.classList.add(fromOrphan ? 'drag-over-move' : (isCopy ? 'drag-over-copy' : 'drag-over-move'));
+    return;
+  }
+  // 栏目排序
   if (catId === S.drag.catId) return;
   e.preventDefault();
-  document.querySelectorAll('.cat-item').forEach(el => el.classList.remove('drag-over'));
+  _clearCatDragHover();
   e.currentTarget.classList.add('drag-over');
 }
-function onDragLeave(e) { e.currentTarget.classList.remove('drag-over'); }
+
+function onDragLeave(e) {
+  e.currentTarget.classList.remove('drag-over', 'drag-over-move', 'drag-over-copy', 'drag-over-file');
+}
+
 async function onDrop(e, targetId) {
   e.preventDefault();
-  document.querySelectorAll('.cat-item').forEach(el => el.classList.remove('drag-over'));
+
+  if (S.drag.type === 'report') {
+    _clearCatDragHover();
+    const reportId = S.drag.reportId;
+    const fromCatId = S.drag.fromCatId;
+    if (!reportId || targetId === ORPHAN_CAT_ID || targetId === fromCatId) {
+      S.drag.type = null; S.drag.reportId = null; S.drag.fromCatId = null;
+      return;
+    }
+    const r = S.catalog.reports[reportId];
+    if (!r) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const isCopy = (e.clientX - rect.left) > rect.width / 2;
+    const fromOrphan = fromCatId === ORPHAN_CAT_ID || !fromCatId;
+    snapshotCatalog();
+    const cats = new Set(getReportCats(r));
+    cats.add(targetId);
+    if (!fromOrphan && !isCopy) cats.delete(fromCatId);   // 转移：移除来源栏目
+    r.categoryIds = [...cats];
+    await saveCatalog();
+    renderSidebar();
+    renderTimeline(S.selectedCatId);
+    const targetCat = S.catalog.categories.find(c => c.id === targetId);
+    const targetName = targetCat ? targetCat.name : targetId;
+    if (fromOrphan) {
+      toast(`已归类到「${targetName}」`, 'ok');
+    } else {
+      toast(isCopy ? `已复制到「${targetName}」` : `已转移到「${targetName}」`, 'ok');
+    }
+    S.drag.type = null; S.drag.reportId = null; S.drag.fromCatId = null;
+    return;
+  }
+
+  // 栏目排序
+  _clearCatDragHover();
   if (!S.drag.catId || S.drag.catId === targetId) return;
   snapshotCatalog();
   const cats = sortedCats();
@@ -986,17 +1178,23 @@ function selectCategory(id) {
 }
 
 function renderTimeline(catId) {
+  const isOrphan = catId === ORPHAN_CAT_ID;
   const cat = S.catalog.categories.find(c => c.id === catId);
-  document.getElementById('tl-cat-title').textContent = cat ? cat.name : '';
+  document.getElementById('tl-cat-title').textContent = isOrphan ? '📥 未归类' : (cat ? cat.name : '');
 
   const reports = Object.values(S.catalog.reports || {})
-    .filter(r => r.categoryId === catId)
+    .filter(r => isOrphan ? getReportCats(r).length === 0 : getReportCats(r).includes(catId))
     .sort((a,b) => (b.date||'').localeCompare(a.date||''));
 
   const body = document.getElementById('timeline-body');
 
   if (!reports.length) {
-    body.innerHTML = `
+    body.innerHTML = isOrphan ? `
+      <div class="empty-cat">
+        <div class="e-icon">📥</div>
+        <div class="e-title">未归类列表为空</div>
+        <div class="e-sub">当某个栏目被删除而其下报告不属于任何其他栏目时，会落到此处</div>
+      </div>` : `
       <div class="empty-cat">
         <div class="e-icon">📂</div>
         <div class="e-title">栏目暂无报告</div>
@@ -1010,9 +1208,18 @@ function renderTimeline(catId) {
   }
 
   const groups = groupByDay(reports);
-  const notes = (S.catalog.notes || {})[catId] || {};
+  const notes = isOrphan ? {} : ((S.catalog.notes || {})[catId] || {});
   body.innerHTML = groups.map(([date, reps]) => {
     const noteText = notes[date] || '';
+    const notesPanel = isOrphan ? `
+          <div class="tl-notes" style="opacity:.4;pointer-events:none;">
+            <div class="tl-notes-label" style="color:#475569;">备注按栏目+日期绑定，未归类不可记录</div>
+          </div>` : `
+          <div class="tl-notes">
+            <div class="tl-notes-label">📝 当日备注</div>
+            <textarea class="tl-notes-input" data-cat="${catId}" data-date="${date}"
+              oninput="onNoteInput(this)" placeholder="记录这天的复盘思考、市场观察、操作要点…">${escapeHtml(noteText)}</textarea>
+          </div>`;
     return `
       <div class="tl-group">
         <div class="tl-group-label">${formatDayLabel(date)}  <span style="font-weight:400;color:#334155;">${reps.length} 份</span></div>
@@ -1020,11 +1227,7 @@ function renderTimeline(catId) {
           <div class="tl-reports">
             ${reps.map(r => renderTimelineItem(r)).join('')}
           </div>
-          <div class="tl-notes">
-            <div class="tl-notes-label">📝 当日备注</div>
-            <textarea class="tl-notes-input" data-cat="${catId}" data-date="${date}"
-              oninput="onNoteInput(this)" placeholder="记录这天的复盘思考、市场观察、操作要点…">${escapeHtml(noteText)}</textarea>
-          </div>
+          ${notesPanel}
         </div>
       </div>`;
   }).join('');
@@ -1033,8 +1236,13 @@ function renderTimeline(catId) {
 function renderTimelineItem(r) {
   const [icon, label, cls] = STATUS_LABEL[r.syncStatus] || STATUS_LABEL.synced;
   const editCnt = r.edits && r.edits.deletedMatchIndices ? r.edits.deletedMatchIndices.length : 0;
+  const fromCatId = S.selectedCatId || '';
   return `
-    <div class="tl-item" onclick="openReport('${r.id}')">
+    <div class="tl-item" onclick="openReport('${r.id}')"
+      draggable="true"
+      ondragstart="onReportDragStart(event,'${r.id}','${fromCatId}')"
+      ondragend="onReportDragEnd(event)"
+      title="拖到左侧栏目 = 转移 / 复制（按落点左右半区）">
       <span class="tl-date">${r.date||''}</span>
       <span class="tl-code">${r.code||''}</span>
       <span class="tl-name">${r.name||''}</span>
@@ -1055,6 +1263,32 @@ function removeReport(id) {
   document.getElementById('dlg-remove-report-name').innerHTML =
     `📄 <strong>${escapeHtml(r.name)}</strong> <span style="color:#475569;">(${escapeHtml(r.code)})</span>` +
     `<br><span style="color:#475569;font-size:11px;">${escapeHtml(r.sourcePath)}</span>`;
+  // 列出此报告所在的所有栏目
+  const cats = getReportCats(r);
+  const catNames = cats
+    .map(cid => (S.catalog.categories.find(c => c.id === cid) || {}).name)
+    .filter(Boolean);
+  const inOrphan = S.selectedCatId === ORPHAN_CAT_ID;
+  let txt;
+  if (inOrphan) {
+    txt = `此报告当前未属于任何栏目（未归类）。<br><span style="color:#fbbf24;">「从当前栏目移除」对它无意义，请选择彻底删除，或拖到栏目中归类。</span>`;
+  } else {
+    const otherCount = catNames.length - (cats.includes(S.selectedCatId) ? 1 : 0);
+    txt = `此报告当前在 <strong>${catNames.length}</strong> 个栏目中：<span style="color:#cbd5e1;">${catNames.map(escapeHtml).join('、')}</span>`;
+    if (otherCount > 0) {
+      txt += `<br><span style="color:#4ade80;">「从当前栏目移除」后，它仍会保留在其他 ${otherCount} 个栏目。</span>`;
+    } else {
+      txt += `<br><span style="color:#fbbf24;">这是它唯一所在的栏目。移除后将变成「未归类」。</span>`;
+    }
+  }
+  document.getElementById('dlg-remove-report-cats').innerHTML = txt;
+  // 未归类视图下禁用「从当前栏目移除」按钮
+  const removeBtn = document.querySelector('#dlg-remove-report .dlg-remove-options .btn-secondary');
+  if (removeBtn) {
+    removeBtn.disabled = inOrphan;
+    removeBtn.style.opacity = inOrphan ? '.35' : '';
+    removeBtn.style.cursor = inOrphan ? 'not-allowed' : '';
+  }
   document.getElementById('dlg-remove-report').showModal();
 }
 
@@ -1078,34 +1312,59 @@ async function confirmRemoveReport(deleteDisk) {
       toast('删除磁盘文件失败：' + (res.error || ''), 'err');
       return;
     }
+    snapshotCatalog();
+    delete S.catalog.reports[id];
+  } else {
+    // 仅从当前栏目移除
+    snapshotCatalog();
+    r.categoryIds = getReportCats(r).filter(cid => cid !== S.selectedCatId);
   }
 
-  snapshotCatalog();
-  delete S.catalog.reports[id];
   await saveCatalog();
   renderSidebar();
   renderTimeline(S.selectedCatId);
-  toast(deleteDisk ? '已删除（含磁盘文件）' : '已从分类移除', 'ok');
+  toast(deleteDisk ? '已删除（含磁盘文件）' : '已从本栏目移除', 'ok');
 }
 
 // ── 导入：直接选文件 ──────────────────────────────────────────────────────
 async function importFiles() {
   const paths = await api.dialog.openFiles();
   if (!paths.length) return;
-  let imported = 0, dupes = 0;
+  const r = await importPaths(paths, S.selectedCatId);
+  if (!r.imported && !r.linked && !r.dupes) return;
+  const msg = [
+    r.imported && `导入 ${r.imported} 份`,
+    r.linked && `${r.linked} 份加入本栏目`,
+    r.dupes && `${r.dupes} 份已存在`,
+  ].filter(Boolean).join('，');
+  toast(msg, (r.imported + r.linked) > 0 ? 'ok' : 'info');
+}
+
+// 共用导入逻辑：把一批文件路径导入到指定栏目
+// 返回 { imported: 新建报告数, linked: 已存在但加入本栏目, dupes: 已在本栏目跳过, invalid: 格式错误 }
+async function importPaths(paths, targetCatId) {
+  if (!targetCatId) { toast('请先选择目标栏目', 'info'); return { imported: 0, linked: 0, dupes: 0, invalid: 0 }; }
+  let imported = 0, linked = 0, dupes = 0, invalid = 0;
   snapshotCatalog();
+  const pattern = /^(\d{8})_([^_]+)_(.+)\.html$/;
   for (const p of paths) {
+    if (!/\.html$/i.test(p)) { invalid++; continue; }
     const filename = p.split(/[/\\]/).pop();
     const existing = Object.values(S.catalog.reports).find(r => r.sourcePath === p);
-    if (existing) { dupes++; continue; }
-    const pattern = /^(\d{8})_([^_]+)_(.+)\.html$/;
+    if (existing) {
+      const cats = getReportCats(existing);
+      if (cats.includes(targetCatId)) { dupes++; continue; }
+      existing.categoryIds = [...cats, targetCatId];
+      linked++;
+      continue;
+    }
     const m = filename.match(pattern);
     const mtime = await api.fs.getMtime(p);
     const id = uid();
     S.catalog.reports[id] = {
       id, filename,
       sourcePath: p,
-      categoryId: S.selectedCatId,
+      categoryIds: [targetCatId],
       date: m ? `${m[1].slice(0,4)}-${m[1].slice(4,6)}-${m[1].slice(6,8)}` : '',
       code: m ? m[2] : filename,
       name: m ? m[3].replace(/\.html$/, '') : filename,
@@ -1116,12 +1375,12 @@ async function importFiles() {
     };
     imported++;
   }
-  if (!imported && !dupes) return;
-  await saveCatalog();
-  renderSidebar();
-  renderTimeline(S.selectedCatId);
-  const msg = [imported && `导入 ${imported} 份`, dupes && `${dupes} 份重复跳过`].filter(Boolean).join('，');
-  toast(msg, imported > 0 ? 'ok' : 'info');
+  if (imported || linked) {
+    await saveCatalog();
+    renderSidebar();
+    renderTimeline(S.selectedCatId);
+  }
+  return { imported, linked, dupes, invalid };
 }
 
 // ── 导入：从来源文件夹 ────────────────────────────────────────────────────
@@ -1142,7 +1401,16 @@ async function importFromFolders() {
 
 function renderImportDialog() {
   const folders = S.catalog.sourceFolders || [];
-  const imported = new Set(Object.values(S.catalog.reports).map(r => r.sourcePath));
+  // 多栏目模型：只有「已在当前栏目」才视为重复禁用；
+  // 已存在但不在当前栏目的文件允许勾选 → 导入时会把当前 catId 加进 categoryIds
+  const inCurrentCat = new Set();
+  Object.values(S.catalog.reports).forEach(r => {
+    if (getReportCats(r).includes(S.selectedCatId)) inCurrentCat.add(r.sourcePath);
+  });
+  const inOtherCat = new Set();
+  Object.values(S.catalog.reports).forEach(r => {
+    if (!inCurrentCat.has(r.sourcePath)) inOtherCat.add(r.sourcePath);
+  });
 
   // tabs
   document.getElementById('import-tabs').innerHTML = folders.map(f => `
@@ -1162,16 +1430,18 @@ function renderImportDialog() {
   }
 
   listEl.innerHTML = files.map(f => {
-    const isDup = imported.has(f.path);
+    const inCur = inCurrentCat.has(f.path);
+    const inOther = !inCur && inOtherCat.has(f.path);
     return `
       <div class="import-file-item">
         <input type="checkbox" class="import-chk" data-path="${f.path}" data-folder="${S.importState.activeFolderId}"
           data-filename="${f.filename}" data-date="${f.date}" data-code="${f.code}" data-name="${f.name}"
-          data-mtime="${f.mtime}" ${isDup ? 'disabled' : ''}>
+          data-mtime="${f.mtime}" ${inCur ? 'disabled' : ''}>
         <span class="import-file-date">${f.date}</span>
         <span class="import-file-code">${f.code}</span>
         <span class="import-file-name">${f.name}</span>
-        ${isDup ? '<span class="import-file-dup">已导入</span>' : ''}
+        ${inCur ? '<span class="import-file-dup">已在本栏目</span>' : ''}
+        ${inOther ? '<span class="import-file-dup" style="color:#60a5fa;border-color:#1e3a5f;background:#0e1c33;">勾选可加入本栏目</span>' : ''}
       </div>`;
   }).join('');
 
@@ -1203,13 +1473,24 @@ async function confirmImport() {
   if (!checked.length) { toast('请先选择要导入的报告', 'info'); return; }
   document.getElementById('dlg-import').close();
   snapshotCatalog();
+  let imported = 0, linked = 0;
   for (const chk of checked) {
+    const p = chk.dataset.path;
+    const existing = Object.values(S.catalog.reports).find(r => r.sourcePath === p);
+    if (existing) {
+      const cats = getReportCats(existing);
+      if (!cats.includes(S.selectedCatId)) {
+        existing.categoryIds = [...cats, S.selectedCatId];
+        linked++;
+      }
+      continue;
+    }
     const id = uid();
     S.catalog.reports[id] = {
       id,
       filename: chk.dataset.filename,
-      sourcePath: chk.dataset.path,
-      categoryId: S.selectedCatId,
+      sourcePath: p,
+      categoryIds: [S.selectedCatId],
       date: chk.dataset.date,
       code: chk.dataset.code,
       name: chk.dataset.name,
@@ -1218,19 +1499,23 @@ async function confirmImport() {
       edits: { deletedMatchIndices: [] },
       syncStatus: 'synced',
     };
+    imported++;
   }
   await saveCatalog();
   renderSidebar();
   renderTimeline(S.selectedCatId);
-  toast(`已导入 ${checked.length} 份报告`, 'ok');
+  const msg = [imported && `新建 ${imported} 份`, linked && `${linked} 份加入本栏目`].filter(Boolean).join('，');
+  toast(msg || '无变化', (imported + linked) > 0 ? 'ok' : 'info');
 }
 
 // ══════════════════════════════════════════════════════════════════════════
 // 报告查看器
 // ══════════════════════════════════════════════════════════════════════════
-async function openReport(reportId) {
+async function openReport(reportId, catId) {
   const r = S.catalog.reports[reportId];
   if (!r) return;
+  // 记录打开时所处的栏目（用于备注绑定）；不传则用当前选中栏目；都没有就取报告所属第一个
+  S.viewer.currentCatId = catId || S.selectedCatId || getReportCats(r)[0] || null;
 
   // 检查源文件是否存在
   const exists = await api.fs.exists(r.sourcePath);
@@ -1265,11 +1550,14 @@ async function openReport(reportId) {
   v.data = data;
   v.htmlContent = res.content;
   v.currentMatch = 0;
-  v.deleted = new Set(r.edits.deletedMatchIndices || []);
+  const draftDeleted = r.edits.deletedMatchIndices || [];
+  v.deleted = new Set(draftDeleted);
   v.undoStack = [];
+  v.hasInheritedDraft = draftDeleted.length > 0;   // 进入时即有未保存草稿，启用「全部撤回」按钮
 
-  // 填充当日备注
-  const notes = (S.catalog.notes || {})[r.categoryId] || {};
+  // 填充当日备注（按当前打开的栏目 + 日期取）
+  const noteCatId = S.viewer.currentCatId;
+  const notes = (S.catalog.notes || {})[noteCatId] || {};
   document.getElementById('v-notes-input').value = notes[r.date] || '';
 
   // 销毁旧图表
@@ -1416,6 +1704,32 @@ function deleteMatch(rawIndex, e) {
   updateSaveBtn();
 }
 
+function undoAllInheritedEdits() {
+  const v = S.viewer;
+  const r = S.catalog.reports[v.reportId];
+  if (!r) return;
+  const n = (r.edits.deletedMatchIndices || []).length;
+  if (n === 0) return;
+  if (!confirm(`将撤销 ${n} 处删除，恢复到原始报告，确定？`)) return;
+
+  // 把当前 deleted 当作一次性快照塞入 undo 栈，方便后续 ↩ 再次撤回（恢复到撤销前）
+  v.undoStack.push([...v.deleted]);
+  if (v.undoStack.length > MAX_UNDO) v.undoStack.shift();
+
+  v.deleted = new Set();
+  v.hasInheritedDraft = false;
+  renderTags();
+  const actives = getActiveMatches();
+  if (actives.length > 0) {
+    const cur = actives.find(({i}) => i === v.currentMatch) ? v.currentMatch : actives[0].i;
+    switchViewerMatch(cur);
+  }
+  persistViewerEdits();
+  updateUndoBtn();
+  updateSaveBtn();
+  toast(`已撤销 ${n} 处删除，恢复原始报告`, 'ok');
+}
+
 function undoViewerEdit() {
   const v = S.viewer;
   if (!v.undoStack.length) return;
@@ -1433,9 +1747,15 @@ function undoViewerEdit() {
 }
 
 function updateUndoBtn() {
-  const n = S.viewer.undoStack.length;
+  const v = S.viewer;
+  const n = v.undoStack.length;
   document.getElementById('v-undo-info').textContent = `撤回 ${n}/${MAX_UNDO}`;
   document.getElementById('v-undo-btn').disabled = n === 0;
+  // 「全部撤回到原始」仅在进入时带草稿、且仍有删除未撤完时显示
+  const r = S.catalog.reports[v.reportId];
+  const remaining = r && r.edits ? (r.edits.deletedMatchIndices || []).length : 0;
+  const showAll = v.hasInheritedDraft && remaining > 0;
+  document.getElementById('v-undo-all-btn').style.display = showAll ? 'inline-block' : 'none';
 }
 
 function updateSaveBtn() {
@@ -1700,10 +2020,96 @@ window.addEventListener('resize', () => {
 // ══════════════════════════════════════════════════════════════════════════
 // 初始化
 // ══════════════════════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════════════════════════════════
+// 外部文件拖入（OS → 应用窗口）
+// ══════════════════════════════════════════════════════════════════════════
+function _isFileDrag(e) {
+  return e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+}
+
+function setupExternalFileDrop() {
+  const overlay = document.getElementById('file-drop-overlay');
+  let dragDepth = 0;   // 计数解决 dragenter/leave 子元素抖动
+
+  window.addEventListener('dragenter', e => {
+    if (!_isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    overlay.classList.add('show');
+  });
+  window.addEventListener('dragover', e => {
+    if (!_isFileDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+  window.addEventListener('dragleave', e => {
+    if (!_isFileDrag(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) overlay.classList.remove('show');
+  });
+  window.addEventListener('drop', async e => {
+    if (!_isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    overlay.classList.remove('show');
+    _clearCatDragHover();
+    // 路由：若 drop 命中侧栏目 cat-item，则导入到该栏目；否则导入到当前选中栏目
+    let targetCatId = S.selectedCatId;
+    const hit = e.target.closest && e.target.closest('.cat-item');
+    if (hit && hit.dataset.id && hit.dataset.id !== ORPHAN_CAT_ID) {
+      targetCatId = hit.dataset.id;
+    }
+    if (!targetCatId || targetCatId === ORPHAN_CAT_ID) {
+      toast('请先在左侧选择一个栏目，再拖入文件', 'info');
+      return;
+    }
+    const files = Array.from(e.dataTransfer.files || []);
+    if (!files.length) return;
+    const pattern = /^(\d{8})_([^_]+)_(.+)\.html$/;
+    const htmlPaths = [];
+    let invalidExt = 0, invalidName = 0;
+    for (const f of files) {
+      const p = f.path;
+      if (!p) continue;
+      if (!/\.html$/i.test(p)) { invalidExt++; continue; }
+      const fn = p.split(/[/\\]/).pop();
+      if (!pattern.test(fn)) { invalidName++; continue; }
+      htmlPaths.push(p);
+    }
+    if (!htmlPaths.length) {
+      toast(`无可导入文件（${invalidExt} 非 HTML、${invalidName} 命名不符）`, 'info');
+      return;
+    }
+    const r = await importPaths(htmlPaths, targetCatId);
+    const targetCat = S.catalog.categories.find(c => c.id === targetCatId);
+    const targetName = targetCat ? targetCat.name : targetCatId;
+    const parts = [
+      r.imported && `新建 ${r.imported}`,
+      r.linked && `加入 ${r.linked}`,
+      r.dupes && `已存在 ${r.dupes}`,
+      (invalidExt + invalidName) && `跳过 ${invalidExt + invalidName} 格式错`,
+    ].filter(Boolean);
+    toast(`→「${targetName}」：${parts.join('，')}`, (r.imported + r.linked) > 0 ? 'ok' : 'info');
+  });
+}
+
+// 在 cat-item 的 dragover/drop 中识别外部文件，避免被报告/栏目逻辑误处理
+// （window 级 drop 会兜底处理；此处只负责视觉高亮）
+function onCatItemDragOverWithFiles(e, catId) {
+  if (catId === ORPHAN_CAT_ID) return false;
+  if (!_isFileDrag(e)) return false;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  _clearCatDragHover();
+  e.currentTarget.classList.add('drag-over-file');
+  return true;
+}
+
 async function init() {
   await loadCatalog();
   renderSidebar();
   showView('view-welcome');
+  setupExternalFileDrop();
 
   // 键盘快捷键：Ctrl+Z 撤回目录操作
   document.addEventListener('keydown', e => {

@@ -145,7 +145,28 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - `a/update.py` 的 `index_daily` fallback 已支持非 sh/sz 格式：文件名即 ts_code
 - 已纳入 16 只主流国证行业指数（980016~980112.CNI），日常 `python a/update.py` 自动更新
 
-## 7. ETF 权重监控功能目标
+## 7. Claude Code 运行环境约束（必读）
+
+### 项目根目录
+- **主项目目录**：`D:\git\auto prtsc\`
+- **工作树路径**（`.claude\worktrees\...`）与主目录**不共享数据**，切勿在工作树路径运行更新脚本
+- 所有数据文件（`quant_data/`、`.env`、宽表）均在主项目目录
+
+### 运行脚本的正确方式
+- **必须使用前台 PowerShell 工具**，不要使用 Monitor 或 run_in_background 运行 Python 更新脚本
+- 原因：Monitor 和后台任务均通过 `/usr/bin/bash` 执行，PowerShell 语法（`$env:`、Windows 路径、`*>` 重定向）在 bash 中不工作，导致脚本静默失败、无任何输出
+- 正确示例：
+  ```
+  PowerShell工具: $env:PYTHONIOENCODING = "utf-8" ; Set-Location "D:\git\auto prtsc" ; python update_all.py --market A
+  timeout: 600000
+  ```
+
+### 数据更新注意事项
+- 运行更新前，先确认 `D:\git\auto prtsc\.env` 中有有效的 `TUSHARE_TOKEN`
+- 如果在错误路径（工作树）运行，Tushare 会报 `api init error`（找不到 `.env`），并非 token 失效
+- 切片数据在 `D:\git\auto prtsc\quant_data\slices\`（约 5768 个），宽表在 `D:\git\auto prtsc\a\A_Share_Daily_Close_Wide.parquet`
+
+## 8. ETF 权重监控功能目标
 
 **功能定位：**
 在现有 ETF 权重获取功能基础上衍生，新增每日自动化监控模块，独立于形态匹配主功能运行。

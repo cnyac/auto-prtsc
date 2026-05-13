@@ -553,7 +553,7 @@
   "OTIS": "OTIS",
   "IONS": "IONS",
   "CMS": "CMS",
-  "PSTG": "PSTG",
+  "P": "P",
   "BLDR": "BLDR",
   "DINO": "DINO",
   "SGI": "SGI",
@@ -591,7 +591,6 @@
   "EQR": "EQR",
   "HALO": "HALO",
   "DOX": "DOX",
-  "AL": "AL",
   "DAR": "DAR",
   "CFG": "CFG",
   "PLNT": "PLNT",
@@ -702,7 +701,6 @@
   "ST": "ST",
   "LW": "LW",
   "TAP": "TAP",
-  "SEE": "SEE",
   "HAL": "HAL",
   "APA": "APA",
   "IAC": "IAC",
@@ -865,5 +863,6 @@
   "AUR": "AUR",
   "LCID": "LCID",
   "CCC": "CCC",
-  "BZ=F": "布伦特原油主连"
+  "BZ=F": "布伦特原油主连",
+  "CWEN": "CWEN"
 }

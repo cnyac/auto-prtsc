@@ -2772,8 +2772,8 @@
       "market": "US"
     },
     {
-      "code": "PSTG",
-      "name": "PSTG",
+      "code": "P",
+      "name": "P",
       "market": "US"
     },
     {
@@ -2959,11 +2959,6 @@
     {
       "code": "DOX",
       "name": "DOX",
-      "market": "US"
-    },
-    {
-      "code": "AL",
-      "name": "AL",
       "market": "US"
     },
     {
@@ -3514,11 +3509,6 @@
     {
       "code": "TAP",
       "name": "TAP",
-      "market": "US"
-    },
-    {
-      "code": "SEE",
-      "name": "SEE",
       "market": "US"
     },
     {
@@ -4334,6 +4324,16 @@
     {
       "code": "BZ=F",
       "name": "布伦特原油主连",
+      "market": "US"
+    },
+    {
+      "code": "CWEN",
+      "name": "CWEN",
+      "market": "US"
+    },
+    {
+      "code": "IBIT",
+      "name": "iShares Bitcoin Trust",
       "market": "US"
     }
   ]
