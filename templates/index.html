@@ -212,12 +212,12 @@ input[type="range"]{accent-color:var(--primary)}
     <label class="block text-sm mb-4" style="color:var(--on-surface-variant)">匹配长度范围（交易日）</label>
     <div class="slider-group mb-4">
       <label>Min</label>
-      <input type="range" id="lenMin" min="5" max="60" value="9" style="flex:1">
+      <input type="range" id="lenMin" min="5" max="150" value="9" style="flex:1">
       <span class="val" id="lenMinVal">9</span>
     </div>
     <div class="slider-group mb-6">
       <label>Max</label>
-      <input type="range" id="lenMax" min="5" max="60" value="12" style="flex:1">
+      <input type="range" id="lenMax" min="5" max="150" value="12" style="flex:1">
       <span class="val" id="lenMaxVal">12</span>
     </div>
     <div style="display:flex;gap:20px;align-items:center;margin-bottom:16px;font-size:14px">
@@ -268,11 +268,11 @@ input[type="range"]{accent-color:var(--primary)}
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
       <div>
         <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">最小长度</label>
-        <input type="number" id="semiMinLen" min="2" max="60" value="9" style="width:100%">
+        <input type="number" id="semiMinLen" min="2" max="150" value="9" style="width:100%">
       </div>
       <div>
         <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">最大长度</label>
-        <input type="number" id="semiMaxLen" min="2" max="60" value="12" style="width:100%">
+        <input type="number" id="semiMaxLen" min="2" max="150" value="12" style="width:100%">
       </div>
     </div>
     <div style="display:flex;gap:20px;align-items:center;margin-bottom:16px;font-size:14px">
@@ -1034,8 +1034,8 @@ async function runSemiDailyMatch() {
   }
   const minLen = parseInt(minLenInput);
   const maxLen = parseInt(maxLenInput);
-  if (minLen < 2 || maxLen > 60 || minLen > maxLen) {
-    showToast('形态长度必须在 2-60 之间，且 min_len <= max_len', 'warning');
+  if (minLen < 2 || maxLen > 150 || minLen > maxLen) {
+    showToast('形态长度必须在 2-150 之间，且 min_len <= max_len', 'warning');
     return;
   }
 

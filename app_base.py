@@ -470,7 +470,9 @@ def create_app(config):
                 with open(index_manifest_path, 'r', encoding='utf-8') as f:
                     idx_manifest = json.load(f)
                 for sym, info in idx_manifest.items():
-                    if info.get("code") == target_code or sym.replace("sh", "").replace("sz", "") == target_code:
+                    if (sym == target_code
+                            or info.get("code") == target_code
+                            or sym.replace("sh", "").replace("sz", "") == target_code):
                         target_name = info.get("name", "")
                         break
             except Exception:

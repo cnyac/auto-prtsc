@@ -48,15 +48,15 @@ monitor_lock = threading.Lock()
 # 前端心跳 — 页面关闭后自动停止服务器
 _frontend_last_seen = time.time()
 _frontend_lock = threading.Lock()
-FRONTEND_TIMEOUT = 30  # 前端每3秒ping一次，30秒无响应视为页面已关闭
+FRONTEND_TIMEOUT = 600  # 前端每3秒ping一次，600秒(10分钟)无响应视为页面已关闭
 
 def _frontend_monitor():
     while True:
-        time.sleep(3)
+        time.sleep(30)
         with _frontend_lock:
             elapsed = time.time() - _frontend_last_seen
         if elapsed > FRONTEND_TIMEOUT:
-            print("\n[自动关闭] 前端页面已关闭超过30秒，正在停止服务...")
+            print("\n[自动关闭] 前端页面已关闭超过10分钟，正在停止服务...")
             print("如需继续使用，请重新打开浏览器访问 http://127.0.0.1:5002")
             stop_app("A")
             stop_app("US")

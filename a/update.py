@@ -718,6 +718,10 @@ def update_single_stock(code, slices_dir=None):
     target_date = _target_trading_day()
     target_date_ymd = target_date.replace("-", "")
 
+    # 930xxx 中证行业指数：裸数字传入时规范化为 sh 前缀，走 is_index 分支
+    if len(code) == 6 and code.isdigit() and code.startswith("930"):
+        code = f"sh{code}"
+
     is_index = code.startswith(("sh", "sz")) or "." in code
     slice_path = (os.path.join(INDEX_SLICES_DIR, f"{code}.parquet") if is_index
                   else os.path.join(slices_dir, f"{code}.parquet"))

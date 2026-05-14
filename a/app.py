@@ -9,6 +9,8 @@ def normalize_a_code(code):
     code = str(code).strip()
     if re.match(r'^(sh|sz)\d{6}$', code):
         return code
+    if re.match(r'^\d{6}\.CNI$', code, re.IGNORECASE):   # 保留 CNI 格式原样
+        return code
     return re.sub(r'\D', '', code).zfill(6)
 
 def search_a_stocks():
@@ -22,7 +24,7 @@ def search_a_stocks():
         with open(manifest_path, "r", encoding="utf-8") as f:
             manifest = _json.load(f)
         for sym, info in manifest.items():
-            results.append({"code": sym, "name": info["name"]})
+            results.append({"code": sym, "name": info.get("name", sym)})
     return results
 
 def a_builder(parquet_path):
