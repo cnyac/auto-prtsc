@@ -139,9 +139,15 @@ def us_builder(parquet_path):
     build_from_universe(pool_path=pool_path, save_path=parquet_path)
 
 def us_updater(parquet_path):
+    """美股季度全量回填：按区间补齐每只切片 + 重建宽表"""
     pool_path = os.path.join(BASE_DIR, "stock_pool_filtered.json")
-    from us.update import us_daily_update
-    us_daily_update(pool_path=pool_path)
+    from us.update import quarterly_backfill_update_us
+    quarterly_backfill_update_us(pool_path=pool_path)
+
+def us_single_updater(ticker):
+    """匹配前置单只更新 hook（yfinance → akshare 兜底 → 返回 bool）"""
+    from us.update import update_single_stock_us
+    return update_single_stock_us(ticker)
 
 config = AppConfig(
     market="US",
@@ -157,6 +163,8 @@ config = AppConfig(
     search_all_stocks=search_us_stocks,
     builder_func=us_builder,
     updater_func=us_updater,
+    single_updater_func=us_single_updater,
+    slice_manifest_file=os.path.join(os.path.dirname(BASE_DIR), "quant_data", "us", "slice_manifest.json"),
 )
 
 app = create_app(config)

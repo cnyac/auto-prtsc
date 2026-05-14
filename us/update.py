@@ -354,12 +354,220 @@ def us_daily_update(pool_path=None):
     logger.info("更新完成")
 
 
+# ---- 单只更新 & 季度回填 ----
+
+US_DLQ_PATH = os.path.join(ROOT, "quant_data", "us", "quarterly_backfill_dlq.jsonl")
+
+
+def _us_target_trading_day():
+    """美股盘中保护：美东 16:00 前返回上一交易日 (YYYY-MM-DD，UTC-5 保守估计)"""
+    import pytz
+    try:
+        et = pytz.timezone("America/New_York")
+        now_et = datetime.datetime.now(et)
+    except Exception:
+        now_et = datetime.datetime.utcnow() - datetime.timedelta(hours=5)
+        now_et = now_et.replace(tzinfo=None)
+
+    cutoff_hour = 16
+    t = now_et.date() if now_et.hour >= cutoff_hour else now_et.date() - datetime.timedelta(days=1)
+    while t.weekday() >= 5:
+        t -= datetime.timedelta(days=1)
+    return t.strftime("%Y-%m-%d")
+
+
+def _fetch_us_range_yfinance(ticker, start_date, end_date):
+    """yfinance 区间日线 → DataFrame (date/open/high/low/close/volume) 或 None"""
+    import yfinance as yf
+    try:
+        clean = ticker.replace(".", "-")
+        end_dt = (pd.Timestamp(end_date) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+        df = yf.download(clean, start=start_date, end=end_dt,
+                         auto_adjust=True, progress=False)
+        if df is None or df.empty:
+            return None
+        df = df.copy()
+        if isinstance(df.columns, pd.MultiIndex):
+            df.columns = [c[0] if isinstance(c, tuple) else c for c in df.columns]
+        df = df.rename(columns={"Open": "open", "High": "high", "Low": "low",
+                                 "Close": "close", "Volume": "volume"})
+        df = df.reset_index().rename(columns={"Date": "date", "Datetime": "date"})
+        df["date"] = pd.to_datetime(df["date"]).dt.tz_localize(None)
+        df["symbol"] = ticker
+        keep = [c for c in ["date", "open", "high", "low", "close", "volume", "symbol"] if c in df.columns]
+        return df[keep].dropna(subset=["close"])
+    except Exception as e:
+        logger.warning("yfinance 区间失败 (%s): %s", ticker, str(e)[:80])
+        return None
+
+
+def _fetch_us_range_akshare(ticker, start_date, end_date):
+    """akshare 新浪源区间日线 → DataFrame 或 None"""
+    try:
+        import akshare as ak
+        raw = ak.stock_us_daily(symbol=ticker, adjust="qfq")
+        if raw is None or raw.empty:
+            return None
+        raw["date"] = pd.to_datetime(raw["date"])
+        mask = (raw["date"] >= pd.Timestamp(start_date)) & (raw["date"] <= pd.Timestamp(end_date))
+        df = raw[mask].copy()
+        if df.empty:
+            return None
+        df["symbol"] = ticker
+        return df[["date", "open", "high", "low", "close", "volume", "symbol"]]
+    except Exception as e:
+        logger.warning("akshare US 区间失败 (%s): %s", ticker, str(e)[:80])
+        return None
+
+
+def update_single_stock_us(ticker):
+    """单只美股更新 → yfinance → akshare 兜底 → 返回 bool"""
+    target_date = _us_target_trading_day()
+    target_ts = pd.Timestamp(target_date)
+
+    slice_path = os.path.join(SLICES_DIR, f"{ticker}.parquet")
+    if os.path.exists(slice_path):
+        try:
+            existing = _normalize_date(pd.read_parquet(slice_path))
+            latest = existing["date"].max()
+            if pd.Timestamp(latest).normalize() >= target_ts:
+                logger.info("[update_single_us] %s 已是最新 (%s)，跳过", ticker, target_date)
+                return True
+        except Exception:
+            pass
+
+    logger.info("[update_single_us] 拉取 %s @ %s...", ticker, target_date)
+    new_df = None
+    for fetcher, name in [
+        (lambda: _fetch_us_range_yfinance(ticker, target_date, target_date), "yfinance"),
+        (lambda: _fetch_us_range_akshare(ticker, target_date, target_date), "akshare"),
+    ]:
+        new_df = fetcher()
+        if new_df is not None and not new_df.empty:
+            logger.info("[update_single_us] 成功 (%s)", name)
+            break
+
+    if new_df is None or new_df.empty:
+        logger.error("[update_single_us] %s 所有数据源失败", ticker)
+        return False
+
+    try:
+        new_df = _normalize_date(new_df)
+        os.makedirs(SLICES_DIR, exist_ok=True)
+        if os.path.exists(slice_path):
+            existing = _normalize_date(pd.read_parquet(slice_path))
+            combined = pd.concat([existing, new_df], ignore_index=True)
+        else:
+            combined = new_df
+        combined = combined.drop_duplicates(subset=["date"]).sort_values("date")
+        tmp = slice_path + ".tmp"
+        combined.to_parquet(tmp, engine="pyarrow", compression="snappy")
+        os.replace(tmp, slice_path)
+        verify = _normalize_date(pd.read_parquet(slice_path))
+        if verify["date"].max().normalize() < target_ts:
+            logger.error("[update_single_us] %s 写入验证失败", ticker)
+            return False
+        logger.info("[update_single_us] %s 写入成功 (%s)", ticker, target_date)
+        return True
+    except Exception as e:
+        logger.error("[update_single_us] %s 写入异常: %s", ticker, str(e)[:100])
+        return False
+
+
+def quarterly_backfill_update_us(pool_path=None):
+    """美股季度全量回填：逐切片补齐到目标交易日 → 重建宽表"""
+    if pool_path is None:
+        pool_path = POOL_FILE
+
+    target_date = _us_target_trading_day()
+    target_ts = pd.Timestamp(target_date)
+    logger.info("美股季度回填 (目标: %s)", target_date)
+    success = skipped = failed = 0
+
+    if not os.path.exists(pool_path):
+        logger.error("Pool not found: %s", pool_path)
+        return
+    with open(pool_path, "r", encoding="utf-8") as f:
+        pool = json.load(f)
+    tickers = [s["code"] for s in pool.get("stocks", [])]
+
+    os.makedirs(SLICES_DIR, exist_ok=True)
+    os.makedirs(os.path.dirname(US_DLQ_PATH), exist_ok=True)
+
+    for i, ticker in enumerate(tickers, 1):
+        slice_path = os.path.join(SLICES_DIR, f"{ticker}.parquet")
+        try:
+            if os.path.exists(slice_path):
+                existing = _normalize_date(pd.read_parquet(slice_path))
+                latest = existing["date"].max().normalize()
+                if latest >= target_ts:
+                    skipped += 1
+                    continue
+                start_dt = (latest + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+            else:
+                existing = None
+                start_dt = (target_ts - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+
+            new_df = None
+            for fetcher, name in [
+                (lambda t=ticker, s=start_dt: _fetch_us_range_yfinance(t, s, target_date), "yfinance"),
+                (lambda t=ticker, s=start_dt: _fetch_us_range_akshare(t, s, target_date), "akshare"),
+            ]:
+                new_df = fetcher()
+                if new_df is not None and not new_df.empty:
+                    break
+
+            if new_df is None or new_df.empty:
+                entry = json.dumps({"ticker": ticker, "reason": f"所有源失败 ({start_dt}~{target_date})",
+                                    "ts": datetime.datetime.now().isoformat()})
+                with open(US_DLQ_PATH, "a", encoding="utf-8") as f:
+                    f.write(entry + "\n")
+                failed += 1
+            else:
+                new_df = _normalize_date(new_df)
+                if existing is not None:
+                    combined = pd.concat([existing, new_df], ignore_index=True)
+                else:
+                    combined = new_df
+                combined = combined.drop_duplicates(subset=["date"]).sort_values("date")
+                tmp = slice_path + ".tmp"
+                combined.to_parquet(tmp, engine="pyarrow", compression="snappy")
+                os.replace(tmp, slice_path)
+                success += 1
+        except Exception as e:
+            entry = json.dumps({"ticker": ticker, "reason": str(e)[:100],
+                                "ts": datetime.datetime.now().isoformat()})
+            try:
+                with open(US_DLQ_PATH, "a", encoding="utf-8") as f:
+                    f.write(entry + "\n")
+            except Exception:
+                pass
+            failed += 1
+
+        if i % 50 == 0:
+            logger.info("进度: %d/%d (成功=%d, 跳过=%d, 失败=%d)", i, len(tickers), success, skipped, failed)
+
+    logger.info("回填汇总: 成功=%d, 跳过=%d, 失败=%d", success, skipped, failed)
+    from us.build import build_from_universe
+    logger.info("从切片重建宽表...")
+    build_from_universe(pool_path=pool_path, save_path=WIDE_PATH)
+    logger.info("美股季度回填完成")
+
+
 if __name__ == "__main__":
     import argparse
     p = argparse.ArgumentParser(description="美股增量更新 (yfinance / xfinlink)")
     p.add_argument("--pool", help="股票池路径")
     p.add_argument("--source", choices=["tushare", "xfinlink", "yfinance", "akshare"], help="数据源 (覆盖环境变量 US_DATA_SOURCE)")
+    p.add_argument("--single", metavar="TICKER", help="单只美股增量更新")
+    p.add_argument("--quarterly-backfill", action="store_true", help="季度全量回填")
     args = p.parse_args()
     if args.source:
         DATA_SOURCE = args.source
-    us_daily_update(pool_path=args.pool)
+    if args.single:
+        ok = update_single_stock_us(args.single)
+        sys.exit(0 if ok else 1)
+    elif args.quarterly_backfill:
+        quarterly_backfill_update_us(pool_path=args.pool)
+    else:
+        us_daily_update(pool_path=args.pool)

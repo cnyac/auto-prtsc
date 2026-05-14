@@ -555,9 +555,461 @@ def daily_incremental_update(parquet_path=None, pool_path=None):
     print("增量更新完成。")
 
 
+# ---- 单只更新 & 季度回填 ----
+
+DLQ_PATH = os.path.join(ROOT, "quant_data", "quarterly_backfill_dlq.jsonl")
+
+
+def _target_trading_day():
+    """盘中保护：15:30 前返回上一交易日，之后返回今日 (YYYY-MM-DD)"""
+    now = datetime.datetime.now()
+    cutoff = now.replace(hour=15, minute=30, second=0, microsecond=0)
+    t = now.date() if now >= cutoff else now.date() - datetime.timedelta(days=1)
+    while t.weekday() >= 5:
+        t -= datetime.timedelta(days=1)
+    return t.strftime("%Y-%m-%d")
+
+
+def _fetch_single_from_tushare(code, target_date, is_index=False):
+    """Tushare 单股/指数日线 → dict 或 None"""
+    import tushare as ts
+    try:
+        pro = ts.pro_api(TUSHARE_TOKEN)
+        date_ymd = target_date.replace("-", "")
+        if is_index:
+            if code.startswith("sh"):
+                ts_code = code[2:] + ".SH"
+            elif code.startswith("sz"):
+                ts_code = code[2:] + ".SZ"
+            else:
+                ts_code = code
+            df = pro.index_daily(ts_code=ts_code, start_date=date_ymd, end_date=date_ymd)
+        else:
+            prefix = "SH" if code.startswith(("6", "9")) else "SZ"
+            ts_code = f"{code}.{prefix}"
+            df = pro.daily(ts_code=ts_code, start_date=date_ymd, end_date=date_ymd)
+        if df is None or df.empty:
+            return None
+        r = df.iloc[0]
+        close = float(r["close"])
+        if close == 0:
+            return None
+        vol = float(r["vol"])
+        amt = float(r["amount"])
+        return {
+            "open": float(r["open"]),
+            "close": close,
+            "high": float(r["high"]),
+            "low": float(r["low"]),
+            "volume": vol if is_index else vol * 100,
+            "amount": amt if is_index else amt * 1000,
+        }
+    except Exception as e:
+        print(f"  [update_single] Tushare 失败 ({code}): {str(e)[:80]}")
+        return None
+
+
+def _fetch_single_from_baostock(code, target_date):
+    """baostock 单股日线 → dict 或 None（仅股票）"""
+    import baostock as bs
+    try:
+        lg = bs.login()
+        if lg.error_code != '0':
+            return None
+        prefix = "sh" if code.startswith(("6", "9")) else "sz"
+        rs = bs.query_history_k_data_plus(
+            f"{prefix}.{code}", "date,open,close,high,low,volume,amount",
+            start_date=target_date, end_date=target_date,
+            frequency="d", adjustflag="3")
+        bs.logout()
+        if rs.error_code != '0':
+            return None
+        rows = []
+        while rs.next():
+            rows.append(rs.get_row_data())
+        if not rows:
+            return None
+        row = rows[0]
+        close = float(row[2]) if row[2] else 0
+        if close == 0:
+            return None
+        return {
+            "open": float(row[1]) if row[1] else close,
+            "close": close,
+            "high": float(row[3]) if row[3] else close,
+            "low": float(row[4]) if row[4] else close,
+            "volume": (float(row[5]) if row[5] else 0) * 100,
+            "amount": (float(row[6]) if row[6] else 0) * 1000,
+        }
+    except Exception as e:
+        print(f"  [update_single] baostock 失败 ({code}): {str(e)[:80]}")
+        return None
+
+
+def _fetch_single_from_akshare(code, target_date):
+    """akshare 单股日线 → dict 或 None"""
+    import akshare as ak
+    try:
+        date_ymd = target_date.replace("-", "")
+        df = ak.stock_zh_a_hist(symbol=code, start_date=date_ymd, end_date=date_ymd,
+                                adjust="qfq")
+        if df is None or df.empty:
+            return None
+        r = df.iloc[0]
+        close = float(r.get("收盘", 0))
+        if close == 0:
+            return None
+        return {
+            "open": float(r.get("开盘", close)),
+            "close": close,
+            "high": float(r.get("最高", close)),
+            "low": float(r.get("最低", close)),
+            "volume": float(r.get("成交量", 0)) * 100,
+            "amount": float(r.get("成交额", 0)),
+        }
+    except Exception as e:
+        print(f"  [update_single] akshare 失败 ({code}): {str(e)[:80]}")
+        return None
+
+
+def _fetch_single_from_tencent(code):
+    """腾讯财经 API 当日行情 → dict 或 None"""
+    import urllib.request
+    try:
+        if code.startswith(("sh", "sz")):
+            sym = code
+        elif code.startswith(("6", "9")):
+            sym = f"sh{code}"
+        else:
+            sym = f"sz{code}"
+        url = f"http://qt.gtimg.cn/q={sym}"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            text = resp.read().decode("gbk", errors="replace")
+        parts = text.split("~")
+        if len(parts) < 10:
+            return None
+        close = float(parts[3]) if parts[3] else 0
+        if close == 0:
+            return None
+        high = float(parts[33]) if len(parts) > 33 and parts[33] else close
+        low = float(parts[34]) if len(parts) > 34 and parts[34] else close
+        vol = float(parts[36]) * 100 if len(parts) > 36 and parts[36] else 0
+        amt = float(parts[37]) * 10000 if len(parts) > 37 and parts[37] else 0
+        return {
+            "open": float(parts[5]) if parts[5] else close,
+            "close": close,
+            "high": high,
+            "low": low,
+            "volume": vol,
+            "amount": amt,
+        }
+    except Exception as e:
+        print(f"  [update_single] 腾讯 API 失败 ({code}): {str(e)[:80]}")
+        return None
+
+
+def update_single_stock(code, slices_dir=None):
+    """单只股票/指数更新 → 多源兜底 → 追加切片 → 返回 bool。
+    不重建宽表（engine 走切片读目标，宽表季度回填时统一重建）。
+    """
+    if slices_dir is None:
+        slices_dir = SLICES_DIR
+    target_date = _target_trading_day()
+    target_date_ymd = target_date.replace("-", "")
+
+    is_index = code.startswith(("sh", "sz")) or "." in code
+    slice_path = (os.path.join(INDEX_SLICES_DIR, f"{code}.parquet") if is_index
+                  else os.path.join(slices_dir, f"{code}.parquet"))
+
+    if os.path.exists(slice_path):
+        try:
+            existing = pd.read_parquet(slice_path)
+            existing_dates = set(pd.to_datetime(existing["日期"]).dt.strftime("%Y%m%d"))
+            if target_date_ymd in existing_dates:
+                print(f"  [update_single] {code} 已是最新 ({target_date})，跳过")
+                return True
+        except Exception:
+            pass
+
+    print(f"  [update_single] 拉取 {code} @ {target_date}...")
+    row = None
+    if is_index:
+        for fetcher, name in [
+            (lambda: _fetch_single_from_tushare(code, target_date, is_index=True), "Tushare"),
+            (lambda: _fetch_single_from_tencent(code), "腾讯"),
+        ]:
+            row = fetcher()
+            if row is not None:
+                print(f"  [update_single] 成功 ({name})")
+                break
+    else:
+        for fetcher, name in [
+            (lambda: _fetch_single_from_tushare(code, target_date), "Tushare"),
+            (lambda: _fetch_single_from_baostock(code, target_date), "baostock"),
+            (lambda: _fetch_single_from_tencent(code), "腾讯"),
+            (lambda: _fetch_single_from_akshare(code, target_date), "akshare"),
+        ]:
+            row = fetcher()
+            if row is not None:
+                print(f"  [update_single] 成功 ({name})")
+                break
+
+    if row is None:
+        print(f"  [update_single] {code} 所有数据源均失败")
+        return False
+
+    try:
+        new_df = pd.DataFrame([{
+            "日期": target_date, "开盘": row["open"], "收盘": row["close"],
+            "最高": row["high"], "最低": row["low"], "成交量": row["volume"],
+            "成交额": row["amount"], "symbol": code,
+        }])
+        new_df["日期"] = pd.to_datetime(new_df["日期"])
+        os.makedirs(os.path.dirname(slice_path), exist_ok=True)
+        if os.path.exists(slice_path):
+            existing = pd.read_parquet(slice_path)
+            combined = pd.concat([existing, new_df], ignore_index=True)
+        else:
+            combined = new_df
+        combined["日期"] = pd.to_datetime(combined["日期"])
+        combined = combined.drop_duplicates(subset=["日期"]).sort_values("日期")
+        tmp = slice_path + ".tmp"
+        combined.to_parquet(tmp, engine="pyarrow")
+        os.replace(tmp, slice_path)
+        verify = pd.read_parquet(slice_path)
+        written = set(pd.to_datetime(verify["日期"]).dt.strftime("%Y%m%d"))
+        if target_date_ymd not in written:
+            print(f"  [update_single] {code} 写入验证失败")
+            return False
+        print(f"  [update_single] {code} 写入成功 ({target_date})")
+        return True
+    except Exception as e:
+        print(f"  [update_single] {code} 写入异常: {str(e)[:100]}")
+        return False
+
+
+def _write_dlq(code, reason):
+    entry = json.dumps({"code": code, "reason": reason,
+                        "ts": datetime.datetime.now().isoformat()}, ensure_ascii=False)
+    try:
+        with open(DLQ_PATH, "a", encoding="utf-8") as f:
+            f.write(entry + "\n")
+    except Exception:
+        pass
+
+
+def _fetch_range_from_tushare(code, start_str, end_str, is_index=False):
+    """Tushare 区间日线 → DataFrame 或 None"""
+    import tushare as ts
+    try:
+        pro = ts.pro_api(TUSHARE_TOKEN)
+        s, e = start_str.replace("-", ""), end_str.replace("-", "")
+        if is_index:
+            if code.startswith("sh"):
+                ts_code = code[2:] + ".SH"
+            elif code.startswith("sz"):
+                ts_code = code[2:] + ".SZ"
+            else:
+                ts_code = code
+            df = pro.index_daily(ts_code=ts_code, start_date=s, end_date=e)
+        else:
+            prefix = "SH" if code.startswith(("6", "9")) else "SZ"
+            df = pro.daily(ts_code=f"{code}.{prefix}", start_date=s, end_date=e)
+        if df is None or df.empty:
+            return None
+        rows = []
+        for _, r in df.iterrows():
+            close = float(r["close"])
+            if close == 0:
+                continue
+            vol, amt = float(r["vol"]), float(r["amount"])
+            rows.append({
+                "日期": pd.to_datetime(str(r["trade_date"])),
+                "开盘": float(r["open"]), "收盘": close,
+                "最高": float(r["high"]), "最低": float(r["low"]),
+                "成交量": vol if is_index else vol * 100,
+                "成交额": amt if is_index else amt * 1000,
+                "symbol": code,
+            })
+        return pd.DataFrame(rows) if rows else None
+    except Exception as e:
+        print(f"  [backfill] Tushare 区间失败 ({code}): {str(e)[:80]}")
+        return None
+
+
+def _fetch_range_from_baostock_session(code, start_str, end_str):
+    """baostock 区间日线（复用已登录 session）→ DataFrame 或 None"""
+    import baostock as bs
+    prefix = "sh" if code.startswith(("6", "9")) else "sz"
+    try:
+        rs = bs.query_history_k_data_plus(
+            f"{prefix}.{code}", "date,open,close,high,low,volume,amount",
+            start_date=start_str, end_date=end_str,
+            frequency="d", adjustflag="3")
+        if rs.error_code != '0':
+            return None
+        rows = []
+        while rs.next():
+            row = rs.get_row_data()
+            close = float(row[2]) if row[2] else 0
+            if close == 0:
+                continue
+            rows.append({
+                "日期": pd.to_datetime(row[0]),
+                "开盘": float(row[1]) if row[1] else close,
+                "收盘": close,
+                "最高": float(row[3]) if row[3] else close,
+                "最低": float(row[4]) if row[4] else close,
+                "成交量": (float(row[5]) if row[5] else 0) * 100,
+                "成交额": (float(row[6]) if row[6] else 0) * 1000,
+                "symbol": code,
+            })
+        return pd.DataFrame(rows) if rows else None
+    except Exception as e:
+        print(f"  [backfill] baostock session 失败 ({code}): {str(e)[:80]}")
+        return None
+
+
+def _fetch_range_from_akshare(code, start_str, end_str):
+    """akshare 区间日线 → DataFrame 或 None"""
+    import akshare as ak
+    try:
+        df = ak.stock_zh_a_hist(symbol=code,
+                                start_date=start_str.replace("-", ""),
+                                end_date=end_str.replace("-", ""),
+                                adjust="qfq")
+        if df is None or df.empty:
+            return None
+        rows = []
+        for _, r in df.iterrows():
+            close = float(r.get("收盘", 0))
+            if close == 0:
+                continue
+            rows.append({
+                "日期": pd.to_datetime(str(r.get("日期", ""))),
+                "开盘": float(r.get("开盘", close)),
+                "收盘": close,
+                "最高": float(r.get("最高", close)),
+                "最低": float(r.get("最低", close)),
+                "成交量": float(r.get("成交量", 0)) * 100,
+                "成交额": float(r.get("成交额", 0)),
+                "symbol": code,
+            })
+        return pd.DataFrame(rows) if rows else None
+    except Exception as e:
+        print(f"  [backfill] akshare 区间失败 ({code}): {str(e)[:80]}")
+        return None
+
+
+def quarterly_backfill_update(pool_path=None, parquet_path=None):
+    """季度全量回填：逐切片补齐到目标交易日 → 重建宽表。
+    替代 daily_incremental_update（其只写今日快照，不回溯缺失日）。
+    """
+    if pool_path is None:
+        pool_path = POOL_FILE
+    if parquet_path is None:
+        parquet_path = os.path.join(BASE_DIR, "A_Share_Daily_Close_Wide.parquet")
+
+    target_date = _target_trading_day()
+    print(f"\n--- 季度全量回填 (目标: {target_date}) ---")
+    success = skipped = failed = 0
+
+    import baostock as bs
+    try:
+        lg = bs.login()
+        bs_ok = lg.error_code == '0'
+    except Exception:
+        bs_ok = False
+
+    try:
+        if os.path.isdir(SLICES_DIR):
+            codes = sorted([f[:-8] for f in os.listdir(SLICES_DIR) if f.endswith(".parquet")])
+            total = len(codes)
+            print(f"  共 {total} 只股票切片")
+            for i, code in enumerate(codes, 1):
+                slice_path = os.path.join(SLICES_DIR, f"{code}.parquet")
+                try:
+                    existing = pd.read_parquet(slice_path)
+                    latest = pd.to_datetime(existing["日期"]).max().strftime("%Y-%m-%d")
+                    if latest >= target_date:
+                        skipped += 1
+                    else:
+                        start_dt = (pd.Timestamp(latest) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+                        new_df = None
+                        for fetcher, fname in [
+                            (lambda c=code, s=start_dt: _fetch_range_from_tushare(c, s, target_date), "Tushare"),
+                            (lambda c=code, s=start_dt: (_fetch_range_from_baostock_session(c, s, target_date) if bs_ok else None), "baostock"),
+                            (lambda c=code, s=start_dt: _fetch_range_from_akshare(c, s, target_date), "akshare"),
+                        ]:
+                            new_df = fetcher()
+                            if new_df is not None and not new_df.empty:
+                                break
+                        if new_df is None or new_df.empty:
+                            _write_dlq(code, f"所有源失败 ({start_dt}~{target_date})")
+                            failed += 1
+                        else:
+                            combined = pd.concat([existing, new_df], ignore_index=True)
+                            combined["日期"] = pd.to_datetime(combined["日期"])
+                            combined = combined.drop_duplicates(subset=["日期"]).sort_values("日期")
+                            tmp = slice_path + ".tmp"
+                            combined.to_parquet(tmp, engine="pyarrow")
+                            os.replace(tmp, slice_path)
+                            success += 1
+                except Exception as e:
+                    _write_dlq(code, str(e)[:100])
+                    failed += 1
+                if i % 200 == 0:
+                    print(f"  进度: {i}/{total} (成功={success}, 跳过={skipped}, 失败={failed})")
+
+        if os.path.isdir(INDEX_SLICES_DIR):
+            idx_files = [f for f in os.listdir(INDEX_SLICES_DIR) if f.endswith(".parquet")]
+            print(f"\n  回填指数: {len(idx_files)} 只")
+            for fname in idx_files:
+                symbol = fname[:-8]
+                idx_path = os.path.join(INDEX_SLICES_DIR, fname)
+                try:
+                    existing = pd.read_parquet(idx_path)
+                    latest = pd.to_datetime(existing["日期"]).max().strftime("%Y-%m-%d")
+                    if latest >= target_date:
+                        continue
+                    start_dt = (pd.Timestamp(latest) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+                    new_df = _fetch_range_from_tushare(symbol, start_dt, target_date, is_index=True)
+                    if new_df is not None and not new_df.empty:
+                        combined = pd.concat([existing, new_df], ignore_index=True)
+                        combined["日期"] = pd.to_datetime(combined["日期"])
+                        combined = combined.drop_duplicates(subset=["日期"]).sort_values("日期")
+                        tmp = idx_path + ".tmp"
+                        combined.to_parquet(tmp, engine="pyarrow")
+                        os.replace(tmp, idx_path)
+                except Exception as e:
+                    print(f"  指数 {symbol} 回填失败: {str(e)[:80]}")
+    finally:
+        try:
+            bs.logout()
+        except Exception:
+            pass
+
+    print(f"\n  汇总: 成功={success}, 跳过={skipped}, 失败={failed}")
+    if failed > 0:
+        print(f"  失败详情: {DLQ_PATH}")
+    from a.build import build_from_universe
+    print("\n从切片重建宽表...")
+    build_from_universe(pool_path=pool_path, save_path=parquet_path)
+    print("季度回填完成。")
+
+
 if __name__ == "__main__":
     import argparse
     p = argparse.ArgumentParser(description="A股增量更新 (多数据源)")
     p.add_argument("--pool", help="股票池路径 (默认 stock_pool_filtered.json)")
+    p.add_argument("--single", metavar="CODE", help="单只股票/指数增量更新")
+    p.add_argument("--quarterly-backfill", action="store_true", help="季度全量回填")
     args = p.parse_args()
-    daily_incremental_update(pool_path=args.pool)
+    if args.single:
+        ok = update_single_stock(args.single)
+        sys.exit(0 if ok else 1)
+    elif args.quarterly_backfill:
+        quarterly_backfill_update(pool_path=args.pool)
+    else:
+        daily_incremental_update(pool_path=args.pool)

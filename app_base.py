@@ -23,7 +23,7 @@ class AppConfig:
     def __init__(self, *, market, port, parquet_file, detail_file, names_file,
                  pool_file, etf_sources_file, report_dir, slices_dir,
                  normalize_code, search_all_stocks, builder_func, updater_func,
-                 volume_file=None):
+                 volume_file=None, single_updater_func=None, slice_manifest_file=None):
         self.market = market
         self.port = port
         self.parquet_file = parquet_file
@@ -38,6 +38,8 @@ class AppConfig:
         self.builder_func = builder_func
         self.updater_func = updater_func
         self.volume_file = volume_file
+        self.single_updater_func = single_updater_func
+        self.slice_manifest_file = slice_manifest_file
 
 
 def create_app(config):
@@ -479,6 +481,22 @@ def create_app(config):
         use_volume = bool(data.get("use_volume", False))
         use_ma     = bool(data.get("use_ma", False))
 
+        if config.single_updater_func is not None:
+            try:
+                ok = config.single_updater_func(target_code)
+            except Exception as e:
+                return jsonify({
+                    "status": "error",
+                    "message": f"单只更新异常：{str(e)[:200]}",
+                    "hint": "请检查网络或 .env 中的 TUSHARE_TOKEN，然后重试"
+                }), 500
+            if not ok:
+                return jsonify({
+                    "status": "error",
+                    "message": f"单只更新失败：所有数据源均无法获取 {target_code} 的最新日线",
+                    "hint": "请检查网络或 .env 中的 TUSHARE_TOKEN，然后重试"
+                }), 503
+
         detail_by_code, name_map, volume_matrix = _load_cache()
 
         index_slices_dir = os.path.join(os.path.dirname(config.slices_dir), "index_slices")
@@ -536,5 +554,38 @@ def create_app(config):
     @app.route("/reports/<path:filename>")
     def serve_report(filename):
         return send_from_directory(config.report_dir, filename)
+
+    @app.route("/api/data_freshness", methods=["GET"])
+    def api_data_freshness():
+        if not config.slice_manifest_file or not os.path.exists(config.slice_manifest_file):
+            return jsonify({"status": "error", "message": "manifest 不存在"}), 404
+        try:
+            import pandas as pd
+            with open(config.slice_manifest_file, "r", encoding="utf-8") as f:
+                manifest = json.load(f)
+            dates = []
+            for k, v in manifest.items():
+                if k == "_meta":
+                    continue
+                ld = v.get("latest_date", "")
+                if ld and len(ld) == 8:
+                    dates.append(ld)
+            if not dates:
+                return jsonify({"status": "error", "message": "manifest 无有效日期"}), 404
+            oldest = min(dates)
+            oldest_dt = pd.Timestamp(oldest)
+            today = pd.Timestamp.now().normalize()
+            behind = len(pd.bdate_range(oldest_dt, today)) - 1
+            threshold = 60
+            return jsonify({
+                "status": "ok",
+                "market": config.market,
+                "oldest_latest_date": oldest_dt.strftime("%Y-%m-%d"),
+                "trading_days_behind": max(0, behind),
+                "threshold": threshold,
+                "needs_quarterly_update": behind > threshold,
+            })
+        except Exception as e:
+            return jsonify({"status": "error", "message": str(e)[:200]}), 500
 
     return app

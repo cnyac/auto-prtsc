@@ -31,9 +31,15 @@ def a_builder(parquet_path):
     build_from_universe(pool_path=pool_path, save_path=parquet_path)
 
 def a_updater(parquet_path):
+    """季度全量回填：按区间补齐每只切片 + 重建宽表"""
     pool_path = os.path.join(BASE_DIR, "stock_pool_filtered.json")
-    from a.update import daily_incremental_update
-    daily_incremental_update(parquet_path, pool_path=pool_path)
+    from a.update import quarterly_backfill_update
+    quarterly_backfill_update(pool_path=pool_path, parquet_path=parquet_path)
+
+def a_single_updater(code):
+    """匹配前置单只更新 hook（多源兜底 → 返回 bool）"""
+    from a.update import update_single_stock
+    return update_single_stock(code)
 
 config = AppConfig(
     market="A",
@@ -49,6 +55,8 @@ config = AppConfig(
     search_all_stocks=search_a_stocks,
     builder_func=a_builder,
     updater_func=a_updater,
+    single_updater_func=a_single_updater,
+    slice_manifest_file=os.path.join(os.path.dirname(BASE_DIR), "quant_data", "slice_manifest.json"),
     volume_file=os.path.join(BASE_DIR, "A_Share_Daily_Amount_Wide.parquet"),
 )
 
