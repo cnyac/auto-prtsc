@@ -363,6 +363,65 @@ button{cursor:pointer;border:none;outline:none;background:none;color:inherit;fon
 .mt-del:hover{background:#2d1515;}
 .match-indicator{font-size:12px;color:#475569;margin-left:8px;}
 
+/* v1.3 任务 4：match 拖动排序 + 任务 5：分类角标 */
+.match-tag[draggable="true"]{cursor:grab;}
+.match-tag.dragging{opacity:.4;cursor:grabbing;}
+.match-tag.drop-before{box-shadow:inset 3px 0 0 #3b82f6;}
+.match-tag.drop-after{box-shadow:inset -3px 0 0 #3b82f6;}
+.mt-class-dot{
+  position:absolute;top:4px;left:4px;width:8px;height:8px;border-radius:50%;
+  pointer-events:none;
+}
+.mt-class-dot.beat{background:#22c55e;box-shadow:0 0 4px #22c55e;}
+.mt-class-dot.meet{background:#3b82f6;box-shadow:0 0 4px #3b82f6;}
+.mt-class-dot.miss{background:#ef4444;box-shadow:0 0 4px #ef4444;}
+
+/* v1.3 任务 5：3 个分类框 */
+.match-class-bar{
+  display:flex;gap:8px;padding:8px 16px 0;background:#050505;
+  border-top:1px solid #1e1e1e;
+}
+.mc-box{
+  flex:1;min-height:62px;padding:6px 10px;border-radius:6px;
+  background:#0a0a0a;border:1px dashed #333;
+  display:flex;flex-direction:column;cursor:pointer;
+  transition:all .15s;
+}
+.mc-box.beat{border-color:#22c55e;}
+.mc-box.meet{border-color:#3b82f6;}
+.mc-box.miss{border-color:#ef4444;}
+.mc-box.drop-target{background:#13243f;border-style:solid;border-width:2px;transform:scale(1.02);}
+.mc-box.beat.drop-target{background:#0d2615;}
+.mc-box.miss.drop-target{background:#2d0d0d;}
+.mc-box.filtered{box-shadow:0 0 0 2px currentColor;}
+.mc-header{
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:11px;font-weight:700;letter-spacing:.5px;margin-bottom:4px;
+}
+.mc-box.beat .mc-header{color:#4ade80;}
+.mc-box.meet .mc-header{color:#60a5fa;}
+.mc-box.miss .mc-header{color:#f87171;}
+.mc-clear{
+  background:none;color:#475569;font-size:14px;line-height:1;padding:2px 5px;border-radius:3px;
+  transition:all .1s;
+}
+.mc-clear:hover{color:#fff;background:#1a1a1a;}
+.mc-body{
+  font-size:10px;color:#94a3b8;flex:1;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;
+}
+.mc-body .mc-chip{
+  display:inline-block;background:#1a1a1a;padding:1px 6px;border-radius:3px;
+  margin:0 3px 2px 0;cursor:pointer;
+}
+.mc-body .mc-chip:hover{background:#222;color:#fff;}
+
+.v-reset-order{
+  padding:5px 10px;border-radius:5px;font-size:11px;font-weight:600;
+  background:#1a1a1a;border:1px solid #334155;color:#94a3b8;
+}
+.v-reset-order:hover{background:#222;border-color:#3b82f6;color:#cbd5e1;}
+
 /* ─── Dialogs ───────────────────────────────────────────────────────────── */
 dialog{
   background:#111;border:1px solid #333;border-radius:10px;padding:0;
@@ -545,6 +604,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
         <span class="v-undo-info" id="v-undo-info">撤回 0/20</span>
         <button class="v-undo-btn" id="v-undo-btn" onclick="undoViewerEdit()" disabled>↩ 撤回</button>
         <button class="v-undo-all" id="v-undo-all-btn" onclick="undoAllInheritedEdits()" title="一次性撤销所有未保存的删除，恢复到原始报告">⟲ 全部撤回到原始</button>
+        <button class="v-reset-order" id="v-reset-order-btn" onclick="resetMatchOrder()" title="清除自定义排序，按相似度恢复" style="display:none;">🔀 重置排序</button>
         <button class="v-save-as" id="v-save-as-btn" onclick="saveReportAs()" title="导出当前编辑后的版本到新文件，原文件和管理工具不变">📤 导出 HTML</button>
         <button class="v-overwrite" id="v-overwrite-btn" onclick="overwriteReport()">⬆ 覆盖保存</button>
       </div>
@@ -574,8 +634,30 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
           </div>
         </div>
       </div>
+      <!-- v1.3 任务 5：3 个分类框（拖动 match 到此即归类） -->
+      <div class="match-class-bar">
+        <div class="mc-box beat" data-cls="beat"
+          ondragover="onMcBoxDragOver(event)" ondragleave="onMcBoxDragLeave(event)" ondrop="onMcBoxDrop(event,'beat')"
+          onclick="toggleClassFilter('beat')">
+          <div class="mc-header"><span>🟢 超预期 <span id="mc-cnt-beat">(0)</span></span><button class="mc-clear" onclick="clearClassification(event,'beat')" title="清空此分类">✕</button></div>
+          <div class="mc-body" id="mc-body-beat">拖动右下方匹配结果到此</div>
+        </div>
+        <div class="mc-box meet" data-cls="meet"
+          ondragover="onMcBoxDragOver(event)" ondragleave="onMcBoxDragLeave(event)" ondrop="onMcBoxDrop(event,'meet')"
+          onclick="toggleClassFilter('meet')">
+          <div class="mc-header"><span>🔵 符合预期 <span id="mc-cnt-meet">(0)</span></span><button class="mc-clear" onclick="clearClassification(event,'meet')" title="清空此分类">✕</button></div>
+          <div class="mc-body" id="mc-body-meet">拖动右下方匹配结果到此</div>
+        </div>
+        <div class="mc-box miss" data-cls="miss"
+          ondragover="onMcBoxDragOver(event)" ondragleave="onMcBoxDragLeave(event)" ondrop="onMcBoxDrop(event,'miss')"
+          onclick="toggleClassFilter('miss')">
+          <div class="mc-header"><span>🔴 低于预期 <span id="mc-cnt-miss">(0)</span></span><button class="mc-clear" onclick="clearClassification(event,'miss')" title="清空此分类">✕</button></div>
+          <div class="mc-body" id="mc-body-miss">拖动右下方匹配结果到此</div>
+        </div>
+      </div>
+
       <div class="tags-panel">
-        <div class="tags-label">匹配结果列表（点击切换 · ✕ 删除 · 删除自动保存为草稿，覆盖保存才写回原文件）</div>
+        <div class="tags-label">匹配结果列表（点击切换 · ✕ 删除 · 拖动到分类框归类 / 拖到其他匹配项排序）</div>
         <div class="tags-grid" id="v-tags-grid"></div>
       </div>
     </div>
@@ -722,6 +804,9 @@ const S = {
     hasInheritedDraft: false, // 打开时即带未保存草稿 → 显示「全部撤回到原始」按钮
     currentCatId: null,   // 打开时所处栏目（用于备注绑定，多栏目模型）
     charts: {},           // echarts实例
+    // v1.3 任务 4 + 5
+    matchDragRawIdx: null,    // 当前拖动的 match rawIndex
+    matchClassFilter: null,   // 当前激活的分类过滤 'beat'|'meet'|'miss'|null
   },
 
   ctx: { type: null, catId: null, reportId: null },   // 右键菜单状态：type=cat|report
@@ -1951,6 +2036,8 @@ async function openReport(reportId, catId) {
   v.deleted = new Set(draftDeleted);
   v.undoStack = [];
   v.hasInheritedDraft = draftDeleted.length > 0;   // 进入时即有未保存草稿，启用「全部撤回」按钮
+  v.matchClassFilter = null;
+  v.matchDragRawIdx = null;
 
   // 填充当日备注（按当前打开的栏目 + 日期取）
   const noteCatId = S.viewer.currentCatId;
@@ -1987,6 +2074,8 @@ function closeViewer() {
   v.reportId = null;
   v.data = null;
   v.htmlContent = null;
+  v.matchClassFilter = null;
+  v.matchDragRawIdx = null;
   showView('view-timeline');
   renderTimeline(S.selectedCatId);
 }
@@ -2054,12 +2143,29 @@ function switchViewerMatch(rawIndex) {
 function renderTags() {
   const v = S.viewer;
   if (!v.data) return;
+  const r = S.catalog.reports[v.reportId];
+  const order = getEffectiveMatchOrder();
+  const cls = (r && r.edits && r.edits.matchClassifications) || {};
   const grid = document.getElementById('v-tags-grid');
-  grid.innerHTML = v.data.matches.map((m, i) => {
+  grid.innerHTML = order.map(i => {
+    const m = v.data.matches[i];
+    if (!m) return '';
     const del = v.deleted.has(i) ? 'deleted' : '';
     const active = v.currentMatch === i ? 'active' : '';
+    const c = cls[i];
+    const dot = c ? `<span class="mt-class-dot ${c}" title="${c==='beat'?'超预期':c==='meet'?'符合预期':'低于预期'}"></span>` : '';
+    // 过滤模式：未匹配过滤值的隐藏
+    const hideFilter = (v.matchClassFilter && c !== v.matchClassFilter) ? 'style="display:none;"' : '';
     return `
-      <div class="match-tag ${del} ${active}" data-idx="${i}" onclick="switchViewerMatch(${i})">
+      <div class="match-tag ${del} ${active}" data-idx="${i}" ${hideFilter}
+        onclick="switchViewerMatch(${i})"
+        draggable="true"
+        ondragstart="onMatchDragStart(event,${i})"
+        ondragend="onMatchDragEnd(event)"
+        ondragover="onMatchTagDragOver(event,${i})"
+        ondragleave="onMatchTagDragLeave(event)"
+        ondrop="onMatchTagDrop(event,${i})">
+        ${dot}
         <div class="mt-info">
           <div class="mt-code">${m.code||''} ${m.name||''}</div>
           <div class="mt-meta">Len: ${m.length||''}K · ${m.date_range||''}</div>
@@ -2068,6 +2174,172 @@ function renderTags() {
         <button class="mt-del" onclick="deleteMatch(${i},event)" title="删除此结果">✕</button>
       </div>`;
   }).join('');
+  updateClassificationUI();
+  updateResetOrderBtn();
+}
+
+// 取得当前 match 的有效顺序（matchOrder 优先，缺失/无效则按相似度原始顺序）
+function getEffectiveMatchOrder() {
+  const v = S.viewer;
+  const r = S.catalog.reports[v.reportId];
+  const total = (v.data && v.data.matches) ? v.data.matches.length : 0;
+  if (!r || !r.edits || !Array.isArray(r.edits.matchOrder) || r.edits.matchOrder.length === 0) {
+    return Array.from({length: total}, (_, i) => i);
+  }
+  // 用现有 matchOrder，过滤无效索引；并补齐遗漏的索引到末尾（通常是新增 match 的 case）
+  const seen = new Set();
+  const result = [];
+  for (const idx of r.edits.matchOrder) {
+    if (typeof idx === 'number' && idx >= 0 && idx < total && !seen.has(idx)) {
+      result.push(idx); seen.add(idx);
+    }
+  }
+  for (let i = 0; i < total; i++) if (!seen.has(i)) result.push(i);
+  return result;
+}
+
+function updateResetOrderBtn() {
+  const r = S.catalog.reports[S.viewer.reportId];
+  const has = !!(r && r.edits && Array.isArray(r.edits.matchOrder) && r.edits.matchOrder.length > 0);
+  const btn = document.getElementById('v-reset-order-btn');
+  if (btn) btn.style.display = has ? 'inline-block' : 'none';
+}
+
+function resetMatchOrder() {
+  const v = S.viewer;
+  const r = S.catalog.reports[v.reportId];
+  if (!r || !r.edits) return;
+  delete r.edits.matchOrder;
+  saveCatalog();
+  renderTags();
+  toast('已重置为相似度顺序', 'ok');
+}
+
+// ── v1.3 任务 4：match 排序拖动 ──────────────────────────────────────────
+function onMatchDragStart(e, rawIdx) {
+  S.viewer.matchDragRawIdx = rawIdx;
+  // dataTransfer 必须 setData 否则 Firefox 不触发 drag
+  try { e.dataTransfer.setData('text/match-idx', String(rawIdx)); } catch{}
+  e.dataTransfer.effectAllowed = 'move';
+  e.currentTarget.classList.add('dragging');
+}
+function onMatchDragEnd(e) {
+  e.currentTarget.classList.remove('dragging');
+  document.querySelectorAll('.match-tag').forEach(el => el.classList.remove('drop-before','drop-after'));
+  document.querySelectorAll('.mc-box').forEach(el => el.classList.remove('drop-target'));
+  S.viewer.matchDragRawIdx = null;
+}
+function onMatchTagDragOver(e, targetIdx) {
+  if (S.viewer.matchDragRawIdx === null || S.viewer.matchDragRawIdx === targetIdx) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  const r = e.currentTarget.getBoundingClientRect();
+  const before = (e.clientY - r.top) < r.height / 2;
+  e.currentTarget.classList.toggle('drop-before', before);
+  e.currentTarget.classList.toggle('drop-after', !before);
+}
+function onMatchTagDragLeave(e) {
+  e.currentTarget.classList.remove('drop-before', 'drop-after');
+}
+function onMatchTagDrop(e, targetIdx) {
+  e.preventDefault(); e.stopPropagation();
+  e.currentTarget.classList.remove('drop-before', 'drop-after');
+  const dragIdx = S.viewer.matchDragRawIdx;
+  if (dragIdx === null || dragIdx === targetIdx) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  const before = (e.clientY - r.top) < r.height / 2;
+  // 持久化到 r.edits.matchOrder
+  const report = S.catalog.reports[S.viewer.reportId];
+  if (!report) return;
+  if (!report.edits) report.edits = { deletedMatchIndices: [] };
+  let order = getEffectiveMatchOrder();
+  // 移除被拖项
+  order = order.filter(i => i !== dragIdx);
+  const ti = order.indexOf(targetIdx);
+  order.splice(before ? ti : ti + 1, 0, dragIdx);
+  report.edits.matchOrder = order;
+  saveCatalog();
+  renderTags();
+}
+
+// ── v1.3 任务 5：match 分类 ─────────────────────────────────────────────
+function onMcBoxDragOver(e) {
+  if (S.viewer.matchDragRawIdx === null) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  e.currentTarget.classList.add('drop-target');
+}
+function onMcBoxDragLeave(e) {
+  e.currentTarget.classList.remove('drop-target');
+}
+function onMcBoxDrop(e, cls) {
+  e.preventDefault(); e.stopPropagation();
+  e.currentTarget.classList.remove('drop-target');
+  const idx = S.viewer.matchDragRawIdx;
+  if (idx === null) return;
+  const r = S.catalog.reports[S.viewer.reportId];
+  if (!r) return;
+  if (!r.edits) r.edits = { deletedMatchIndices: [] };
+  if (!r.edits.matchClassifications) r.edits.matchClassifications = {};
+  // 重复点同分类 = 取消
+  if (r.edits.matchClassifications[idx] === cls) delete r.edits.matchClassifications[idx];
+  else r.edits.matchClassifications[idx] = cls;
+  saveCatalog();
+  renderTags();
+}
+
+function updateClassificationUI() {
+  const v = S.viewer;
+  const r = S.catalog.reports[v.reportId];
+  const cls = (r && r.edits && r.edits.matchClassifications) || {};
+  const matches = (v.data && v.data.matches) || [];
+  const buckets = { beat: [], meet: [], miss: [] };
+  Object.entries(cls).forEach(([idxStr, c]) => {
+    const idx = parseInt(idxStr);
+    if (!buckets[c]) return;
+    if (v.deleted.has(idx)) return;     // 已删除的不显示
+    if (matches[idx]) buckets[c].push(idx);
+  });
+  ['beat', 'meet', 'miss'].forEach(c => {
+    const cntEl = document.getElementById('mc-cnt-' + c);
+    const bodyEl = document.getElementById('mc-body-' + c);
+    if (!cntEl || !bodyEl) return;
+    cntEl.textContent = `(${buckets[c].length})`;
+    if (buckets[c].length === 0) {
+      bodyEl.innerHTML = '<span style="color:#475569;">拖动右下方匹配结果到此</span>';
+    } else {
+      bodyEl.innerHTML = buckets[c].slice(0, 6).map(i => {
+        const m = matches[i];
+        return `<span class="mc-chip" onclick="switchViewerMatch(${i});event.stopPropagation();">${escapeHtml(m.code||'')}</span>`;
+      }).join('') + (buckets[c].length > 6 ? `<span style="color:#64748b;">+${buckets[c].length - 6}</span>` : '');
+    }
+  });
+  // filter 高亮
+  document.querySelectorAll('.mc-box').forEach(el => {
+    el.classList.toggle('filtered', el.dataset.cls === v.matchClassFilter);
+  });
+}
+
+function toggleClassFilter(cls) {
+  const v = S.viewer;
+  v.matchClassFilter = (v.matchClassFilter === cls) ? null : cls;
+  renderTags();
+  toast(v.matchClassFilter ? `仅显示「${cls === 'beat' ? '超预期' : cls === 'meet' ? '符合预期' : '低于预期'}」` : '已清除筛选', 'info');
+}
+
+function clearClassification(e, cls) {
+  e.stopPropagation();
+  const r = S.catalog.reports[S.viewer.reportId];
+  if (!r || !r.edits || !r.edits.matchClassifications) return;
+  let n = 0;
+  Object.entries(r.edits.matchClassifications).forEach(([k, v]) => {
+    if (v === cls) { delete r.edits.matchClassifications[k]; n++; }
+  });
+  if (n > 0) {
+    saveCatalog();
+    renderTags();
+    toast(`已清空「${cls === 'beat' ? '超预期' : cls === 'meet' ? '符合预期' : '低于预期'}」分类（${n} 个）`, 'ok');
+  }
 }
 
 function deleteMatch(rawIndex, e) {
@@ -2099,6 +2371,7 @@ function deleteMatch(rawIndex, e) {
   persistViewerEdits();   // 实时落 catalog（路 B：草稿持久化）
   updateUndoBtn();
   updateSaveBtn();
+  updateClassificationUI();   // 同步分类计数
 }
 
 function undoAllInheritedEdits() {
@@ -2202,6 +2475,9 @@ async function overwriteReport() {
   // 更新目录记录：文件已写回，清空待处理改动，状态归 synced
   snapshotCatalog();
   r.edits.deletedMatchIndices = [];   // 文件已包含改动，无待处理项
+  // 覆盖保存后 match 索引重排，原 matchOrder / matchClassifications 失效
+  delete r.edits.matchOrder;
+  delete r.edits.matchClassifications;
   r.syncStatus = 'synced';
   // mtime 仅在用 managedPath 时也更新，便于后续判断
   r.sourceMtime = await api.fs.getMtime(writePath);
