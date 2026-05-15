@@ -138,6 +138,32 @@ button{cursor:pointer;border:none;outline:none;background:none;color:inherit;fon
 #sidebar.collapsed .cat-item::before{content:'•';color:#555;font-size:16px;}
 #sidebar.collapsed .cat-item.active::before{color:#3b82f6;}
 
+/* v1.3 任务 2：栏目分组 */
+.cat-group{margin-top:6px;}
+.cat-group:first-child{margin-top:0;}
+.cat-group-header{
+  display:flex;align-items:center;gap:6px;
+  padding:6px 10px;cursor:pointer;
+  font-size:11px;font-weight:700;color:#64748b;
+  letter-spacing:.5px;text-transform:uppercase;
+  border-radius:4px;transition:all .15s;
+}
+.cat-group-header:hover{background:#0e0e0e;color:#94a3b8;}
+.cat-group-header.drag-over-group{background:#0e1c33;color:#60a5fa;}
+.cat-group-header .cgh-arrow{font-size:9px;color:#475569;transition:transform .15s;width:10px;}
+.cat-group-header.collapsed .cgh-arrow{transform:rotate(-90deg);}
+.cat-group-header .cgh-name{flex:1;}
+.cat-group-header .cgh-count{font-weight:400;color:#475569;}
+.cat-group-header .cgh-menu{
+  opacity:0;padding:2px 6px;color:#555;font-size:14px;line-height:1;
+  transition:opacity .15s;border-radius:3px;
+}
+.cat-group-header:hover .cgh-menu{opacity:.7;}
+.cat-group-header .cgh-menu:hover{opacity:1;background:#1a1a1a;color:#cbd5e1;}
+.cat-group-children{display:flex;flex-direction:column;}
+.cat-group.collapsed .cat-group-children{display:none;}
+#sidebar.collapsed .cat-group-header{display:none;}
+
 /* ─── Context Menu ──────────────────────────────────────────────────────── */
 #ctx-menu{
   position:fixed;background:#1a1a1a;border:1px solid #333;border-radius:6px;
@@ -569,9 +595,14 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
     <!-- Categories -->
     <div class="sb-section-label" style="padding:10px 12px 4px;">栏目</div>
     <div id="cat-list"></div>
-    <button class="sb-add-btn" onclick="addCategory()" style="border-top:1px solid #1e1e1e;flex-shrink:0;">
-      <span class="btn-icon">➕</span><span class="btn-text">新建栏目</span>
-    </button>
+    <div style="display:flex;border-top:1px solid #1e1e1e;flex-shrink:0;">
+      <button class="sb-add-btn" onclick="addCategory()" style="flex:1;">
+        <span class="btn-icon">➕</span><span class="btn-text">新建栏目</span>
+      </button>
+      <button class="sb-add-btn" onclick="addGroup()" style="flex:1;border-left:1px solid #1e1e1e;" title="新建一个分组（可包含多个栏目）">
+        <span class="btn-icon">📁</span><span class="btn-text">新建分组</span>
+      </button>
+    </div>
   </div>
 
   <!-- ════════════ MAIN ════════════ -->
@@ -735,6 +766,46 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
       <button class="btn-secondary" onclick="confirmRemoveReport(false)">从当前栏目移除</button>
       <button class="btn-danger" onclick="confirmRemoveReport(true)">彻底删除（含磁盘文件）</button>
     </div>
+  </div>
+</dialog>
+
+<!-- v1.3 任务 2：导入报告包对话框 -->
+<dialog id="dlg-pkg-import">
+  <div class="dlg-header">
+    <span>📥 导入报告包</span>
+    <button class="dlg-close" onclick="document.getElementById('dlg-pkg-import').close()">✕</button>
+  </div>
+  <div class="dlg-body" style="min-width:560px;">
+    <div id="dlg-pkg-import-info" style="color:#cbd5e1;font-size:13px;line-height:1.7;margin-bottom:14px;padding:12px;background:#0e1c33;border-radius:6px;border:1px solid #1e3a5f;"></div>
+    <div style="color:#94a3b8;font-size:12px;line-height:1.7;">
+      请选择导入方式：<br>
+      <span style="color:#4ade80;font-weight:600;">A. 新增分组</span>：所有内容合并到一个新建的分组，与本地完全独立。<br>
+      <span style="color:#fbbf24;font-weight:600;">B. 增量导入</span>：仅添加本地不存在的栏目和报告（按 sourcePath / id 比对）。<br>
+      <span style="color:#f87171;font-weight:600;">C. 覆盖导入</span>：清空本地所有栏目和报告，替换为包内内容。<strong>原 catalog 自动备份</strong>。
+    </div>
+  </div>
+  <div class="dlg-footer" style="flex-wrap:wrap;gap:6px;">
+    <button class="btn-secondary" onclick="document.getElementById('dlg-pkg-import').close()">取消</button>
+    <div style="flex:1;"></div>
+    <button class="btn-primary" onclick="confirmPkgImport('newGroup')">A. 新增分组</button>
+    <button class="btn-primary" onclick="confirmPkgImport('incremental')" style="background:#a16207;">B. 增量</button>
+    <button class="btn-danger" onclick="confirmPkgImport('overwrite')">C. 覆盖</button>
+  </div>
+</dialog>
+
+<!-- v1.3 任务 2：导入/导出进度对话框 -->
+<dialog id="dlg-pkg-progress">
+  <div class="dlg-header">
+    <span id="dlg-pkg-progress-title">📦 处理中...</span>
+  </div>
+  <div class="dlg-body" style="min-width:480px;">
+    <div id="dlg-pkg-progress-status" style="color:#cbd5e1;font-size:13px;line-height:1.6;margin-bottom:12px;font-family:monospace;"></div>
+    <div style="margin:12px 0;height:8px;background:#1a1a1a;border-radius:4px;overflow:hidden;">
+      <div id="dlg-pkg-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#3b82f6,#22c55e);transition:width .3s;"></div>
+    </div>
+  </div>
+  <div class="dlg-footer">
+    <button class="btn-primary" id="dlg-pkg-progress-ok" onclick="document.getElementById('dlg-pkg-progress').close()" disabled>完成</button>
   </div>
 </dialog>
 
@@ -960,7 +1031,8 @@ async function undoCatalog() {
 function getDefaultCatalog() {
   return {
     version: 4,
-    categories: DEFAULT_CATS.map((name, i) => ({ id: uid(), name, order: i })),
+    categories: DEFAULT_CATS.map((name, i) => ({ id: uid(), name, order: i, groupId: null })),
+    categoryGroups: [],
     sourceFolders: [],
     reports: {},
     notes: {},   // notes[catId][date] = "备注文本"
@@ -987,6 +1059,17 @@ function migrateCatalog(cat) {
   });
   // v3 → v4：版本号升级（不在此处复制文件，避免阻塞 UI）
   if ((cat.version || 0) < 4) cat.version = 4;
+  // v1.3 任务 2：分组初始化
+  if (!Array.isArray(cat.categoryGroups)) cat.categoryGroups = [];
+  // 把没有 groupId 字段的 category 标为 null（未分组）
+  (cat.categories || []).forEach(c => {
+    if (typeof c.groupId === 'undefined') c.groupId = null;
+  });
+  // 清理 categoryGroups 中孤儿引用：category.groupId 必须指向存在的 group
+  const validGroups = new Set(cat.categoryGroups.map(g => g.id));
+  (cat.categories || []).forEach(c => {
+    if (c.groupId && !validGroups.has(c.groupId)) c.groupId = null;
+  });
   if (migrated > 0) console.log(`[migrate] v2→v3: ${migrated} 份报告升级为多栏目`);
   return cat;
 }
@@ -1123,7 +1206,9 @@ function renderCatList() {
         <span class="cat-name">📥 未归类</span>
         <span class="cat-badge" style="background:#3b0d0d;color:#fca5a5;">${orphans}</span>
       </div>` : '';
-  el.innerHTML = orphanItem + cats.map(c => {
+
+  // 渲染单个 category item
+  const renderCatItem = c => {
     const cnt = reportCounts[c.id] || 0;
     const active = S.selectedCatId === c.id ? 'active' : '';
     return `
@@ -1136,16 +1221,48 @@ function renderCatList() {
         ondragleave="onDragLeave(event)"
         ondrop="onDrop(event,'${c.id}')">
         <span class="drag-handle" onclick="event.stopPropagation()">⠿</span>
-        <span class="cat-name">${c.name}</span>
+        <span class="cat-name">${escapeHtml(c.name)}</span>
         ${cnt > 0 ? `<span class="cat-badge">${cnt}</span>` : ''}
         <button class="cat-menu" onclick="event.stopPropagation();showCtxMenu(event,'${c.id}')">⋯</button>
-      </div>
-    `;
-  }).join('');
+      </div>`;
+  };
+
+  // 分组渲染：先输出未分组，再按 group order 输出每个分组
+  const groups = sortedGroups();
+  const ungrouped = cats.filter(c => !c.groupId);
+  let html = orphanItem;
+  if (ungrouped.length > 0) html += ungrouped.map(renderCatItem).join('');
+  for (const g of groups) {
+    const inG = cats.filter(c => c.groupId === g.id);
+    const collapsed = g.collapsed ? 'collapsed' : '';
+    const totalCnt = inG.reduce((s, c) => s + (reportCounts[c.id] || 0), 0);
+    html += `
+      <div class="cat-group ${collapsed}" data-gid="${g.id}">
+        <div class="cat-group-header ${collapsed}"
+          onclick="toggleGroupCollapse('${g.id}')"
+          oncontextmenu="showGroupCtxMenu(event,'${g.id}')"
+          ondragover="onGroupDragOver(event,'${g.id}')"
+          ondragleave="onGroupDragLeave(event)"
+          ondrop="onGroupDrop(event,'${g.id}')">
+          <span class="cgh-arrow">▼</span>
+          <span class="cgh-name">${escapeHtml(g.name)}</span>
+          <span class="cgh-count">${inG.length}/${totalCnt}</span>
+          <span class="cgh-menu" onclick="event.stopPropagation();showGroupCtxMenu(event,'${g.id}')">⋯</span>
+        </div>
+        <div class="cat-group-children">
+          ${inG.map(renderCatItem).join('')}
+        </div>
+      </div>`;
+  }
+  el.innerHTML = html;
 }
 
 function sortedCats() {
   return [...(S.catalog.categories || [])].sort((a,b) => a.order - b.order);
+}
+
+function sortedGroups() {
+  return [...(S.catalog.categoryGroups || [])].sort((a,b) => a.order - b.order);
 }
 
 function countReportsByCat() {
@@ -1156,22 +1273,40 @@ function countReportsByCat() {
   return counts;
 }
 
-// ── 栏目操作 ───────────────────────────────────────────────────────────────
-async function addCategory() {
-  S._renameTarget = null;
-  document.getElementById('dlg-rename-title').textContent = '新建栏目';
-  document.getElementById('dlg-rename-input').value = '';
+// ── 栏目 / 分组操作（共用 dlg-rename 对话框） ──────────────────────────────
+function _showRenameDlg(title, defaultVal) {
+  document.getElementById('dlg-rename-title').textContent = title;
+  document.getElementById('dlg-rename-input').value = defaultVal;
   document.getElementById('dlg-rename').showModal();
   setTimeout(() => document.getElementById('dlg-rename-input').focus(), 50);
 }
 
+async function addCategory() {
+  S._renameTarget = { kind: 'newCat' };
+  _showRenameDlg('新建栏目', '');
+}
+
 function renameCategory(id) {
-  S._renameTarget = id;
   const cat = S.catalog.categories.find(c => c.id === id);
-  document.getElementById('dlg-rename-title').textContent = '重命名栏目';
-  document.getElementById('dlg-rename-input').value = cat ? cat.name : '';
-  document.getElementById('dlg-rename').showModal();
-  setTimeout(() => document.getElementById('dlg-rename-input').focus(), 50);
+  S._renameTarget = { kind: 'cat', id };
+  _showRenameDlg('重命名栏目', cat ? cat.name : '');
+}
+
+function addGroup() {
+  S._renameTarget = { kind: 'newGroup' };
+  _showRenameDlg('新建分组', '');
+}
+
+function addCategoryInGroup(groupId) {
+  S._renameTarget = { kind: 'newCatInGroup', groupId };
+  _showRenameDlg('在分组内新建栏目', '');
+}
+
+function renameGroup(gid) {
+  const g = (S.catalog.categoryGroups || []).find(x => x.id === gid);
+  if (!g) return;
+  S._renameTarget = { kind: 'group', id: gid };
+  _showRenameDlg('重命名分组', g.name);
 }
 
 async function confirmRename() {
@@ -1179,15 +1314,394 @@ async function confirmRename() {
   if (!val) return;
   document.getElementById('dlg-rename').close();
   snapshotCatalog();
-  if (S._renameTarget) {
-    const cat = S.catalog.categories.find(c => c.id === S._renameTarget);
+  const t = S._renameTarget || { kind: 'newCat' };
+  if (t.kind === 'cat') {
+    const cat = S.catalog.categories.find(c => c.id === t.id);
     if (cat) cat.name = val;
-  } else {
+  } else if (t.kind === 'newCat') {
     const maxOrder = S.catalog.categories.reduce((m, c) => Math.max(m, c.order), -1);
-    S.catalog.categories.push({ id: uid(), name: val, order: maxOrder + 1 });
+    S.catalog.categories.push({ id: uid(), name: val, order: maxOrder + 1, groupId: null });
+  } else if (t.kind === 'newCatInGroup') {
+    const maxOrder = S.catalog.categories.reduce((m, c) => Math.max(m, c.order), -1);
+    S.catalog.categories.push({ id: uid(), name: val, order: maxOrder + 1, groupId: t.groupId });
+  } else if (t.kind === 'group') {
+    const g = (S.catalog.categoryGroups || []).find(x => x.id === t.id);
+    if (g) g.name = val;
+  } else if (t.kind === 'newGroup') {
+    if (!S.catalog.categoryGroups) S.catalog.categoryGroups = [];
+    const maxOrder = S.catalog.categoryGroups.reduce((m, g) => Math.max(m, g.order), -1);
+    S.catalog.categoryGroups.push({ id: uid(), name: val, order: maxOrder + 1, collapsed: false });
   }
   await saveCatalog();
   renderSidebar();
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// v1.3 任务 2：导出 / 导入 .rpkg
+// ══════════════════════════════════════════════════════════════════════════
+async function exportPackage() {
+  const cat = S.catalog;
+  const reports = Object.values(cat.reports || {});
+  if (reports.length === 0) { toast('当前没有报告可导出', 'info'); return; }
+
+  // 构建 manifest（不含 managedPath，导入端会重写）
+  const manifest = {
+    version: 1,
+    appVersion: '1.3.0',
+    exportedAt: new Date().toISOString(),
+    catalog: {
+      version: cat.version,
+      categoryGroups: cat.categoryGroups || [],
+      categories: (cat.categories || []).map(c => ({ ...c })),
+      notes: cat.notes || {},
+    },
+    reports: reports.map(r => {
+      const { managedPath, ...rest } = r;
+      return rest;
+    }),
+  };
+
+  const defaultName = `报告管理_${new Date().toISOString().slice(0,10)}.rpkg`;
+  const target = await api.dialog.savePackage(defaultName);
+  if (!target) return;
+
+  const dlg = document.getElementById('dlg-pkg-progress');
+  document.getElementById('dlg-pkg-progress-title').textContent = '📤 正在导出报告包...';
+  document.getElementById('dlg-pkg-progress-status').textContent = `打包 ${reports.length} 份报告 + manifest...`;
+  document.getElementById('dlg-pkg-progress-bar').style.width = '50%';
+  document.getElementById('dlg-pkg-progress-ok').disabled = true;
+  dlg.showModal();
+
+  const res = await api.pkg.export(target, manifest);
+  if (!res.ok) {
+    document.getElementById('dlg-pkg-progress-status').textContent = `✗ 导出失败：${res.error}`;
+    document.getElementById('dlg-pkg-progress-bar').style.width = '100%';
+    document.getElementById('dlg-pkg-progress-bar').style.background = '#ef4444';
+    document.getElementById('dlg-pkg-progress-ok').disabled = false;
+    return;
+  }
+  document.getElementById('dlg-pkg-progress-status').textContent = `✓ 已导出到：${target}\n大小：${(res.size / 1024).toFixed(1)} KB`;
+  document.getElementById('dlg-pkg-progress-bar').style.width = '100%';
+  document.getElementById('dlg-pkg-progress-ok').disabled = false;
+  setTimeout(() => { try { dlg.close(); } catch{} }, 2000);
+  toast(`已导出 ${reports.length} 份报告到 .rpkg`, 'ok');
+}
+
+let _pkgImportContext = null;   // { manifest, tmpDir }
+
+async function importPackage() {
+  const src = await api.dialog.openPackage();
+  if (!src) return;
+
+  // 解压并读 manifest
+  const dlg = document.getElementById('dlg-pkg-progress');
+  document.getElementById('dlg-pkg-progress-title').textContent = '📥 正在解析报告包...';
+  document.getElementById('dlg-pkg-progress-status').textContent = '解压中...';
+  document.getElementById('dlg-pkg-progress-bar').style.width = '30%';
+  document.getElementById('dlg-pkg-progress-ok').disabled = true;
+  dlg.showModal();
+
+  const res = await api.pkg.import(src);
+  if (!res.ok) {
+    document.getElementById('dlg-pkg-progress-status').textContent = `✗ 解析失败：${res.error}`;
+    document.getElementById('dlg-pkg-progress-bar').style.background = '#ef4444';
+    document.getElementById('dlg-pkg-progress-bar').style.width = '100%';
+    document.getElementById('dlg-pkg-progress-ok').disabled = false;
+    return;
+  }
+  try { dlg.close(); } catch{}
+
+  _pkgImportContext = { manifest: res.manifest, tmpDir: res.tmpDir, sourcePath: src };
+  const m = res.manifest;
+  const cats = (m.catalog && m.catalog.categories) || [];
+  const groups = (m.catalog && m.catalog.categoryGroups) || [];
+  const reps = m.reports || [];
+  const fname = src.split(/[/\\]/).pop();
+  document.getElementById('dlg-pkg-import-info').innerHTML = `
+    <strong>包文件：</strong>${escapeHtml(fname)}<br>
+    <strong>导出时间：</strong>${escapeHtml((m.exportedAt || '').slice(0,19).replace('T',' '))}<br>
+    <strong>包内含有：</strong>${groups.length} 个分组 / ${cats.length} 个栏目 / ${reps.length} 份报告
+  `;
+  document.getElementById('dlg-pkg-import').showModal();
+}
+
+async function confirmPkgImport(mode) {
+  const ctx = _pkgImportContext;
+  if (!ctx) return;
+  document.getElementById('dlg-pkg-import').close();
+
+  const m = ctx.manifest;
+  const reps = m.reports || [];
+  const cats = (m.catalog && m.catalog.categories) || [];
+  const groups = (m.catalog && m.catalog.categoryGroups) || [];
+
+  if (mode === 'overwrite') {
+    const ok = await confirm('覆盖导入', `这将清空当前所有 ${(S.catalog.categories || []).length} 个栏目和 ${Object.keys(S.catalog.reports || {}).length} 份报告，替换为包内的 ${cats.length} 个栏目和 ${reps.length} 份报告。\n\n旧 catalog 会自动备份到 .bak.json。\n\n确定继续？`, '确认覆盖');
+    if (!ok) { await api.pkg.cleanup(ctx.tmpDir); _pkgImportContext = null; return; }
+  }
+
+  const dlg = document.getElementById('dlg-pkg-progress');
+  document.getElementById('dlg-pkg-progress-title').textContent = '📥 正在导入报告包...';
+  document.getElementById('dlg-pkg-progress-status').textContent = '准备...';
+  document.getElementById('dlg-pkg-progress-bar').style.width = '0%';
+  document.getElementById('dlg-pkg-progress-bar').style.background = 'linear-gradient(90deg,#3b82f6,#22c55e)';
+  document.getElementById('dlg-pkg-progress-ok').disabled = true;
+  dlg.showModal();
+
+  let plan;
+  if (mode === 'overwrite') {
+    plan = await _planOverwriteImport(ctx);
+  } else if (mode === 'newGroup') {
+    plan = _planNewGroupImport(ctx);
+  } else if (mode === 'incremental') {
+    plan = _planIncrementalImport(ctx);
+  }
+
+  // 执行复制（reports 文件 → managed 目录）
+  let done = 0, failed = 0;
+  for (const item of plan.copyList) {
+    document.getElementById('dlg-pkg-progress-status').textContent = `复制 ${done + 1} / ${plan.copyList.length}：${item.code || ''} ${item.name || ''}`;
+    const cp = await api.pkg.applyReport(ctx.tmpDir, item.oldId, item.newId);
+    if (cp.ok) {
+      const r = plan.newReports[item.newId];
+      if (r) r.managedPath = cp.managedPath;
+    } else {
+      failed++;
+      console.error('[pkg-import] 复制失败:', item.oldId, cp.error);
+    }
+    done++;
+    document.getElementById('dlg-pkg-progress-bar').style.width = `${(done / plan.copyList.length * 100).toFixed(1)}%`;
+  }
+
+  // 应用 catalog 更新
+  if (mode === 'overwrite') {
+    await api.catalog.backup();
+    S.catalog = plan.newCatalog;
+  } else {
+    // newGroup / incremental：合并到当前 catalog
+    Object.assign(S.catalog.reports, plan.newReports);
+    if (plan.addCategoryGroups) S.catalog.categoryGroups.push(...plan.addCategoryGroups);
+    if (plan.addCategories) S.catalog.categories.push(...plan.addCategories);
+    if (plan.mergeNotes) {
+      for (const [cid, dateMap] of Object.entries(plan.mergeNotes)) {
+        if (!S.catalog.notes[cid]) S.catalog.notes[cid] = {};
+        Object.assign(S.catalog.notes[cid], dateMap);
+      }
+    }
+  }
+  await saveCatalog();
+  await api.pkg.cleanup(ctx.tmpDir);
+  _pkgImportContext = null;
+  renderSidebar();
+
+  document.getElementById('dlg-pkg-progress-status').textContent =
+    `✓ 完成：导入 ${done - failed} 份报告` + (failed ? `（${failed} 份失败）` : '');
+  document.getElementById('dlg-pkg-progress-bar').style.width = '100%';
+  document.getElementById('dlg-pkg-progress-ok').disabled = false;
+  if (failed === 0) setTimeout(() => { try { dlg.close(); } catch{} }, 1800);
+  toast(`已导入 ${done - failed} 份报告（${mode === 'overwrite' ? '覆盖' : mode === 'newGroup' ? '新增分组' : '增量'}模式）`, failed ? 'err' : 'ok');
+}
+
+// ── 三种导入模式的规划逻辑 ────────────────────────────────────────────────
+async function _planOverwriteImport(ctx) {
+  const m = ctx.manifest;
+  // 直接用包内 catalog，但 reports 的 id 保持不变（可能与本地冲突无所谓，因为整体替换）
+  const newCatalog = {
+    version: 4,
+    categories: (m.catalog.categories || []).map(c => ({ ...c })),
+    categoryGroups: (m.catalog.categoryGroups || []).map(g => ({ ...g })),
+    notes: m.catalog.notes || {},
+    sourceFolders: [],
+    reports: {},
+  };
+  const newReports = {};
+  const copyList = [];
+  for (const r of (m.reports || [])) {
+    const newR = { ...r };
+    delete newR.managedPath;
+    newReports[r.id] = newR;
+    copyList.push({ oldId: r.id, newId: r.id, code: r.code, name: r.name });
+  }
+  newCatalog.reports = newReports;
+  return { newCatalog, newReports, copyList };
+}
+
+function _planNewGroupImport(ctx) {
+  const m = ctx.manifest;
+  const fname = (ctx.sourcePath || '').split(/[/\\]/).pop().replace(/\.rpkg$/i, '');
+  const newGroupId = uid();
+  const maxOrder = (S.catalog.categoryGroups || []).reduce((mx, g) => Math.max(mx, g.order), -1);
+  const addCategoryGroups = [{ id: newGroupId, name: `📦 ${fname || '导入'}`, order: maxOrder + 1, collapsed: false }];
+
+  // id 重映射避免与本地冲突
+  const idMap = {}, catIdMap = {};
+  const addCategories = [];
+  let catOrder = (S.catalog.categories || []).reduce((mx, c) => Math.max(mx, c.order), -1) + 1;
+  for (const c of ((m.catalog && m.catalog.categories) || [])) {
+    const newCid = uid();
+    catIdMap[c.id] = newCid;
+    addCategories.push({ id: newCid, name: c.name, order: catOrder++, groupId: newGroupId });
+  }
+  const newReports = {};
+  const copyList = [];
+  for (const r of (m.reports || [])) {
+    const newRid = uid();
+    idMap[r.id] = newRid;
+    const newR = { ...r, id: newRid };
+    newR.categoryIds = (r.categoryIds || []).map(cid => catIdMap[cid]).filter(Boolean);
+    delete newR.managedPath;
+    newReports[newRid] = newR;
+    copyList.push({ oldId: r.id, newId: newRid, code: r.code, name: r.name });
+  }
+  // 合并 notes：原 catId → 新 catId
+  const mergeNotes = {};
+  for (const [oldCid, dateMap] of Object.entries((m.catalog && m.catalog.notes) || {})) {
+    const newCid = catIdMap[oldCid];
+    if (newCid) mergeNotes[newCid] = dateMap;
+  }
+  return { newReports, copyList, addCategoryGroups, addCategories, mergeNotes };
+}
+
+function _planIncrementalImport(ctx) {
+  const m = ctx.manifest;
+  const localBySource = new Map();   // sourcePath → reportId（仅本地有 sourcePath 的）
+  Object.values(S.catalog.reports || {}).forEach(r => {
+    if (r.sourcePath) localBySource.set(r.sourcePath, r.id);
+  });
+  const localCatNames = new Map();   // name → catId（按名字合并）
+  (S.catalog.categories || []).forEach(c => localCatNames.set(c.name, c.id));
+
+  // 解决新分组：本地不存在则新增（顶层）
+  const localGroupNames = new Map();
+  (S.catalog.categoryGroups || []).forEach(g => localGroupNames.set(g.name, g.id));
+  const addCategoryGroups = [];
+  const groupIdMap = {};
+  let groupOrder = (S.catalog.categoryGroups || []).reduce((mx, g) => Math.max(mx, g.order), -1) + 1;
+  for (const g of ((m.catalog && m.catalog.categoryGroups) || [])) {
+    if (localGroupNames.has(g.name)) {
+      groupIdMap[g.id] = localGroupNames.get(g.name);
+    } else {
+      const newGid = uid();
+      groupIdMap[g.id] = newGid;
+      addCategoryGroups.push({ id: newGid, name: g.name, order: groupOrder++, collapsed: false });
+    }
+  }
+
+  // 栏目：同名合并；不同名新建（保留分组归属）
+  const catIdMap = {};
+  const addCategories = [];
+  let catOrder = (S.catalog.categories || []).reduce((mx, c) => Math.max(mx, c.order), -1) + 1;
+  for (const c of ((m.catalog && m.catalog.categories) || [])) {
+    if (localCatNames.has(c.name)) {
+      catIdMap[c.id] = localCatNames.get(c.name);
+    } else {
+      const newCid = uid();
+      catIdMap[c.id] = newCid;
+      const newGroupId = c.groupId ? (groupIdMap[c.groupId] || null) : null;
+      addCategories.push({ id: newCid, name: c.name, order: catOrder++, groupId: newGroupId });
+    }
+  }
+
+  // 报告：按 sourcePath 已存在 → 仅追加 categoryIds；不存在 → 新建
+  const newReports = {};
+  const copyList = [];
+  let newAdd = 0, linked = 0;
+  for (const r of (m.reports || [])) {
+    const localId = r.sourcePath ? localBySource.get(r.sourcePath) : null;
+    if (localId) {
+      // 已存在：把映射后的 categoryIds 加到本地报告
+      const localR = S.catalog.reports[localId];
+      const newCats = new Set([...(localR.categoryIds || []), ...((r.categoryIds || []).map(cid => catIdMap[cid]).filter(Boolean))]);
+      localR.categoryIds = [...newCats];
+      linked++;
+    } else {
+      const newRid = uid();
+      const newR = { ...r, id: newRid };
+      newR.categoryIds = (r.categoryIds || []).map(cid => catIdMap[cid]).filter(Boolean);
+      delete newR.managedPath;
+      newReports[newRid] = newR;
+      copyList.push({ oldId: r.id, newId: newRid, code: r.code, name: r.name });
+      newAdd++;
+    }
+  }
+  console.log(`[pkg-import-incremental] 新增 ${newAdd} 份，已存在 ${linked} 份合并`);
+
+  // 增量模式不引入 notes（避免覆盖本地备注）
+  return { newReports, copyList, addCategoryGroups, addCategories };
+}
+
+
+// ── 分组：折叠 / 删除 / 拖拽 / 右键菜单 ─────────────────────────────────────
+function toggleGroupCollapse(gid) {
+  const g = (S.catalog.categoryGroups || []).find(x => x.id === gid);
+  if (!g) return;
+  g.collapsed = !g.collapsed;
+  saveCatalog();
+  renderSidebar();
+}
+
+async function deleteGroup(gid) {
+  const g = (S.catalog.categoryGroups || []).find(x => x.id === gid);
+  if (!g) return;
+  const cats = (S.catalog.categories || []).filter(c => c.groupId === gid);
+  const ok = await confirm(
+    '删除分组',
+    `删除分组「${g.name}」？\n${cats.length > 0 ? `分组内 ${cats.length} 个栏目会保留并脱离分组（变为未分组）` : '此分组为空'}。`,
+    '删除'
+  );
+  if (!ok) return;
+  snapshotCatalog();
+  // 把本组栏目设为未分组
+  cats.forEach(c => { c.groupId = null; });
+  S.catalog.categoryGroups = (S.catalog.categoryGroups || []).filter(x => x.id !== gid);
+  await saveCatalog();
+  renderSidebar();
+  toast(`已删除分组「${g.name}」`, 'ok');
+}
+
+function setCategoryGroup(catId, groupId) {
+  const cat = S.catalog.categories.find(c => c.id === catId);
+  if (!cat) return;
+  if (cat.groupId === groupId) return;
+  snapshotCatalog();
+  cat.groupId = groupId;
+  saveCatalog();
+  renderSidebar();
+  const gName = groupId ? (S.catalog.categoryGroups.find(g => g.id === groupId) || {}).name : '未分组';
+  toast(`已将「${cat.name}」移至「${gName}」`, 'ok');
+}
+
+function showGroupCtxMenu(e, gid) {
+  e.preventDefault(); e.stopPropagation();
+  S.ctx.type = 'group'; S.ctx.groupId = gid;
+  const m = document.getElementById('ctx-menu');
+  m.innerHTML = `
+    <div class="ctx-item" onclick="ctxAction('groupAddCat')">＋ 在此新建栏目</div>
+    <div class="ctx-item" onclick="ctxAction('groupRename')">✏️ 重命名分组</div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item danger" onclick="ctxAction('groupDelete')">🗑️ 删除分组（栏目保留）</div>
+  `;
+  _ctxMenuPosition(m, e);
+}
+
+// 栏目拖到分组 header
+function onGroupDragOver(e, gid) {
+  if (S.drag.type === 'category' && S.drag.catId) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    e.currentTarget.classList.add('drag-over-group');
+  }
+}
+function onGroupDragLeave(e) {
+  e.currentTarget.classList.remove('drag-over-group');
+}
+function onGroupDrop(e, gid) {
+  e.preventDefault(); e.stopPropagation();
+  e.currentTarget.classList.remove('drag-over-group');
+  if (S.drag.type === 'category' && S.drag.catId) {
+    setCategoryGroup(S.drag.catId, gid);
+    S.drag.catId = null; S.drag.type = null;
+  }
 }
 
 async function deleteCategory(id) {
@@ -1337,6 +1851,18 @@ function showCtxMenu(e, catId) {
   const m = document.getElementById('ctx-menu');
   const isOrphan = catId === ORPHAN_CAT_ID;
   const hasClip = S.clipboard.reportIds.length > 0;
+  // 「移到分组」子项
+  const cat = S.catalog.categories.find(c => c.id === catId);
+  const groups = sortedGroups();
+  let groupSubmenu = '';
+  if (!isOrphan && cat) {
+    const items = [];
+    items.push(`<div class="ctx-item" onclick="ctxAction('moveToGroup:__null__')">${cat.groupId === null ? '✓ ' : '　'}（无分组 / 顶层）</div>`);
+    for (const g of groups) {
+      items.push(`<div class="ctx-item" onclick="ctxAction('moveToGroup:${g.id}')">${cat.groupId === g.id ? '✓ ' : '　'}${escapeHtml(g.name)}</div>`);
+    }
+    groupSubmenu = items.length > 0 ? `<div class="ctx-sep"></div><div style="padding:4px 16px;color:#475569;font-size:10px;letter-spacing:.5px;">移动到分组</div>${items.join('')}` : '';
+  }
   m.innerHTML = isOrphan ? `
     ${hasClip ? `<div class="ctx-item" onclick="ctxAction('paste')">📌 粘贴 ${S.clipboard.reportIds.length} 份到此</div><div class="ctx-sep"></div>` : ''}
     <div class="ctx-item" style="opacity:.5;cursor:default;">未归类（虚拟栏目，不可重命名/删除）</div>
@@ -1345,6 +1871,7 @@ function showCtxMenu(e, catId) {
     ${hasClip ? `<div class="ctx-item" onclick="ctxAction('paste')">📌 粘贴 ${S.clipboard.reportIds.length} 份到此</div>` : ''}
     <div class="ctx-sep"></div>
     <div class="ctx-item danger" onclick="ctxAction('delete')">🗑️ 删除栏目</div>
+    ${groupSubmenu}
   `;
   _ctxMenuPosition(m, e);
 }
@@ -1379,6 +1906,10 @@ function ctxAction(action) {
     if (action === 'rename') renameCategory(S.ctx.catId);
     else if (action === 'delete') deleteCategory(S.ctx.catId);
     else if (action === 'paste') pasteSelected(S.ctx.catId);
+    else if (action.startsWith('moveToGroup:')) {
+      const gid = action.split(':')[1];
+      setCategoryGroup(S.ctx.catId, gid === '__null__' ? null : gid);
+    }
     return;
   }
   // 报告上下文
@@ -1392,6 +1923,13 @@ function ctxAction(action) {
     else if (action === 'paste') pasteSelected(S.selectedCatId);
     else if (action === 'removeFromCat') bulkRemoveFromCurrentCat();
     else if (action === 'deleteAll') bulkDeleteSelected();
+    return;
+  }
+  // 分组上下文
+  if (S.ctx.type === 'group') {
+    if (action === 'groupAddCat') addCategoryInGroup(S.ctx.groupId);
+    else if (action === 'groupRename') renameGroup(S.ctx.groupId);
+    else if (action === 'groupDelete') deleteGroup(S.ctx.groupId);
     return;
   }
 }
@@ -2857,6 +3395,8 @@ async function init() {
   if (window.api && window.api.menu) {
     window.api.menu.on('menu:importFiles', () => importFiles());
     window.api.menu.on('menu:importFromFolders', () => importFromFolders());
+    window.api.menu.on('menu:exportPackage', () => exportPackage());
+    window.api.menu.on('menu:importPackage', () => importPackage());
   }
 }
 

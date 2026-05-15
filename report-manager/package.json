@@ -9,7 +9,9 @@
     "build": "electron-builder --win --x64"
   },
   "dependencies": {
-    "echarts": "^5.4.3"
+    "archiver": "^8.0.0",
+    "echarts": "^5.4.3",
+    "yauzl": "^3.3.0"
   },
   "devDependencies": {
     "electron": "^29.4.0",
@@ -18,16 +20,25 @@
   "build": {
     "appId": "com.patternreplay.reportmanager",
     "productName": "报告管理工具",
-    "directories": { "output": "C:\\Users\\chenc\\Desktop\\报告管理工具-build" },
+    "directories": {
+      "output": "C:\\Users\\chenc\\Desktop\\报告管理工具-build"
+    },
     "files": [
       "main.js",
       "preload.js",
       "renderer/**",
       "用户手册.html",
-      "node_modules/echarts/dist/echarts.min.js"
+      "node_modules/**/*"
     ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "requestedExecutionLevel": "asInvoker"
     },
     "nsis": {
