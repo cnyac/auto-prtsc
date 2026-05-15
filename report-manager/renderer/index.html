@@ -399,7 +399,7 @@ button{cursor:pointer;border:none;outline:none;background:none;color:inherit;fon
 .v-card-score{font-size:18px;font-weight:700;color:#00ffcc;
   font-family:'Times New Roman',serif;}
 .v-chart-wrap{flex:1;min-height:0;}
-.v-chart{width:100%;height:100%;}
+.v-chart{width:100%;height:100%;cursor:crosshair;}
 
 /* 修复 4：分区拖拽分割线 */
 .v-resize-handle{background:transparent;flex-shrink:0;z-index:10;transition:background .15s;}
@@ -456,9 +456,9 @@ button{cursor:pointer;border:none;outline:none;background:none;color:inherit;fon
   position:absolute;top:4px;left:4px;width:8px;height:8px;border-radius:50%;
   pointer-events:none;
 }
-.mt-class-dot.beat{background:#22c55e;box-shadow:0 0 4px #22c55e;}
+.mt-class-dot.beat{background:#FF00FF;box-shadow:0 0 4px #FF00FF;}
 .mt-class-dot.meet{background:#3b82f6;box-shadow:0 0 4px #3b82f6;}
-.mt-class-dot.miss{background:#ef4444;box-shadow:0 0 4px #ef4444;}
+.mt-class-dot.miss{background:#00008B;box-shadow:0 0 4px #00008B;}
 
 /* v1.3 任务 5：3 个分类框 */
 .match-class-bar{
@@ -727,7 +727,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
         <button class="v-overwrite" id="v-overwrite-btn" onclick="overwriteReport()">⬆ 覆盖保存</button>
         <!-- 修复 4：K 线缩放按钮 -->
         <div class="v-zoom-group">
-          <button class="v-zoom-btn" onclick="viewerZoom(0.7)" title="放大 K 线（Ctrl+滚轮）">🔍＋</button>
+          <button class="v-zoom-btn" onclick="viewerZoom(0.7)" title="放大 K 线（滚轮）">🔍＋</button>
           <button class="v-zoom-btn" onclick="viewerZoom(1.4)" title="缩小 K 线">🔍－</button>
           <button class="v-zoom-btn" onclick="viewerZoomReset()" title="重置缩放">⊡</button>
         </div>
@@ -993,7 +993,7 @@ const S = {
     matchDragRawIdx: null,    // 当前拖动的 match rawIndex
     matchClassFilter: null,   // 当前激活的分类过滤 'beat'|'meet'|'miss'|null
     // 修复 4：viewer 分区布局（拖拽调整）
-    layout: { leftPct: 33, chartsH: 480, classH: 160 },
+    layout: { leftPct: 33, chartsH: 480, classH: 160, manualOverride: false },
   },
 
   ctx: { type: null, catId: null, reportId: null },   // 右键菜单状态：type=cat|report
@@ -2981,6 +2981,7 @@ async function openReport(reportId, catId) {
   v.hasInheritedDraft = draftDeleted.length > 0;   // 进入时即有未保存草稿，启用「全部撤回」按钮
   v.matchClassFilter = null;
   v.matchDragRawIdx = null;
+  v.layout.manualOverride = false;
 
   // 填充当日备注（按当前打开的栏目 + 日期取）
   const noteCatId = S.viewer.currentCatId;
@@ -3048,6 +3049,7 @@ function renderViewer() {
     updateUndoBtn();
     updateSaveBtn();
     renderTags();
+    applyAutoLayout();
   }, 30);
 }
 
@@ -3596,7 +3598,7 @@ function buildKLineOption(dataPoints, highlightStart, highlightEnd, title, score
         data:dataPoints.map(()=>0), showSymbol:false, lineStyle:{ opacity:0 },
         markArea:{ silent:true, data:markAreaData } }
     ],
-    dataZoom: [{ type:'inside', xAxisIndex:[0,1,2], zoomOnMouseWheel:'ctrl', moveOnMouseWheel:true, start:zoomStart, end:100 }]
+    dataZoom: [{ type:'inside', xAxisIndex:[0,1,2], zoomOnMouseWheel:true, moveOnMouseWheel:'ctrl', moveOnMouseMove:true, start:zoomStart, end:100 }]
   };
 }
 
@@ -3719,6 +3721,7 @@ function _onResizeDragMove(e) {
 }
 
 function _onResizeDragUp() {
+  S.viewer.layout.manualOverride = true;
   _rDrag.active = false;
   document.body.style.cursor = '';
   document.body.style.userSelect = '';
@@ -3731,9 +3734,37 @@ function _onResizeDragUp() {
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-// 窗口 resize → 图表自适应
+// v1.3.4：自适应布局 10:1:1（手动拖拽后停止自动调整）
+// ══════════════════════════════════════════════════════════════════════════
+function applyAutoLayout() {
+  const L = S.viewer.layout;
+  if (L.manualOverride) return;
+  const viewerEl = document.getElementById('view-viewer');
+  if (!viewerEl || viewerEl.style.display === 'none') return;
+  const toolbarEl = viewerEl.querySelector('.viewer-toolbar');
+  const notesEl   = viewerEl.querySelector('.viewer-notes');
+  const toolbarH  = toolbarEl ? toolbarEl.offsetHeight : 0;
+  const notesH    = notesEl   ? notesEl.offsetHeight   : 0;
+  const available = viewerEl.clientHeight - toolbarH - notesH - 10; // 10 = 两个 5px 分割线
+  if (available < 300) return;
+  const unit = Math.floor(available / 12);
+  L.chartsH = Math.max(200, unit * 10);
+  L.classH  = Math.max(60,  unit);
+  const tagsH = available - L.chartsH - L.classH;
+  const vb = document.querySelector('.viewer-body');
+  if (vb) { vb.style.height = L.chartsH + 'px'; vb.style.minHeight = 'unset'; }
+  const bar = document.querySelector('.match-class-bar');
+  if (bar) { bar.style.height = L.classH + 'px'; bar.style.overflow = 'hidden'; }
+  const tp = document.querySelector('.tags-panel');
+  if (tp) { tp.style.height = tagsH + 'px'; tp.style.minHeight = 'unset'; tp.style.overflowY = 'auto'; }
+  Object.values(S.viewer.charts).forEach(c => { try { c.resize(); } catch{} });
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// 窗口 resize → 自适应布局 + 图表自适应
 // ══════════════════════════════════════════════════════════════════════════
 window.addEventListener('resize', () => {
+  applyAutoLayout();
   Object.values(S.viewer.charts).forEach(c => { try { c.resize(); } catch{} });
 });
 
