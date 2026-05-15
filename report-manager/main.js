@@ -115,7 +115,7 @@ function showAbout() {
     type: 'info',
     title: '关于',
     message: '报告管理工具',
-    detail: '版本 1.0.0\n\n形态匹配报告的本地管理、浏览与编辑平台。\n仅供个人研究使用。',
+    detail: '版本 1.3.0\n\n形态匹配报告的本地管理、浏览与编辑平台。\n仅供个人研究使用。',
     buttons: ['确定'],
   });
 }
@@ -130,6 +130,19 @@ app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) creat
 // ── 目录文件 ───────────────────────────────────────────────────────────────
 function getCatalogPath() {
   return path.join(app.getPath('userData'), 'report_catalog.json');
+}
+
+// v1.3+ 报告本地备份目录：%APPDATA%\报告管理工具\reports\
+function getReportsDir() {
+  const dir = path.join(app.getPath('userData'), 'reports');
+  if (!fs.existsSync(dir)) {
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { console.error('mkdir reports failed', e); }
+  }
+  return dir;
+}
+
+function getManagedPath(reportId) {
+  return path.join(getReportsDir(), reportId + '.html');
 }
 
 // ── IPC: 目录读写 ───────────────────────────────────────────────────────────
@@ -246,3 +259,33 @@ ipcMain.handle('fs:deleteFile', async (_e, filePath) => {
     return { ok: false, error: e.message };
   }
 });
+
+// ── IPC: v1.3 本地备份 ─────────────────────────────────────────────────────
+// 把源文件复制到 %APPDATA%\报告管理工具\reports\{reportId}.html
+ipcMain.handle('fs:copyToManaged', async (_e, srcPath, reportId) => {
+  if (!srcPath || !reportId) return { ok: false, error: '参数缺失' };
+  if (!fs.existsSync(srcPath)) return { ok: false, error: '源文件不存在' };
+  try {
+    const dest = getManagedPath(reportId);
+    fs.copyFileSync(srcPath, dest);
+    return { ok: true, managedPath: dest };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// 删除本地备份文件
+ipcMain.handle('fs:deleteManaged', async (_e, reportId) => {
+  if (!reportId) return { ok: false, error: '缺少 reportId' };
+  const p = getManagedPath(reportId);
+  if (!fs.existsSync(p)) return { ok: true, alreadyGone: true };
+  try {
+    fs.unlinkSync(p);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// 取得 reports 目录路径（UI 显示用）
+ipcMain.handle('fs:reportsDir', async () => getReportsDir());

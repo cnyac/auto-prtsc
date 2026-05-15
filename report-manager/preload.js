@@ -11,12 +11,15 @@ contextBridge.exposeInMainWorld('api', {
     saveFile:   (defaultName, content)    => ipcRenderer.invoke('dialog:saveFile', defaultName, content),
   },
   fs: {
-    scanFolder: (folderPath)              => ipcRenderer.invoke('fs:scanFolder', folderPath),
-    readFile:   (filePath)                => ipcRenderer.invoke('fs:readFile', filePath),
-    writeFile:  (filePath, content)       => ipcRenderer.invoke('fs:writeFile', filePath, content),
-    getMtime:   (filePath)                => ipcRenderer.invoke('fs:getMtime', filePath),
-    exists:     (filePath)                => ipcRenderer.invoke('fs:exists', filePath),
-    deleteFile: (filePath)                => ipcRenderer.invoke('fs:deleteFile', filePath),
+    scanFolder:     (folderPath)            => ipcRenderer.invoke('fs:scanFolder', folderPath),
+    readFile:       (filePath)              => ipcRenderer.invoke('fs:readFile', filePath),
+    writeFile:      (filePath, content)     => ipcRenderer.invoke('fs:writeFile', filePath, content),
+    getMtime:       (filePath)              => ipcRenderer.invoke('fs:getMtime', filePath),
+    exists:         (filePath)              => ipcRenderer.invoke('fs:exists', filePath),
+    deleteFile:     (filePath)              => ipcRenderer.invoke('fs:deleteFile', filePath),
+    copyToManaged:  (srcPath, reportId)     => ipcRenderer.invoke('fs:copyToManaged', srcPath, reportId),
+    deleteManaged:  (reportId)              => ipcRenderer.invoke('fs:deleteManaged', reportId),
+    reportsDir:     ()                      => ipcRenderer.invoke('fs:reportsDir'),
   },
   menu: {
     on: (channel, callback) => {

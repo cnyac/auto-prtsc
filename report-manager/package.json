@@ -1,6 +1,6 @@
 {
   "name": "report-manager",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "形态匹配报告管理工具",
   "author": "PatternReplay",
   "main": "main.js",

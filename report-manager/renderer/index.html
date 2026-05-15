@@ -612,7 +612,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
     <div style="color:#94a3b8;font-size:12px;line-height:1.8;">
       请选择移除方式：<br>
       <span style="color:#cbd5e1;font-weight:600;">从当前栏目移除</span>：仅把它从本栏目踢出；若它还在其他栏目，依然保留；编辑/备注记录保留。<br>
-      <span style="color:#f87171;font-weight:600;">彻底删除</span>：从所有栏目移除，并删除磁盘上的报告文件，<strong>此操作不可恢复</strong>。
+      <span style="color:#f87171;font-weight:600;">彻底删除</span>：从所有栏目移除，并删除工具内的报告备份。<strong>原始来源文件不会被删除</strong>，需要时可重新导入。
     </div>
   </div>
   <div class="dlg-footer">
@@ -621,6 +621,27 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
       <button class="btn-secondary" onclick="confirmRemoveReport(false)">从当前栏目移除</button>
       <button class="btn-danger" onclick="confirmRemoveReport(true)">彻底删除（含磁盘文件）</button>
     </div>
+  </div>
+</dialog>
+
+<!-- v1.3 迁移进度对话框 -->
+<dialog id="dlg-migrate">
+  <div class="dlg-header">
+    <span>📦 正在备份报告到工具目录</span>
+  </div>
+  <div class="dlg-body" style="min-width:480px;">
+    <div style="color:#cbd5e1;font-size:13px;line-height:1.6;margin-bottom:14px;">
+      v1.3 起报告会自动备份到工具数据目录，从此源文件可随意删除。
+      <br>正在迁移您的现有报告，请稍候...
+    </div>
+    <div id="dlg-migrate-progress" style="margin:12px 0;height:8px;background:#1a1a1a;border-radius:4px;overflow:hidden;">
+      <div id="dlg-migrate-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#3b82f6,#22c55e);transition:width .3s;"></div>
+    </div>
+    <div id="dlg-migrate-status" style="color:#94a3b8;font-size:12px;font-family:monospace;"></div>
+    <div id="dlg-migrate-errors" style="margin-top:10px;color:#f87171;font-size:11px;max-height:120px;overflow:auto;"></div>
+  </div>
+  <div class="dlg-footer">
+    <button class="btn-primary" id="dlg-migrate-ok-btn" onclick="document.getElementById('dlg-migrate').close()" disabled>完成</button>
   </div>
 </dialog>
 
@@ -818,7 +839,7 @@ async function undoCatalog() {
 
 function getDefaultCatalog() {
   return {
-    version: 3,
+    version: 4,
     categories: DEFAULT_CATS.map((name, i) => ({ id: uid(), name, order: i })),
     sourceFolders: [],
     reports: {},
@@ -826,7 +847,9 @@ function getDefaultCatalog() {
   };
 }
 
-// 数据迁移：v2(categoryId 字符串) → v3(categoryIds 数组)
+// 数据迁移：
+//   v2(categoryId 字符串) → v3(categoryIds 数组)
+//   v3 → v4：标记需要把 sourcePath 复制到 managedPath（实际复制由 backupOldReports 异步执行）
 function migrateCatalog(cat) {
   if (!cat.notes) cat.notes = {};
   let migrated = 0;
@@ -837,12 +860,13 @@ function migrateCatalog(cat) {
       migrated++;
     }
   });
-  // 清理 categoryIds 中已不存在的栏目 id（孤儿在 Task 3 处理）
+  // 清理 categoryIds 中已不存在的栏目 id
   const validCats = new Set((cat.categories || []).map(c => c.id));
   Object.values(cat.reports || {}).forEach(r => {
     r.categoryIds = (r.categoryIds || []).filter(id => validCats.has(id));
   });
-  cat.version = 3;
+  // v3 → v4：版本号升级（不在此处复制文件，避免阻塞 UI）
+  if ((cat.version || 0) < 4) cat.version = 4;
   if (migrated > 0) console.log(`[migrate] v2→v3: ${migrated} 份报告升级为多栏目`);
   return cat;
 }
@@ -853,6 +877,57 @@ function getReportCats(r) {
   if (Array.isArray(r.categoryIds)) return r.categoryIds;
   if (r.categoryId) return [r.categoryId];
   return [];
+}
+
+// v1.3 起：取得报告 HTML 文件路径，优先 managedPath（本地备份），fallback sourcePath
+function getReportPath(r) {
+  if (!r) return null;
+  return r.managedPath || r.sourcePath || null;
+}
+
+// v1.3：异步迁移老报告到管理目录（导入即备份）
+// 对所有缺 managedPath 但有 sourcePath 的报告，调 fs.copyToManaged 复制
+// 复制失败的标记 missing = true（源文件丢失），保留记录
+async function backupOldReports() {
+  const reports = Object.values(S.catalog.reports || {});
+  const todo = reports.filter(r => !r.managedPath && r.sourcePath);
+  if (todo.length === 0) return { migrated: 0, failed: 0 };
+
+  const dlg = document.getElementById('dlg-migrate');
+  const bar = document.getElementById('dlg-migrate-bar');
+  const statusEl = document.getElementById('dlg-migrate-status');
+  const errEl = document.getElementById('dlg-migrate-errors');
+  const okBtn = document.getElementById('dlg-migrate-ok-btn');
+  okBtn.disabled = true;
+  errEl.innerHTML = '';
+  dlg.showModal();
+
+  let done = 0, failed = 0;
+  for (const r of todo) {
+    statusEl.textContent = `${done + 1} / ${todo.length}  ·  ${r.code || ''} ${r.name || ''}`;
+    const res = await api.fs.copyToManaged(r.sourcePath, r.id);
+    if (res.ok) {
+      r.managedPath = res.managedPath;
+      delete r.missing;
+    } else {
+      r.missing = true;
+      failed++;
+      const div = document.createElement('div');
+      div.textContent = `✗ ${r.code} ${r.name} — ${res.error}`;
+      errEl.appendChild(div);
+    }
+    done++;
+    bar.style.width = `${(done / todo.length * 100).toFixed(1)}%`;
+  }
+  await saveCatalog();
+  statusEl.textContent = `已完成：成功 ${done - failed} / 失败 ${failed} / 共 ${todo.length}`;
+  okBtn.disabled = false;
+  if (failed === 0) {
+    // 全部成功 → 1.5 秒后自动关闭
+    setTimeout(() => { try { dlg.close(); } catch{} }, 1500);
+  }
+  console.log(`[migrate] v3→v4 备份完成：成功 ${done - failed} / 失败 ${failed} / 共 ${todo.length}`);
+  return { migrated: done - failed, failed };
 }
 
 async function loadCatalog() {
@@ -1303,14 +1378,14 @@ async function confirmRemoveReport(deleteDisk) {
   if (deleteDisk) {
     const ok = await confirm(
       '彻底删除',
-      `将永久删除磁盘上的报告文件：\n${r.sourcePath}\n\n此操作不可恢复，确定继续？`,
+      `将永久删除工具内的报告备份。\n源文件（${r.sourcePath || '无'}）不会被删除，可重新导入。\n\n确定继续？`,
       '确认删除'
     );
     if (!ok) return;
-    const res = await api.fs.deleteFile(r.sourcePath);
-    if (!res.ok) {
-      toast('删除磁盘文件失败：' + (res.error || ''), 'err');
-      return;
+    // v1.3：删 managedPath（本地备份），不再动 sourcePath
+    if (r.managedPath || r.id) {
+      const res = await api.fs.deleteManaged(r.id);
+      if (!res.ok) toast('删除备份失败：' + (res.error || ''), 'err');
     }
     snapshotCatalog();
     delete S.catalog.reports[id];
@@ -1323,7 +1398,7 @@ async function confirmRemoveReport(deleteDisk) {
   await saveCatalog();
   renderSidebar();
   renderTimeline(S.selectedCatId);
-  toast(deleteDisk ? '已删除（含磁盘文件）' : '已从本栏目移除', 'ok');
+  toast(deleteDisk ? '已删除工具内的报告备份' : '已从本栏目移除', 'ok');
 }
 
 // ── 导入：直接选文件 ──────────────────────────────────────────────────────
@@ -1331,25 +1406,28 @@ async function importFiles() {
   const paths = await api.dialog.openFiles();
   if (!paths.length) return;
   const r = await importPaths(paths, S.selectedCatId);
-  if (!r.imported && !r.linked && !r.dupes) return;
+  if (!r.imported && !r.linked && !r.dupes && !r.copyFailed) return;
   const msg = [
     r.imported && `导入 ${r.imported} 份`,
     r.linked && `${r.linked} 份加入本栏目`,
     r.dupes && `${r.dupes} 份已存在`,
+    r.copyFailed && `${r.copyFailed} 份复制失败`,
   ].filter(Boolean).join('，');
-  toast(msg, (r.imported + r.linked) > 0 ? 'ok' : 'info');
+  toast(msg, r.copyFailed > 0 ? 'err' : ((r.imported + r.linked) > 0 ? 'ok' : 'info'));
 }
 
 // 共用导入逻辑：把一批文件路径导入到指定栏目
-// 返回 { imported: 新建报告数, linked: 已存在但加入本栏目, dupes: 已在本栏目跳过, invalid: 格式错误 }
+// v1.3 起：导入即复制源文件到 %APPDATA%\reports\{id}.html，源文件用户随便删
+// 返回 { imported, linked, dupes, invalid, copyFailed }
 async function importPaths(paths, targetCatId) {
-  if (!targetCatId) { toast('请先选择目标栏目', 'info'); return { imported: 0, linked: 0, dupes: 0, invalid: 0 }; }
-  let imported = 0, linked = 0, dupes = 0, invalid = 0;
+  if (!targetCatId) { toast('请先选择目标栏目', 'info'); return { imported: 0, linked: 0, dupes: 0, invalid: 0, copyFailed: 0 }; }
+  let imported = 0, linked = 0, dupes = 0, invalid = 0, copyFailed = 0;
   snapshotCatalog();
   const pattern = /^(\d{8})_([^_]+)_(.+)\.html$/;
   for (const p of paths) {
     if (!/\.html$/i.test(p)) { invalid++; continue; }
     const filename = p.split(/[/\\]/).pop();
+    // 已存在判定：优先按 sourcePath，孤儿（无栏目）也算「已导入」 → 加 catId 即可
     const existing = Object.values(S.catalog.reports).find(r => r.sourcePath === p);
     if (existing) {
       const cats = getReportCats(existing);
@@ -1361,9 +1439,17 @@ async function importPaths(paths, targetCatId) {
     const m = filename.match(pattern);
     const mtime = await api.fs.getMtime(p);
     const id = uid();
+    // 先复制到管理目录
+    const cp = await api.fs.copyToManaged(p, id);
+    if (!cp.ok) {
+      copyFailed++;
+      console.error(`[import] 复制失败: ${p} — ${cp.error}`);
+      continue;
+    }
     S.catalog.reports[id] = {
       id, filename,
-      sourcePath: p,
+      sourcePath: p,             // 保留作来源信息（只读）
+      managedPath: cp.managedPath, // v1.3+ 实际编辑/读取的路径
       categoryIds: [targetCatId],
       date: m ? `${m[1].slice(0,4)}-${m[1].slice(4,6)}-${m[1].slice(6,8)}` : '',
       code: m ? m[2] : filename,
@@ -1380,7 +1466,7 @@ async function importPaths(paths, targetCatId) {
     renderSidebar();
     renderTimeline(S.selectedCatId);
   }
-  return { imported, linked, dupes, invalid };
+  return { imported, linked, dupes, invalid, copyFailed };
 }
 
 // ── 导入：从来源文件夹 ────────────────────────────────────────────────────
@@ -1473,7 +1559,7 @@ async function confirmImport() {
   if (!checked.length) { toast('请先选择要导入的报告', 'info'); return; }
   document.getElementById('dlg-import').close();
   snapshotCatalog();
-  let imported = 0, linked = 0;
+  let imported = 0, linked = 0, copyFailed = 0;
   for (const chk of checked) {
     const p = chk.dataset.path;
     const existing = Object.values(S.catalog.reports).find(r => r.sourcePath === p);
@@ -1486,10 +1572,14 @@ async function confirmImport() {
       continue;
     }
     const id = uid();
+    // v1.3：先复制源文件到管理目录
+    const cp = await api.fs.copyToManaged(p, id);
+    if (!cp.ok) { copyFailed++; console.error('[import] 复制失败:', p, cp.error); continue; }
     S.catalog.reports[id] = {
       id,
       filename: chk.dataset.filename,
       sourcePath: p,
+      managedPath: cp.managedPath,
       categoryIds: [S.selectedCatId],
       date: chk.dataset.date,
       code: chk.dataset.code,
@@ -1504,8 +1594,12 @@ async function confirmImport() {
   await saveCatalog();
   renderSidebar();
   renderTimeline(S.selectedCatId);
-  const msg = [imported && `新建 ${imported} 份`, linked && `${linked} 份加入本栏目`].filter(Boolean).join('，');
-  toast(msg || '无变化', (imported + linked) > 0 ? 'ok' : 'info');
+  const msg = [
+    imported && `新建 ${imported} 份`,
+    linked && `${linked} 份加入本栏目`,
+    copyFailed && `${copyFailed} 份复制失败`,
+  ].filter(Boolean).join('，');
+  toast(msg || '无变化', copyFailed > 0 ? 'err' : ((imported + linked) > 0 ? 'ok' : 'info'));
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -1517,28 +1611,37 @@ async function openReport(reportId, catId) {
   // 记录打开时所处的栏目（用于备注绑定）；不传则用当前选中栏目；都没有就取报告所属第一个
   S.viewer.currentCatId = catId || S.selectedCatId || getReportCats(r)[0] || null;
 
-  // 检查源文件是否存在
-  const exists = await api.fs.exists(r.sourcePath);
+  // v1.3：优先 managedPath（本地备份），fallback sourcePath（v1.2 老数据未迁移）
+  const reportPath = getReportPath(r);
+  if (!reportPath) {
+    toast('报告路径丢失，无法打开', 'err');
+    return;
+  }
+  const exists = await api.fs.exists(reportPath);
   if (!exists) {
     r.syncStatus = 'source_missing';
     await saveCatalog();
     renderTimeline(S.selectedCatId);
-    toast('原文件不存在：' + r.sourcePath, 'err');
+    toast('报告文件不存在：' + reportPath, 'err');
     return;
   }
 
-  // 检测源文件是否变更（只更新状态，不丢弃 draft）
-  const mtime = await api.fs.getMtime(r.sourcePath);
-  if (mtime && r.sourceMtime && Math.abs(mtime - r.sourceMtime) > 1000) {
-    r.syncStatus = 'source_changed';
-    await saveCatalog();
-    toast('原文件在外部已被修改，编辑前请确认', 'info');
+  // 仅对 sourcePath（无 managedPath 的旧数据）做 mtime 变更检测
+  if (!r.managedPath && r.sourcePath) {
+    const mtime = await api.fs.getMtime(r.sourcePath);
+    if (mtime && r.sourceMtime && Math.abs(mtime - r.sourceMtime) > 1000) {
+      r.syncStatus = 'source_changed';
+      await saveCatalog();
+      toast('原文件在外部已被修改，编辑前请确认', 'info');
+    } else {
+      r.syncStatus = computeSyncStatus(r);
+    }
   } else {
     r.syncStatus = computeSyncStatus(r);
   }
 
   // 读取文件
-  const res = await api.fs.readFile(r.sourcePath);
+  const res = await api.fs.readFile(reportPath);
   if (!res.ok) { toast('读取文件失败：' + res.error, 'err'); return; }
 
   const data = extractDataFromHtml(res.content);
@@ -1784,9 +1887,13 @@ async function overwriteReport() {
   const r = S.catalog.reports[v.reportId];
   if (!r || !v.data || !v.htmlContent) return;
 
+  // v1.3：写入工具内的本地备份（managedPath），源文件保持不动
+  const writePath = getReportPath(r);
+  if (!writePath) { toast('无法确定写入路径', 'err'); return; }
+
   const ok = await confirm(
     '覆盖保存',
-    `将删减结果写回原文件：\n${r.sourcePath}\n\n此操作不可通过磁盘还原，请确认。`,
+    `将删减结果写回工具内的报告备份。\n源文件（${r.sourcePath || '无'}）不会被修改。\n\n此操作不可通过磁盘还原，请确认。`,
     '覆盖保存'
   );
   if (!ok) return;
@@ -1795,14 +1902,15 @@ async function overwriteReport() {
   const newHtml = rebuildHtml(v.htmlContent, newData);
   if (!newHtml) { toast('构建HTML失败', 'err'); return; }
 
-  const res = await api.fs.writeFile(r.sourcePath, newHtml);
+  const res = await api.fs.writeFile(writePath, newHtml);
   if (!res.ok) { toast('写入失败：' + (res.error||''), 'err'); return; }
 
   // 更新目录记录：文件已写回，清空待处理改动，状态归 synced
   snapshotCatalog();
   r.edits.deletedMatchIndices = [];   // 文件已包含改动，无待处理项
   r.syncStatus = 'synced';
-  r.sourceMtime = await api.fs.getMtime(r.sourcePath);
+  // mtime 仅在用 managedPath 时也更新，便于后续判断
+  r.sourceMtime = await api.fs.getMtime(writePath);
   await saveCatalog();
 
   // 用新内容更新 viewer 状态
@@ -2109,6 +2217,15 @@ async function init() {
   await loadCatalog();
   renderSidebar();
   showView('view-welcome');
+
+  // v1.3：异步迁移老报告到管理目录（仅一次性）
+  try {
+    const m = await backupOldReports();
+    if (m.migrated > 0) toast(`已备份 ${m.migrated} 份报告到工具目录` + (m.failed ? `（${m.failed} 份失败）` : ''), m.failed ? 'err' : 'ok');
+  } catch (e) {
+    console.error('[migrate] backupOldReports 异常', e);
+  }
+
   setupExternalFileDrop();
 
   // 键盘快捷键：Ctrl+Z 撤回目录操作
