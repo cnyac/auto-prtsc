@@ -160,9 +160,48 @@ button{cursor:pointer;border:none;outline:none;background:none;color:inherit;fon
 }
 .cat-group-header:hover .cgh-menu{opacity:.7;}
 .cat-group-header .cgh-menu:hover{opacity:1;background:#1a1a1a;color:#cbd5e1;}
-.cat-group-children{display:flex;flex-direction:column;}
+.cat-group-children{display:flex;flex-direction:column;min-height:8px;border-radius:4px;transition:background .15s;}
+.cat-group-children.drag-over-children{background:#0e1c33;box-shadow:inset 0 0 0 1px #3b82f6;}
 .cat-group.collapsed .cat-group-children{display:none;}
+.cat-group-empty{padding:8px 12px;font-size:11px;color:#475569;font-style:italic;text-align:center;}
 #sidebar.collapsed .cat-group-header{display:none;}
+
+/* 修复 2：顶层 drop zone */
+#top-level-dropzone{
+  height:0;overflow:hidden;opacity:0;
+  padding:0 12px;margin:0 8px;border-radius:4px;
+  font-size:11px;color:#60a5fa;text-align:center;
+  background:#0e1c33;border:1px dashed #3b82f6;
+  transition:all .2s;
+}
+#top-level-dropzone.active{height:auto;padding:8px 12px;margin:6px 8px;opacity:1;}
+#top-level-dropzone.drag-over{background:#13243f;border-style:solid;color:#fff;}
+#sidebar.collapsed #top-level-dropzone{display:none;}
+
+/* 修复 1：栏目多选高亮 */
+.cat-item.cat-selected{background:#0e1c33;border-left:2px solid #3b82f6;}
+.cat-item.cat-selected:hover{background:#0e2545;}
+/* 批量操作条 */
+#cat-bulk-bar{
+  display:none;flex-shrink:0;
+  padding:5px 8px;background:#0e1c33;border-top:1px solid #1e3a5f;
+  align-items:center;gap:5px;flex-wrap:wrap;
+}
+#cat-bulk-bar.visible{display:flex;}
+#sidebar.collapsed #cat-bulk-bar{display:none!important;}
+.cbb-count{flex:1;font-size:11px;color:#60a5fa;font-weight:600;white-space:nowrap;}
+.cbb-btn{
+  padding:2px 7px;border-radius:4px;font-size:11px;
+  border:1px solid #333;background:#1a1a1a;color:#94a3b8;
+  cursor:pointer;transition:all .15s;
+}
+.cbb-btn:hover{background:#222;color:#e2e8f0;}
+.cbb-btn.danger:hover{border-color:#ef4444;color:#ef4444;}
+/* 栏目框选矩形 */
+#cat-box-select{
+  position:absolute;border:1px solid #3b82f6;background:rgba(59,130,246,.08);
+  pointer-events:none;display:none;z-index:5;
+}
 
 /* ─── Context Menu ──────────────────────────────────────────────────────── */
 #ctx-menu{
@@ -291,10 +330,12 @@ button{cursor:pointer;border:none;outline:none;background:none;color:inherit;fon
 .tl-bulk-bar .bb-spacer{flex:1;}
 
 /* ─── Report Viewer ─────────────────────────────────────────────────────── */
-#view-viewer{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+/* 修复 5：viewer 整体可滚动；toolbar 顶部 sticky 固定 */
+#view-viewer{flex:1;display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden;}
 .viewer-toolbar{
   display:flex;align-items:center;gap:10px;padding:10px 16px;
   background:#080808;border-bottom:1px solid #1e1e1e;flex-shrink:0;
+  position:sticky;top:0;z-index:50;
 }
 .v-back{
   padding:6px 12px;background:#1a1a1a;border:1px solid #2a2a2a;border-radius:5px;
@@ -333,8 +374,10 @@ button{cursor:pointer;border:none;outline:none;background:none;color:inherit;fon
 .v-overwrite:disabled,.v-save-as:disabled{opacity:.35;cursor:not-allowed;}
 
 /* viewer body – mirror the original report layout */
+/* 修复 5：去掉 flex:1，改用最小高度，让外层 #view-viewer 接管滚动 */
 .viewer-body{
-  display:flex;gap:12px;padding:14px 16px;flex:1;min-height:0;overflow:hidden;
+  display:flex;gap:12px;padding:14px 16px;min-height:480px;overflow:hidden;
+  flex-shrink:0;
 }
 .v-target-panel{flex:0 0 33.33%;display:flex;flex-direction:column;}
 .v-match-panel{flex:1;display:flex;flex-direction:column;}
@@ -359,8 +402,9 @@ button{cursor:pointer;border:none;outline:none;background:none;color:inherit;fon
 .v-chart{width:100%;height:100%;}
 
 /* tags panel */
+/* 修复 5：去掉 max-height，让标签区自然展开（外层 viewer 接管滚动） */
 .tags-panel{
-  flex-shrink:0;max-height:190px;overflow-y:auto;
+  flex-shrink:0;min-height:140px;
   padding:10px 16px;background:#050505;border-top:1px solid #1e1e1e;
 }
 .tags-label{font-size:12px;color:#475569;margin-bottom:8px;font-weight:600;}
@@ -427,20 +471,29 @@ button{cursor:pointer;border:none;outline:none;background:none;color:inherit;fon
 .mc-box.beat .mc-header{color:#4ade80;}
 .mc-box.meet .mc-header{color:#60a5fa;}
 .mc-box.miss .mc-header{color:#f87171;}
-.mc-clear{
-  background:none;color:#475569;font-size:14px;line-height:1;padding:2px 5px;border-radius:3px;
-  transition:all .1s;
+.mc-clear, .mc-filter{
+  background:none;color:#475569;font-size:13px;line-height:1;padding:2px 5px;border-radius:3px;
+  transition:all .1s;cursor:pointer;
 }
-.mc-clear:hover{color:#fff;background:#1a1a1a;}
+.mc-clear:hover, .mc-filter:hover{color:#fff;background:#1a1a1a;}
+.mc-filter.active{color:#3b82f6;background:#0e1c33;}
+/* 修复 6：mc-body 多行可滚动；mc-mini-tag 完整标签样式 */
 .mc-body{
-  font-size:10px;color:#94a3b8;flex:1;overflow:hidden;
-  text-overflow:ellipsis;white-space:nowrap;
+  flex:1;overflow-y:auto;max-height:120px;
+  display:flex;flex-direction:column;gap:3px;
 }
-.mc-body .mc-chip{
-  display:inline-block;background:#1a1a1a;padding:1px 6px;border-radius:3px;
-  margin:0 3px 2px 0;cursor:pointer;
+.mc-body .mc-empty{font-size:10px;color:#475569;padding:2px;}
+.mc-mini-tag{
+  display:flex;align-items:center;gap:6px;padding:3px 7px;
+  background:#0d0d0d;border:1px solid #222;border-radius:4px;cursor:pointer;
+  transition:all .12s;font-size:11px;
 }
-.mc-body .mc-chip:hover{background:#222;color:#fff;}
+.mc-mini-tag:hover{background:#111;border-color:#3b82f6;}
+.mc-mini-tag.active{border-color:#22c55e;background:#0a1a0a;}
+.mc-mini-tag.dragging{opacity:.4;}
+.mc-mini-tag .mmt-code{font-weight:600;color:#fff;flex-shrink:0;}
+.mc-mini-tag .mmt-name{color:#94a3b8;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.mc-mini-tag .mmt-score{color:#00ffcc;font-family:'Times New Roman',serif;flex-shrink:0;}
 
 .v-reset-order{
   padding:5px 10px;border-radius:5px;font-size:11px;font-weight:600;
@@ -594,13 +647,33 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
 
     <!-- Categories -->
     <div class="sb-section-label" style="padding:10px 12px 4px;">栏目</div>
-    <div id="cat-list"></div>
+    <!-- 修复 1：cat-list 加 position:relative 以容纳框选矩形 -->
+    <div id="cat-list" style="position:relative;" onmousedown="onCatListMouseDown(event)">
+      <div id="cat-box-select"></div>
+    </div>
+    <!-- 修复 1：批量操作条（多选栏目时出现） -->
+    <div id="cat-bulk-bar">
+      <span class="cbb-count">已选 0 个栏目</span>
+      <button class="cbb-btn" onclick="showCatGroupMenu(event)" title="批量移到指定分组">移到分组 ▾</button>
+      <button class="cbb-btn" onclick="bulkSetCategoryGroup(null)" title="移出分组到顶层">移出分组</button>
+      <button class="cbb-btn danger" onclick="bulkDeleteCategories()" title="批量删除选中栏目">删除</button>
+      <button class="cbb-btn" onclick="clearCatSelection()" title="取消多选">✕</button>
+    </div>
     <div style="display:flex;border-top:1px solid #1e1e1e;flex-shrink:0;">
       <button class="sb-add-btn" onclick="addCategory()" style="flex:1;">
         <span class="btn-icon">➕</span><span class="btn-text">新建栏目</span>
       </button>
       <button class="sb-add-btn" onclick="addGroup()" style="flex:1;border-left:1px solid #1e1e1e;" title="新建一个分组（可包含多个栏目）">
         <span class="btn-icon">📁</span><span class="btn-text">新建分组</span>
+      </button>
+    </div>
+    <!-- 修复 7：导入/导出 .rpkg 按钮 -->
+    <div style="display:flex;border-top:1px solid #1e1e1e;flex-shrink:0;">
+      <button class="sb-add-btn" onclick="exportPackage()" style="flex:1;" title="把当前所有栏目和报告导出为 .rpkg 包（Ctrl+E）">
+        <span class="btn-icon">📤</span><span class="btn-text">导出报告包</span>
+      </button>
+      <button class="sb-add-btn" onclick="importPackage()" style="flex:1;border-left:1px solid #1e1e1e;" title="导入 .rpkg 报告包（Ctrl+I）">
+        <span class="btn-icon">📥</span><span class="btn-text">导入报告包</span>
       </button>
     </div>
   </div>
@@ -668,22 +741,37 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
       <!-- v1.3 任务 5：3 个分类框（拖动 match 到此即归类） -->
       <div class="match-class-bar">
         <div class="mc-box beat" data-cls="beat"
-          ondragover="onMcBoxDragOver(event)" ondragleave="onMcBoxDragLeave(event)" ondrop="onMcBoxDrop(event,'beat')"
-          onclick="toggleClassFilter('beat')">
-          <div class="mc-header"><span>🟢 超预期 <span id="mc-cnt-beat">(0)</span></span><button class="mc-clear" onclick="clearClassification(event,'beat')" title="清空此分类">✕</button></div>
-          <div class="mc-body" id="mc-body-beat">拖动右下方匹配结果到此</div>
+          ondragover="onMcBoxDragOver(event)" ondragleave="onMcBoxDragLeave(event)" ondrop="onMcBoxDrop(event,'beat')">
+          <div class="mc-header">
+            <span>🟢 超预期 <span id="mc-cnt-beat">(0)</span></span>
+            <span style="display:flex;gap:2px;">
+              <button class="mc-filter" id="mc-filter-beat" onclick="toggleClassFilter('beat')" title="仅显示该分类">🔍</button>
+              <button class="mc-clear" onclick="clearClassification(event,'beat')" title="清空此分类">✕</button>
+            </span>
+          </div>
+          <div class="mc-body" id="mc-body-beat"></div>
         </div>
         <div class="mc-box meet" data-cls="meet"
-          ondragover="onMcBoxDragOver(event)" ondragleave="onMcBoxDragLeave(event)" ondrop="onMcBoxDrop(event,'meet')"
-          onclick="toggleClassFilter('meet')">
-          <div class="mc-header"><span>🔵 符合预期 <span id="mc-cnt-meet">(0)</span></span><button class="mc-clear" onclick="clearClassification(event,'meet')" title="清空此分类">✕</button></div>
-          <div class="mc-body" id="mc-body-meet">拖动右下方匹配结果到此</div>
+          ondragover="onMcBoxDragOver(event)" ondragleave="onMcBoxDragLeave(event)" ondrop="onMcBoxDrop(event,'meet')">
+          <div class="mc-header">
+            <span>🔵 符合预期 <span id="mc-cnt-meet">(0)</span></span>
+            <span style="display:flex;gap:2px;">
+              <button class="mc-filter" id="mc-filter-meet" onclick="toggleClassFilter('meet')" title="仅显示该分类">🔍</button>
+              <button class="mc-clear" onclick="clearClassification(event,'meet')" title="清空此分类">✕</button>
+            </span>
+          </div>
+          <div class="mc-body" id="mc-body-meet"></div>
         </div>
         <div class="mc-box miss" data-cls="miss"
-          ondragover="onMcBoxDragOver(event)" ondragleave="onMcBoxDragLeave(event)" ondrop="onMcBoxDrop(event,'miss')"
-          onclick="toggleClassFilter('miss')">
-          <div class="mc-header"><span>🔴 低于预期 <span id="mc-cnt-miss">(0)</span></span><button class="mc-clear" onclick="clearClassification(event,'miss')" title="清空此分类">✕</button></div>
-          <div class="mc-body" id="mc-body-miss">拖动右下方匹配结果到此</div>
+          ondragover="onMcBoxDragOver(event)" ondragleave="onMcBoxDragLeave(event)" ondrop="onMcBoxDrop(event,'miss')">
+          <div class="mc-header">
+            <span>🔴 低于预期 <span id="mc-cnt-miss">(0)</span></span>
+            <span style="display:flex;gap:2px;">
+              <button class="mc-filter" id="mc-filter-miss" onclick="toggleClassFilter('miss')" title="仅显示该分类">🔍</button>
+              <button class="mc-clear" onclick="clearClassification(event,'miss')" title="清空此分类">✕</button>
+            </span>
+          </div>
+          <div class="mc-body" id="mc-body-miss"></div>
         </div>
       </div>
 
@@ -888,6 +976,8 @@ const S = {
   },
   // v1.3 任务 3+6：多选与剪贴板
   selectedReports: new Set(),  // 当前选中的 reportId（仅在 timeline 视图内有意义）
+  // 修复 1：栏目多选
+  selectedCats: new Set(),     // 当前多选的 catId（Ctrl+点击 / 框选）
   clipboard: { reportIds: [], mode: null, sourceCatId: null },  // mode=copy|cut
   _renameTarget: null,    // 正在重命名的栏目id
   _confirmResolve: null,  // 确认对话框的 resolve 函数
@@ -1211,12 +1301,14 @@ function renderCatList() {
   const renderCatItem = c => {
     const cnt = reportCounts[c.id] || 0;
     const active = S.selectedCatId === c.id ? 'active' : '';
+    const selCls = S.selectedCats.has(c.id) ? 'cat-selected' : '';
     return `
-      <div class="cat-item ${active}" data-id="${c.id}"
+      <div class="cat-item ${active} ${selCls}" data-id="${c.id}"
         draggable="true"
-        onclick="selectCategory('${c.id}')"
+        onclick="onCatItemClick(event,'${c.id}')"
         oncontextmenu="showCtxMenu(event,'${c.id}')"
         ondragstart="onDragStart(event,'${c.id}')"
+        ondragend="_hideTopLevelDropZone()"
         ondragover="onDragOver(event,'${c.id}')"
         ondragleave="onDragLeave(event)"
         ondrop="onDrop(event,'${c.id}')">
@@ -1231,6 +1323,11 @@ function renderCatList() {
   const groups = sortedGroups();
   const ungrouped = cats.filter(c => !c.groupId);
   let html = orphanItem;
+  // 修复 2：顶层 drop zone（仅在拖动分组内栏目时高亮，drop 时移出到顶层）
+  html += `<div id="top-level-dropzone"
+    ondragover="onTopLevelDragOver(event)"
+    ondragleave="onTopLevelDragLeave(event)"
+    ondrop="onTopLevelDrop(event)">↑ 拖到此处脱离分组（移到顶层）</div>`;
   if (ungrouped.length > 0) html += ungrouped.map(renderCatItem).join('');
   for (const g of groups) {
     const inG = cats.filter(c => c.groupId === g.id);
@@ -1249,8 +1346,12 @@ function renderCatList() {
           <span class="cgh-count">${inG.length}/${totalCnt}</span>
           <span class="cgh-menu" onclick="event.stopPropagation();showGroupCtxMenu(event,'${g.id}')">⋯</span>
         </div>
-        <div class="cat-group-children">
+        <div class="cat-group-children" data-gid="${g.id}"
+          ondragover="onGroupChildrenDragOver(event,'${g.id}')"
+          ondragleave="onGroupChildrenDragLeave(event)"
+          ondrop="onGroupChildrenDrop(event,'${g.id}')">
           ${inG.map(renderCatItem).join('')}
+          ${inG.length === 0 ? '<div class="cat-group-empty">空分组（拖入栏目）</div>' : ''}
         </div>
       </div>`;
   }
@@ -1366,25 +1467,39 @@ async function exportPackage() {
   if (!target) return;
 
   const dlg = document.getElementById('dlg-pkg-progress');
-  document.getElementById('dlg-pkg-progress-title').textContent = '📤 正在导出报告包...';
-  document.getElementById('dlg-pkg-progress-status').textContent = `打包 ${reports.length} 份报告 + manifest...`;
-  document.getElementById('dlg-pkg-progress-bar').style.width = '50%';
-  document.getElementById('dlg-pkg-progress-ok').disabled = true;
+  const titleEl = document.getElementById('dlg-pkg-progress-title');
+  const statusEl = document.getElementById('dlg-pkg-progress-status');
+  const barEl = document.getElementById('dlg-pkg-progress-bar');
+  const okBtn = document.getElementById('dlg-pkg-progress-ok');
+  titleEl.textContent = '📤 正在导出报告包...';
+  statusEl.textContent = `准备打包 ${reports.length} 份报告 + manifest...`;
+  barEl.style.width = '5%';
+  barEl.style.background = 'linear-gradient(90deg,#3b82f6,#22c55e)';
+  okBtn.disabled = true;
   dlg.showModal();
+
+  // 修复 8：实时进度（来自 main.js 的 archiver 'progress' 事件）
+  api.pkg.onExportProgress((p) => {
+    if (!p || !p.total) return;
+    const pct = Math.min(99, Math.floor(p.processed / p.total * 100));
+    barEl.style.width = pct + '%';
+    statusEl.textContent = `已写入 ${p.processed} / ${p.total} 个条目...`;
+  });
 
   const res = await api.pkg.export(target, manifest);
   if (!res.ok) {
-    document.getElementById('dlg-pkg-progress-status').textContent = `✗ 导出失败：${res.error}`;
-    document.getElementById('dlg-pkg-progress-bar').style.width = '100%';
-    document.getElementById('dlg-pkg-progress-bar').style.background = '#ef4444';
-    document.getElementById('dlg-pkg-progress-ok').disabled = false;
+    statusEl.textContent = `✗ 导出失败：${res.error}`;
+    barEl.style.width = '100%';
+    barEl.style.background = '#ef4444';
+    okBtn.disabled = false;
+    toast('导出失败：' + res.error, 'err');
     return;
   }
-  document.getElementById('dlg-pkg-progress-status').textContent = `✓ 已导出到：${target}\n大小：${(res.size / 1024).toFixed(1)} KB`;
-  document.getElementById('dlg-pkg-progress-bar').style.width = '100%';
-  document.getElementById('dlg-pkg-progress-ok').disabled = false;
+  statusEl.textContent = `✓ 已导出到：${target}\n大小：${(res.size / 1024).toFixed(1)} KB · 含 ${res.included || reports.length} 份报告`;
+  barEl.style.width = '100%';
+  okBtn.disabled = false;
   setTimeout(() => { try { dlg.close(); } catch{} }, 2000);
-  toast(`已导出 ${reports.length} 份报告到 .rpkg`, 'ok');
+  toast(`已导出 ${res.included || reports.length} 份报告到 .rpkg`, 'ok');
 }
 
 let _pkgImportContext = null;   // { manifest, tmpDir }
@@ -1701,7 +1816,245 @@ function onGroupDrop(e, gid) {
   if (S.drag.type === 'category' && S.drag.catId) {
     setCategoryGroup(S.drag.catId, gid);
     S.drag.catId = null; S.drag.type = null;
+    _hideTopLevelDropZone();
   }
+}
+
+// 修复 3：拖到分组 children 区域内任意位置都能移入
+function onGroupChildrenDragOver(e, gid) {
+  if (S.drag.type !== 'category' || !S.drag.catId) return;
+  // 已在本组（在组内换序）→ 不抢 cat-item 之间的排序逻辑
+  const cat = S.catalog.categories.find(c => c.id === S.drag.catId);
+  if (!cat || cat.groupId === gid) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  e.currentTarget.classList.add('drag-over-children');
+}
+function onGroupChildrenDragLeave(e) {
+  e.currentTarget.classList.remove('drag-over-children');
+}
+function onGroupChildrenDrop(e, gid) {
+  e.currentTarget.classList.remove('drag-over-children');
+  if (S.drag.type !== 'category' || !S.drag.catId) return;
+  const cat = S.catalog.categories.find(c => c.id === S.drag.catId);
+  if (!cat || cat.groupId === gid) return;
+  e.preventDefault(); e.stopPropagation();
+  setCategoryGroup(S.drag.catId, gid);
+  S.drag.catId = null; S.drag.type = null;
+  _hideTopLevelDropZone();
+}
+
+// 修复 2：顶层 drop zone（拖动分组内栏目时显示）
+function _showTopLevelDropZoneForCat(catId) {
+  const cat = S.catalog.categories.find(c => c.id === catId);
+  if (!cat || !cat.groupId) return;   // 不在分组里就不显示
+  const z = document.getElementById('top-level-dropzone');
+  if (z) z.classList.add('active');
+}
+function _hideTopLevelDropZone() {
+  const z = document.getElementById('top-level-dropzone');
+  if (z) { z.classList.remove('active', 'drag-over'); }
+}
+function onTopLevelDragOver(e) {
+  if (S.drag.type !== 'category' || !S.drag.catId) return;
+  const cat = S.catalog.categories.find(c => c.id === S.drag.catId);
+  if (!cat || !cat.groupId) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  e.currentTarget.classList.add('drag-over');
+}
+function onTopLevelDragLeave(e) {
+  e.currentTarget.classList.remove('drag-over');
+}
+function onTopLevelDrop(e) {
+  e.preventDefault(); e.stopPropagation();
+  e.currentTarget.classList.remove('drag-over');
+  if (S.drag.type === 'category' && S.drag.catId) {
+    setCategoryGroup(S.drag.catId, null);
+    S.drag.catId = null; S.drag.type = null;
+    _hideTopLevelDropZone();
+  }
+}
+
+// ── 修复 1：栏目多选 + 框选 + 批量移动 ────────────────────────────────────
+
+function onCatItemClick(e, catId) {
+  if (e.ctrlKey || e.metaKey) {
+    e.stopPropagation();
+    if (S.selectedCats.has(catId)) S.selectedCats.delete(catId);
+    else S.selectedCats.add(catId);
+    updateCatBulkBar();
+    _refreshCatSelection();
+    return;
+  }
+  if (e.shiftKey && S.selectedCats.size > 0) {
+    e.stopPropagation();
+    _catRangeSelect(catId);
+    return;
+  }
+  if (S.selectedCats.size > 0) {
+    S.selectedCats.clear();
+    updateCatBulkBar();
+    _refreshCatSelection();
+  }
+  selectCategory(catId);
+}
+
+function _getVisibleCatIds() {
+  if (!S.catalog) return [];
+  const cats = S.catalog.categories || [];
+  const groups = (S.catalog.groups || []).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+  const ungrouped = cats.filter(c => !c.groupId);
+  const result = ungrouped.map(c => c.id);
+  for (const g of groups) {
+    cats.filter(c => c.groupId === g.id).forEach(c => result.push(c.id));
+  }
+  return result;
+}
+
+function _catRangeSelect(toId) {
+  const ids = _getVisibleCatIds();
+  const lastSelected = [...S.selectedCats].pop();
+  const fromIdx = ids.indexOf(lastSelected);
+  const toIdx = ids.indexOf(toId);
+  if (fromIdx < 0 || toIdx < 0) { S.selectedCats.add(toId); }
+  else {
+    const lo = Math.min(fromIdx, toIdx), hi = Math.max(fromIdx, toIdx);
+    for (let i = lo; i <= hi; i++) S.selectedCats.add(ids[i]);
+  }
+  updateCatBulkBar();
+  _refreshCatSelection();
+}
+
+function _refreshCatSelection() {
+  document.querySelectorAll('#cat-list .cat-item[data-id]').forEach(el => {
+    el.classList.toggle('cat-selected', S.selectedCats.has(el.dataset.id));
+  });
+}
+
+function updateCatBulkBar() {
+  const bar = document.getElementById('cat-bulk-bar');
+  if (!bar) return;
+  if (S.selectedCats.size === 0) { bar.classList.remove('visible'); return; }
+  bar.classList.add('visible');
+  const cnt = bar.querySelector('.cbb-count');
+  if (cnt) cnt.textContent = `已选 ${S.selectedCats.size} 个栏目`;
+}
+
+function clearCatSelection() {
+  S.selectedCats.clear();
+  updateCatBulkBar();
+  _refreshCatSelection();
+}
+
+async function bulkSetCategoryGroup(targetGid) {
+  const count = S.selectedCats.size;
+  for (const catId of S.selectedCats) {
+    const cat = S.catalog.categories.find(c => c.id === catId);
+    if (cat) cat.groupId = targetGid || null;
+  }
+  await saveCatalog();
+  clearCatSelection();
+  renderSidebar();
+  toast(`已移动 ${count} 个栏目`, 'success');
+}
+
+async function bulkDeleteCategories() {
+  const ids = [...S.selectedCats];
+  if (ids.length === 0) return;
+  const ok = await confirm('批量删除栏目', `确认删除选中的 ${ids.length} 个栏目？\n这些栏目下的报告将变为未归类（磁盘文件不受影响）。`, '删除');
+  if (!ok) return;
+  snapshotCatalog();
+  for (const id of ids) {
+    S.catalog.categories = S.catalog.categories.filter(c => c.id !== id);
+    Object.values(S.catalog.reports).forEach(r => {
+      r.categoryIds = (r.categoryIds || []).filter(cid => cid !== id);
+    });
+    if (S.selectedCatId === id) { S.selectedCatId = null; showView('view-welcome'); }
+  }
+  clearCatSelection();
+  await saveCatalog();
+  renderSidebar();
+}
+
+function showCatGroupMenu(e) {
+  e.stopPropagation();
+  const groups = (S.catalog && S.catalog.groups) || [];
+  let html = `<div class="ctx-item" onclick="bulkSetCategoryGroup(null)">⬆ 移到顶层（无分组）</div>`;
+  if (groups.length > 0) {
+    html += `<div class="ctx-sep"></div>`;
+    groups.forEach(g => {
+      html += `<div class="ctx-item" onclick="bulkSetCategoryGroup('${g.id}')">📁 ${escapeHtml(g.name)}</div>`;
+    });
+  }
+  const m = document.getElementById('ctx-menu');
+  m.innerHTML = html;
+  m.style.display = 'block';
+  const rect = e.currentTarget.getBoundingClientRect();
+  m.style.left = rect.left + 'px';
+  m.style.top = (rect.bottom + 2) + 'px';
+  document.addEventListener('click', () => { m.style.display = 'none'; }, { once: true });
+}
+
+// ── 栏目框选 ──────────────────────────────────────────────────────────────
+const _catBoxSel = { active: false, startX: 0, startY: 0 };
+
+function onCatListMouseDown(e) {
+  if (e.button !== 0) return;
+  const skip = e.target.closest('.cat-item,.cat-group-header,.cat-orphan,#top-level-dropzone,#cat-bulk-bar');
+  if (skip) return;
+  const list = document.getElementById('cat-list');
+  const rect = list.getBoundingClientRect();
+  _catBoxSel.active = true;
+  _catBoxSel.startX = e.clientX - rect.left;
+  _catBoxSel.startY = e.clientY - rect.top + list.scrollTop;
+  const box = document.getElementById('cat-box-select');
+  Object.assign(box.style, {
+    left: _catBoxSel.startX + 'px',
+    top: (_catBoxSel.startY - list.scrollTop) + 'px',
+    width: '0px', height: '0px', display: 'block'
+  });
+  if (!e.ctrlKey && !e.metaKey) { S.selectedCats.clear(); updateCatBulkBar(); _refreshCatSelection(); }
+  document.addEventListener('mousemove', _onCatBoxSelMove);
+  document.addEventListener('mouseup', _onCatBoxSelUp);
+  e.preventDefault();
+}
+
+function _onCatBoxSelMove(e) {
+  if (!_catBoxSel.active) return;
+  const list = document.getElementById('cat-list');
+  const rect = list.getBoundingClientRect();
+  const curX = e.clientX - rect.left;
+  const curY = e.clientY - rect.top + list.scrollTop;
+  const x1 = Math.min(_catBoxSel.startX, curX), y1 = Math.min(_catBoxSel.startY, curY);
+  const x2 = Math.max(_catBoxSel.startX, curX), y2 = Math.max(_catBoxSel.startY, curY);
+  const box = document.getElementById('cat-box-select');
+  Object.assign(box.style, {
+    left: x1 + 'px', top: (y1 - list.scrollTop) + 'px',
+    width: (x2 - x1) + 'px', height: (y2 - y1) + 'px'
+  });
+  S.selectedCats.clear();
+  list.querySelectorAll('.cat-item[data-id]').forEach(el => {
+    const er = el.getBoundingClientRect();
+    const ey1 = er.top - rect.top + list.scrollTop;
+    const ey2 = er.bottom - rect.top + list.scrollTop;
+    const ex1 = er.left - rect.left;
+    const ex2 = er.right - rect.left;
+    if (x2 > ex1 && x1 < ex2 && y2 > ey1 && y1 < ey2) {
+      const id = el.dataset.id;
+      if (id && id !== ORPHAN_CAT_ID) S.selectedCats.add(id);
+    }
+  });
+  updateCatBulkBar();
+  _refreshCatSelection();
+}
+
+function _onCatBoxSelUp() {
+  document.removeEventListener('mousemove', _onCatBoxSelMove);
+  document.removeEventListener('mouseup', _onCatBoxSelUp);
+  _catBoxSel.active = false;
+  const box = document.getElementById('cat-box-select');
+  if (box) box.style.display = 'none';
 }
 
 async function deleteCategory(id) {
@@ -1734,6 +2087,8 @@ function onDragStart(e, catId) {
   S.drag.fromCatId = null;
   e.dataTransfer.effectAllowed = 'move';
   try { e.dataTransfer.setData('text/plain', 'category:' + catId); } catch{}
+  // 修复 2：若拖动的栏目在某个分组内，则显示「顶层 drop zone」
+  _showTopLevelDropZoneForCat(catId);
 }
 
 function onReportDragStart(e, reportId, fromCatId) {
@@ -2087,7 +2442,9 @@ function onTimelineMouseDown(e) {
   _boxSel.additive = e.ctrlKey || e.metaKey;
   _boxSel.baseSet = _boxSel.additive ? new Set(S.selectedReports) : new Set();
   if (!_boxSel.additive) S.selectedReports.clear();
-  document.getElementById('box-select').style.display = 'block';
+  // 修复 4：mousedown 时立刻把方框尺寸归零并定位到点击点，避免显示上一次的残留框
+  const box = document.getElementById('box-select');
+  Object.assign(box.style, { left: e.clientX + 'px', top: e.clientY + 'px', width: '0px', height: '0px', display: 'block' });
   document.addEventListener('mousemove', onBoxSelMove);
   document.addEventListener('mouseup', onBoxSelUp, { once: true });
 }
@@ -2838,21 +3195,39 @@ function updateClassificationUI() {
     if (v.deleted.has(idx)) return;     // 已删除的不显示
     if (matches[idx]) buckets[c].push(idx);
   });
+  // 按相似度降序排
+  ['beat', 'meet', 'miss'].forEach(c => {
+    buckets[c].sort((a, b) => (matches[b].similarity || 0) - (matches[a].similarity || 0));
+  });
   ['beat', 'meet', 'miss'].forEach(c => {
     const cntEl = document.getElementById('mc-cnt-' + c);
     const bodyEl = document.getElementById('mc-body-' + c);
     if (!cntEl || !bodyEl) return;
     cntEl.textContent = `(${buckets[c].length})`;
     if (buckets[c].length === 0) {
-      bodyEl.innerHTML = '<span style="color:#475569;">拖动右下方匹配结果到此</span>';
+      bodyEl.innerHTML = '<span class="mc-empty">拖动下方匹配结果到此归类</span>';
     } else {
-      bodyEl.innerHTML = buckets[c].slice(0, 6).map(i => {
+      bodyEl.innerHTML = buckets[c].map(i => {
         const m = matches[i];
-        return `<span class="mc-chip" onclick="switchViewerMatch(${i});event.stopPropagation();">${escapeHtml(m.code||'')}</span>`;
-      }).join('') + (buckets[c].length > 6 ? `<span style="color:#64748b;">+${buckets[c].length - 6}</span>` : '');
+        const active = v.currentMatch === i ? 'active' : '';
+        return `<div class="mc-mini-tag ${active}" data-idx="${i}"
+          draggable="true"
+          ondragstart="onMatchDragStart(event,${i})"
+          ondragend="onMatchDragEnd(event)"
+          onclick="switchViewerMatch(${i})"
+          title="点击查看 · 拖出框 = 取消归类">
+          <span class="mmt-code">${escapeHtml(m.code||'')}</span>
+          <span class="mmt-name">${escapeHtml(m.name||'')}</span>
+          <span class="mmt-score">${(m.similarity||0).toFixed(1)}%</span>
+        </div>`;
+      }).join('');
     }
   });
-  // filter 高亮
+  // 同步 filter 按钮激活态
+  ['beat', 'meet', 'miss'].forEach(c => {
+    const btn = document.getElementById('mc-filter-' + c);
+    if (btn) btn.classList.toggle('active', v.matchClassFilter === c);
+  });
   document.querySelectorAll('.mc-box').forEach(el => {
     el.classList.toggle('filtered', el.dataset.cls === v.matchClassFilter);
   });

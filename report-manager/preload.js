@@ -18,6 +18,10 @@ contextBridge.exposeInMainWorld('api', {
     import:      (sourcePath)                => ipcRenderer.invoke('pkg:import', sourcePath),
     applyReport: (tmpDir, oldId, newId)      => ipcRenderer.invoke('pkg:applyReport', tmpDir, oldId, newId),
     cleanup:     (tmpDir)                    => ipcRenderer.invoke('pkg:cleanup', tmpDir),
+    onExportProgress: (callback) => {
+      ipcRenderer.removeAllListeners('pkg:exportProgress');
+      ipcRenderer.on('pkg:exportProgress', (_e, data) => callback(data));
+    },
   },
   fs: {
     scanFolder:     (folderPath)            => ipcRenderer.invoke('fs:scanFolder', folderPath),

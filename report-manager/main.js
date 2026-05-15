@@ -325,32 +325,62 @@ ipcMain.handle('dialog:openPackage', async () => {
 });
 
 // 导出：把 manifest + reports 目录 zip 成 .rpkg
-ipcMain.handle('pkg:export', async (_e, targetPath, manifest) => {
-  const archiver = require('archiver');
+// v1.3.1：加超时、详细日志、进度回报；archiver 必须 asarUnpack 才能正常加载
+ipcMain.handle('pkg:export', async (event, targetPath, manifest) => {
+  const send = (channel, payload) => { try { event.sender.send(channel, payload); } catch{} };
+  let archiver;
+  try { archiver = require('archiver'); }
+  catch (e) {
+    console.error('[pkg:export] require(archiver) failed:', e);
+    return { ok: false, error: 'archiver 模块加载失败：' + e.message + '\n（可能是 asarUnpack 配置问题）' };
+  }
+
   return new Promise((resolve) => {
+    let finished = false;
+    const finish = (result) => { if (!finished) { finished = true; clearTimeout(timer); resolve(result); } };
+
+    // 60 秒超时保险
+    const timer = setTimeout(() => {
+      console.error('[pkg:export] 60s timeout');
+      finish({ ok: false, error: '导出超时（60秒）。请检查 console 错误。' });
+    }, 60000);
+
     try {
-      const output = fs.createWriteStream(targetPath);
-      const archive = archiver('zip', { zlib: { level: 9 } });
-      let finished = false;
-      output.on('close', () => { if (!finished) { finished = true; resolve({ ok: true, size: archive.pointer() }); } });
-      archive.on('error', (err) => { if (!finished) { finished = true; resolve({ ok: false, error: err.message }); } });
-      archive.pipe(output);
-      // 写入 manifest.json
-      archive.append(JSON.stringify(manifest, null, 2), { name: 'manifest.json' });
-      // 写入每个报告 HTML（从管理目录读）
       const reportsDir = getReportsDir();
-      let included = 0;
-      for (const r of (manifest.reports || [])) {
-        const src = path.join(reportsDir, r.id + '.html');
-        if (fs.existsSync(src)) {
-          archive.file(src, { name: 'reports/' + r.id + '.html' });
-          included++;
-        }
+      // 预扫描可写文件
+      const existing = (manifest.reports || []).filter(r => fs.existsSync(path.join(reportsDir, r.id + '.html')));
+      const total = existing.length;
+      console.log(`[pkg:export] target=${targetPath}, manifest.reports=${(manifest.reports||[]).length}, existing=${total}`);
+
+      const output = fs.createWriteStream(targetPath);
+      output.on('error', (err) => { console.error('[pkg:export] output error:', err); finish({ ok: false, error: 'output: ' + err.message }); });
+      output.on('close', () => {
+        console.log('[pkg:export] output closed, archive bytes:', archive.pointer());
+        finish({ ok: true, size: archive.pointer(), included: total });
+      });
+
+      const archive = archiver('zip', { zlib: { level: 9 } });
+      archive.on('error', (err) => { console.error('[pkg:export] archive error:', err); finish({ ok: false, error: 'archive: ' + err.message }); });
+      archive.on('warning', (err) => {
+        console.warn('[pkg:export] archive warning:', err);
+        if (err.code !== 'ENOENT') finish({ ok: false, error: 'warning: ' + err.message });
+      });
+      archive.on('progress', (p) => {
+        send('pkg:exportProgress', {
+          processed: p.entries && p.entries.processed || 0,
+          total: total + 1,    // +1 for manifest
+        });
+      });
+
+      archive.pipe(output);
+      archive.append(JSON.stringify(manifest, null, 2), { name: 'manifest.json' });
+      for (const r of existing) {
+        archive.file(path.join(reportsDir, r.id + '.html'), { name: 'reports/' + r.id + '.html' });
       }
-      manifest._includedFiles = included;   // info only（不影响）
       archive.finalize();
     } catch (e) {
-      resolve({ ok: false, error: e.message });
+      console.error('[pkg:export] sync error:', e);
+      finish({ ok: false, error: e.message });
     }
   });
 });
