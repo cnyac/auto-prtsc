@@ -16,7 +16,6 @@ us/etf_cache/
 a/报告/
 us/报告/
 .claude/worktrees/
+.claude/settings.local.json
 crawl_output.log
-cross_market/
 semi_daily_data/
-launch_cross.bat
