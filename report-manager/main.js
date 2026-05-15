@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 
 let mainWindow;
 
@@ -38,6 +39,17 @@ function buildMenu() {
           label: '从来源文件夹导入',
           accelerator: 'CmdOrCtrl+Shift+O',
           click: () => mainWindow.webContents.send('menu:importFromFolders'),
+        },
+        { type: 'separator' },
+        {
+          label: '导出报告包 (.rpkg)',
+          accelerator: 'CmdOrCtrl+E',
+          click: () => mainWindow.webContents.send('menu:exportPackage'),
+        },
+        {
+          label: '导入报告包 (.rpkg)',
+          accelerator: 'CmdOrCtrl+I',
+          click: () => mainWindow.webContents.send('menu:importPackage'),
         },
         { type: 'separator' },
         { label: '退出', accelerator: 'CmdOrCtrl+Q', click: () => app.quit() },
@@ -115,7 +127,7 @@ function showAbout() {
     type: 'info',
     title: '关于',
     message: '报告管理工具',
-    detail: '版本 1.0.0\n\n形态匹配报告的本地管理、浏览与编辑平台。\n仅供个人研究使用。',
+    detail: '版本 1.3.0\n\n形态匹配报告的本地管理、浏览与编辑平台。\n仅供个人研究使用。',
     buttons: ['确定'],
   });
 }
@@ -130,6 +142,19 @@ app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) creat
 // ── 目录文件 ───────────────────────────────────────────────────────────────
 function getCatalogPath() {
   return path.join(app.getPath('userData'), 'report_catalog.json');
+}
+
+// v1.3+ 报告本地备份目录：%APPDATA%\报告管理工具\reports\
+function getReportsDir() {
+  const dir = path.join(app.getPath('userData'), 'reports');
+  if (!fs.existsSync(dir)) {
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { console.error('mkdir reports failed', e); }
+  }
+  return dir;
+}
+
+function getManagedPath(reportId) {
+  return path.join(getReportsDir(), reportId + '.html');
 }
 
 // ── IPC: 目录读写 ───────────────────────────────────────────────────────────
@@ -245,4 +270,192 @@ ipcMain.handle('fs:deleteFile', async (_e, filePath) => {
   } catch (e) {
     return { ok: false, error: e.message };
   }
+});
+
+// ── IPC: v1.3 本地备份 ─────────────────────────────────────────────────────
+// 把源文件复制到 %APPDATA%\报告管理工具\reports\{reportId}.html
+ipcMain.handle('fs:copyToManaged', async (_e, srcPath, reportId) => {
+  if (!srcPath || !reportId) return { ok: false, error: '参数缺失' };
+  if (!fs.existsSync(srcPath)) return { ok: false, error: '源文件不存在' };
+  try {
+    const dest = getManagedPath(reportId);
+    fs.copyFileSync(srcPath, dest);
+    return { ok: true, managedPath: dest };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// 删除本地备份文件
+ipcMain.handle('fs:deleteManaged', async (_e, reportId) => {
+  if (!reportId) return { ok: false, error: '缺少 reportId' };
+  const p = getManagedPath(reportId);
+  if (!fs.existsSync(p)) return { ok: true, alreadyGone: true };
+  try {
+    fs.unlinkSync(p);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// 取得 reports 目录路径（UI 显示用）
+ipcMain.handle('fs:reportsDir', async () => getReportsDir());
+
+// ── IPC: v1.3 导出 / 导入 .rpkg ────────────────────────────────────────────
+// 弹保存对话框
+ipcMain.handle('dialog:savePackage', async (_e, defaultName) => {
+  const result = await dialog.showSaveDialog(mainWindow, {
+    defaultPath: defaultName,
+    filters: [{ name: '报告包', extensions: ['rpkg'] }],
+    title: '导出报告包',
+  });
+  if (result.canceled || !result.filePath) return null;
+  return result.filePath;
+});
+
+// 弹打开对话框
+ipcMain.handle('dialog:openPackage', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile'],
+    filters: [{ name: '报告包', extensions: ['rpkg'] }],
+    title: '导入报告包',
+  });
+  return result.canceled ? null : result.filePaths[0];
+});
+
+// 导出：把 manifest + reports 目录 zip 成 .rpkg
+// v1.3.1：加超时、详细日志、进度回报；archiver 必须 asarUnpack 才能正常加载
+ipcMain.handle('pkg:export', async (event, targetPath, manifest) => {
+  const send = (channel, payload) => { try { event.sender.send(channel, payload); } catch{} };
+  // archiver v8 是 ESM-only，无 default export；使用具名导出 ZipArchive
+  let ZipArchive;
+  try { ZipArchive = (await import('archiver')).ZipArchive; }
+  catch (e) {
+    console.error('[pkg:export] import(archiver) failed:', e);
+    return { ok: false, error: 'archiver 模块加载失败：' + e.message };
+  }
+  if (typeof ZipArchive !== 'function') {
+    return { ok: false, error: 'archiver ZipArchive 不可用（版本不兼容）' };
+  }
+
+  return new Promise((resolve) => {
+    let finished = false;
+    const finish = (result) => { if (!finished) { finished = true; clearTimeout(timer); resolve(result); } };
+
+    // 60 秒超时保险
+    const timer = setTimeout(() => {
+      console.error('[pkg:export] 60s timeout');
+      finish({ ok: false, error: '导出超时（60秒）。请检查 console 错误。' });
+    }, 60000);
+
+    try {
+      const reportsDir = getReportsDir();
+      // 预扫描可写文件
+      const existing = (manifest.reports || []).filter(r => fs.existsSync(path.join(reportsDir, r.id + '.html')));
+      const total = existing.length;
+      console.log(`[pkg:export] target=${targetPath}, manifest.reports=${(manifest.reports||[]).length}, existing=${total}`);
+
+      const output = fs.createWriteStream(targetPath);
+      output.on('error', (err) => { console.error('[pkg:export] output error:', err); finish({ ok: false, error: 'output: ' + err.message }); });
+      output.on('close', () => {
+        console.log('[pkg:export] output closed, archive bytes:', archive.pointer());
+        finish({ ok: true, size: archive.pointer(), included: total });
+      });
+
+      const archive = new ZipArchive({ zlib: { level: 9 } });
+      archive.on('error', (err) => { console.error('[pkg:export] archive error:', err); finish({ ok: false, error: 'archive: ' + err.message }); });
+      archive.on('warning', (err) => {
+        console.warn('[pkg:export] archive warning:', err);
+        if (err.code !== 'ENOENT') finish({ ok: false, error: 'warning: ' + err.message });
+      });
+      archive.on('progress', (p) => {
+        send('pkg:exportProgress', {
+          processed: p.entries && p.entries.processed || 0,
+          total: total + 1,    // +1 for manifest
+        });
+      });
+
+      archive.pipe(output);
+      archive.append(JSON.stringify(manifest, null, 2), { name: 'manifest.json' });
+      for (const r of existing) {
+        archive.file(path.join(reportsDir, r.id + '.html'), { name: 'reports/' + r.id + '.html' });
+      }
+      archive.finalize();
+    } catch (e) {
+      console.error('[pkg:export] sync error:', e);
+      finish({ ok: false, error: e.message });
+    }
+  });
+});
+
+// 解压 .rpkg 到临时目录，返回 { manifest, tmpDir }
+ipcMain.handle('pkg:import', async (_e, sourcePath) => {
+  const yauzl = require('yauzl');
+  return new Promise((resolve) => {
+    if (!fs.existsSync(sourcePath)) { resolve({ ok: false, error: '文件不存在' }); return; }
+    const tmpDir = path.join(os.tmpdir(), 'rpkg-' + Date.now() + '-' + Math.floor(Math.random()*1e6));
+    fs.mkdirSync(path.join(tmpDir, 'reports'), { recursive: true });
+    yauzl.open(sourcePath, { lazyEntries: true }, (err, zip) => {
+      if (err) { resolve({ ok: false, error: err.message }); return; }
+      let manifest = null;
+      zip.on('error', (e) => resolve({ ok: false, error: e.message }));
+      zip.on('end', () => {
+        if (!manifest) { resolve({ ok: false, error: '包内未找到 manifest.json' }); return; }
+        resolve({ ok: true, manifest, tmpDir });
+      });
+      zip.readEntry();
+      zip.on('entry', (entry) => {
+        if (/\/$/.test(entry.fileName)) { zip.readEntry(); return; }
+        // 安全：拒绝 path traversal
+        if (entry.fileName.includes('..')) { zip.readEntry(); return; }
+        zip.openReadStream(entry, (e, rs) => {
+          if (e) { zip.readEntry(); return; }
+          const dest = path.join(tmpDir, entry.fileName);
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          const ws = fs.createWriteStream(dest);
+          rs.pipe(ws);
+          ws.on('close', () => {
+            if (entry.fileName === 'manifest.json') {
+              try { manifest = JSON.parse(fs.readFileSync(dest, 'utf-8')); } catch (e) { manifest = null; }
+            }
+            zip.readEntry();
+          });
+        });
+      });
+    });
+  });
+});
+
+// 把临时目录里的某个 reports/{id}.html 应用到管理目录（重命名/拷贝）
+ipcMain.handle('pkg:applyReport', async (_e, tmpDir, oldId, newId) => {
+  const src = path.join(tmpDir, 'reports', oldId + '.html');
+  if (!fs.existsSync(src)) return { ok: false, error: '临时文件不存在' };
+  try {
+    const dest = getManagedPath(newId);
+    fs.copyFileSync(src, dest);
+    return { ok: true, managedPath: dest };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// 备份当前 catalog 到 .bak.json（用于覆盖导入前安全网）
+ipcMain.handle('catalog:backup', async () => {
+  const src = getCatalogPath();
+  if (!fs.existsSync(src)) return { ok: true, alreadyEmpty: true };
+  const ts = new Date().toISOString().replace(/[:.]/g, '-');
+  const dest = src.replace(/\.json$/, `.${ts}.bak.json`);
+  try {
+    fs.copyFileSync(src, dest);
+    return { ok: true, backupPath: dest };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// 清理导入临时目录
+ipcMain.handle('pkg:cleanup', async (_e, tmpDir) => {
+  if (!tmpDir) return;
+  try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch{}
 });
