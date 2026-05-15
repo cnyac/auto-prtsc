@@ -287,7 +287,7 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
         if key not in seen_windows:
             seen_windows.add(key)
             dedup_rows.append(r)
-        if len(dedup_rows) >= 20:
+        if len(dedup_rows) >= 15:
             break
     final_df = pd.DataFrame(dedup_rows) if dedup_rows else pd.DataFrame(columns=all_candidates.columns)
 
