@@ -241,3 +241,40 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - 请求体：`frequency: 'D'`（默认）或 `'W'`
 - 后端（`app_base.py`）：`frequency='W'` 时切换到 `weekly_parquet_file`，并对目标股票的日线数据做 `resample('W-FRI').last()` 降采样后再送入引擎
 - `AppConfig` 新增可选参数 `weekly_parquet_file`，目前仅美股引擎（`us/app.py`）配置了此项
+
+## 11. 维护脚本（scripts/）
+
+一次性或应急使用的工具脚本，**不参与日常更新流程**。
+
+### 数据诊断
+
+**`scripts/check_volume_units.py`**
+扫描所有切片，按成交量中位数排序，找出数量级异常（疑似单位错误）的文件。
+```bash
+python scripts/check_volume_units.py
+```
+
+### 数据修复（Tushare 重拉）
+
+**背景**：2026-05 发现 `a/update.py` 中 baostock 路径存在错误的 `×100`（vol）和 `×1000`（amount）乘法，导致 baostock 兜底写入的切片成交量/成交额 100×/1000× 偏大。代码 bug 已在 `a/update.py` 修复（3 处），历史数据通过以下脚本全量重拉修复。
+
+**`scripts/refetch_stocks_from_tushare.py`**
+扫描 `quant_data/slices/` 中有成交量突变（相邻行比值 >50×，排除 <1 的近零值）的切片，从 Tushare `pro.daily()` 全量重拉并覆盖写入（vol×100 手→股，amount×1000 千元→元），保留原切片的 `振幅`/`换手率`/`symbol` 等 Tushare 不提供的列。
+```bash
+python scripts/refetch_stocks_from_tushare.py            # 实际重拉
+python scripts/refetch_stocks_from_tushare.py --dry-run  # 只列出受影响文件
+```
+- 2026-05-16 已运行：1851 成功，14 失败（均为退市股，不在股票池内）
+- 重拉后宽表需重建：`python a/build.py --from-universe`
+
+**`scripts/refetch_index_from_tushare.py`**
+扫描 `quant_data/index_slices/` 中有突变的指数切片，从 Tushare `index_daily` 逐年重拉（vol/amount 原样存入，不做单位转换，符合第 8 节指数规范）。
+```bash
+python scripts/refetch_index_from_tushare.py             # 实际重拉
+python scripts/refetch_index_from_tushare.py --dry-run   # 只列出受影响文件
+```
+- 2026-05-11 已运行：74 只 SH/SZ 指数全部成功
+
+### 注意事项
+- 突变检测阈值 50× 会将部分**合理的市场事件**（停牌复牌、重大公告爆量等）误报为异常，属正常现象，无需处理
+- 上述脚本均依赖 `TUSHARE_TOKEN` 环境变量（从 `.env` 读取），运行前确认 token 有效
