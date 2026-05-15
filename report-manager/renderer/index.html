@@ -1936,7 +1936,9 @@ function onCatItemClick(e, catId) {
 
 function _getVisibleCatIds() {
   if (!S.catalog) return [];
-  const cats = S.catalog.categories || [];
+  // 必须与 renderCatList 的渲染顺序完全一致：
+  // sortedCats() 按 order 全局排序 → filter 未分组 → filter 各分组（组本身按 sortedGroups() 排）
+  const cats = [...(S.catalog.categories || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
   const groups = (S.catalog.groups || []).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
   const ungrouped = cats.filter(c => !c.groupId);
   const result = ungrouped.map(c => c.id);

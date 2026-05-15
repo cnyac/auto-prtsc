@@ -328,11 +328,15 @@ ipcMain.handle('dialog:openPackage', async () => {
 // v1.3.1：加超时、详细日志、进度回报；archiver 必须 asarUnpack 才能正常加载
 ipcMain.handle('pkg:export', async (event, targetPath, manifest) => {
   const send = (channel, payload) => { try { event.sender.send(channel, payload); } catch{} };
-  let archiver;
-  try { archiver = (await import('archiver')).default; }
+  // archiver v8 是 ESM-only，无 default export；使用具名导出 ZipArchive
+  let ZipArchive;
+  try { ZipArchive = (await import('archiver')).ZipArchive; }
   catch (e) {
     console.error('[pkg:export] import(archiver) failed:', e);
     return { ok: false, error: 'archiver 模块加载失败：' + e.message };
+  }
+  if (typeof ZipArchive !== 'function') {
+    return { ok: false, error: 'archiver ZipArchive 不可用（版本不兼容）' };
   }
 
   return new Promise((resolve) => {
@@ -359,7 +363,7 @@ ipcMain.handle('pkg:export', async (event, targetPath, manifest) => {
         finish({ ok: true, size: archive.pointer(), included: total });
       });
 
-      const archive = archiver('zip', { zlib: { level: 9 } });
+      const archive = new ZipArchive({ zlib: { level: 9 } });
       archive.on('error', (err) => { console.error('[pkg:export] archive error:', err); finish({ ok: false, error: 'archive: ' + err.message }); });
       archive.on('warning', (err) => {
         console.warn('[pkg:export] archive warning:', err);
