@@ -231,13 +231,15 @@
     <ol>
       <li><a href="#install">安装软件</a></li>
       <li><a href="#first-run">首次启动与界面概览</a></li>
-      <li><a href="#category">管理左侧栏目</a></li>
-      <li><a href="#import">导入报告</a></li>
+      <li><a href="#category">管理左侧栏目（含 v1.3 分组）</a></li>
+      <li><a href="#import">导入报告（v1.3 起：导入即备份）</a></li>
       <li><a href="#view">查看报告</a></li>
-      <li><a href="#edit">删除匹配结果与撤销</a></li>
+      <li><a href="#edit">匹配结果：删除 / 排序 / 分类（v1.3）</a></li>
       <li><a href="#save">保存报告</a></li>
       <li><a href="#folder">来源文件夹管理</a></li>
-      <li><a href="#shortcuts">常用快捷键</a></li>
+      <li><a href="#shortcuts">常用快捷键（v1.3 大扩展）</a></li>
+      <li><a href="#bulk">v1.3 多选与批量操作</a></li>
+      <li><a href="#package">v1.3 报告包导出 / 导入（分享）</a></li>
       <li><a href="#faq">常见问题</a></li>
     </ol>
   </div>
@@ -246,7 +248,7 @@
   <section id="install">
     <h2>1. 安装软件</h2>
     <ol class="steps">
-      <li>双击安装包文件 <span class="tag">报告管理工具_安装包_1.2.0.exe</span> 启动安装向导。</li>
+      <li>双击安装包文件 <span class="tag">报告管理工具_安装包_1.3.0.exe</span> 启动安装向导。</li>
       <li>在"安装位置"页面，默认路径为 <span class="tag">C:\Users\你的用户名\报告管理工具</span>。
           如需安装到其他盘（如 D 盘），直接将路径改为 <span class="tag">D:\报告管理工具</span> 即可，
           软件会自动在所选位置创建该文件夹。</li>
@@ -302,17 +304,32 @@
     <p>按住栏目名称<strong>拖拽</strong>到目标位置后松开，顺序实时保存。</p>
 
     <h3>删除栏目</h3>
-    <p>右键点击栏目，在菜单中选择"删除栏目"。删除后该栏目下的报告记录也会一并移除（原始文件不受影响）。</p>
+    <p>右键点击栏目，在菜单中选择"删除栏目"。删除后该栏目下的报告若不再属于其它栏目，会进入「📥 未归类」虚拟栏目，<strong>不会真的丢失</strong>。</p>
 
     <div class="warn">
       <span class="tip-icon">⚠️</span>
       <div>栏目操作支持 <kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销，最多撤销 <strong>20 步</strong>。请谨慎删除含有大量报告的栏目。</div>
     </div>
+
+    <h3 style="margin-top:24px;">v1.3 新增：栏目分组</h3>
+    <p>当栏目数量较多时，可以用「分组」组织：</p>
+    <ul>
+      <li><strong>新建分组：</strong>侧边栏底部点击「📁 新建分组」按钮，输入分组名（如「行业」「主题」「ETF」）。</li>
+      <li><strong>把栏目放入分组：</strong>两种方式，①右键栏目 → 「移动到分组」选目标；②直接拖动栏目到分组标题上。</li>
+      <li><strong>折叠分组：</strong>点击分组标题（带 ▼ 箭头）即可折叠/展开。</li>
+      <li><strong>分组操作：</strong>右键分组标题 → 在此新建栏目 / 重命名 / 删除分组（删除分组时栏目保留并脱离分组）。</li>
+      <li><strong>顶层栏目：</strong>不属于任何分组的栏目显示在最顶部，与分组分隔。</li>
+    </ul>
   </section>
 
   <!-- 4. 导入报告 -->
   <section id="import">
-    <h2>4. 导入报告</h2>
+    <h2>4. 导入报告（v1.3 起：导入即备份）</h2>
+    <div class="info" style="background:#eef9f0;border-left:3px solid #22c55e;">
+      <span class="tip-icon">📦</span>
+      <div><strong>v1.3 重要变化：</strong>导入后，报告 HTML 会被<strong>自动复制到工具数据目录</strong>（<span class="tag">%APPDATA%\报告管理工具\reports\</span>），从此源文件可随意删除或移动，不影响工具内的报告查看与编辑。<br>
+      老用户首次启动 v1.3 时会自动迁移现有报告（带进度对话框），无需手动操作。</div>
+    </div>
     <p>报告文件为 <span class="tag">.html</span> 格式，文件名须符合以下规则：</p>
     <p style="background:#f5f6fa;padding:10px 16px;border-radius:6px;font-family:Consolas;font-size:0.88rem;color:#333;">
       YYYYMMDD_股票代码_股票名称.html<br>
@@ -356,19 +373,37 @@
     </ol>
   </section>
 
-  <!-- 6. 删除与撤销 -->
+  <!-- 6. 匹配结果操作 -->
   <section id="edit">
-    <h2>6. 删除匹配结果与撤销</h2>
+    <h2>6. 匹配结果：删除 / 排序 / 分类（v1.3 大扩展）</h2>
 
     <h3>删除单条匹配结果</h3>
     <p>在匹配结果标签右上角点击 <strong>✕</strong>，该条结果被标记为已删除（标签变灰），不再出现在列表中。</p>
 
     <h3>撤销删除</h3>
-    <p>按 <kbd>Ctrl</kbd>+<kbd>Z</kbd> 可逐步撤销删除操作，最多支持 <strong>20 步</strong>。查看区打开时撤销的是报告内部的删除操作；查看区关闭时撤销的是栏目级别的操作。</p>
+    <p>按 <kbd>Ctrl</kbd>+<kbd>Z</kbd> 可逐步撤销删除操作，最多支持 <strong>20 步</strong>。再次打开同一报告时若仍有未保存的删除草稿，会显示醒目的橙色「⟲ 全部撤回到原始」按钮，点击可一键恢复。</p>
+
+    <h3 style="margin-top:24px;">v1.3 新增：拖动排序</h3>
+    <p>匹配结果默认按相似度排序。如果想自定义顺序：</p>
+    <ul>
+      <li>直接拖动某个匹配结果标签到其他标签的<strong>上方或下方</strong>，松手即完成插入。</li>
+      <li>排序后，viewer 顶部出现「🔀 重置排序」按钮，点击恢复相似度顺序。</li>
+      <li>顺序自动保存到该报告，下次打开仍生效。</li>
+    </ul>
+
+    <h3 style="margin-top:24px;">v1.3 新增：分类（超预期 / 符合 / 低于）</h3>
+    <p>K 线图下方有三个分类框（🟢 超预期 / 🔵 符合预期 / 🔴 低于预期），用于按预期表现归类匹配结果：</p>
+    <ul>
+      <li><strong>归类：</strong>拖动匹配结果标签到对应分类框上松手。已归类的标签左上角会显示彩色小圆点。</li>
+      <li><strong>取消归类：</strong>把同一标签拖回原分类框（同类拖回 = 取消）。</li>
+      <li><strong>查看详情：</strong>点击分类框内的 code 标签，主列表自动跳转到对应匹配。</li>
+      <li><strong>筛选：</strong>点击分类框标题，主列表只显示该分类的结果（再次点击取消）。</li>
+      <li><strong>清空分类：</strong>分类框右上角 <strong>✕</strong> 清空该分类下所有归类。</li>
+    </ul>
 
     <div class="info">
       <span class="tip-icon">ℹ️</span>
-      <div>此时原始文件<strong>不会</strong>被修改。删除记录仅保存在软件的本地数据中，需手动执行"保存"才会写入文件。</div>
+      <div>分类和排序数据保存在 catalog 中，<strong>不会写入报告 HTML</strong>。如果点击「覆盖保存」会清空自定义排序和分类（因匹配项索引会重排）。</div>
     </div>
   </section>
 
@@ -411,46 +446,133 @@
 
   <!-- 9. 快捷键 -->
   <section id="shortcuts">
-    <h2>9. 常用快捷键</h2>
+    <h2>9. 常用快捷键（v1.3 大扩展）</h2>
     <table>
       <tr><th>快捷键</th><th>功能</th></tr>
-      <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>撤销（最多 20 步；报告查看区打开时撤销匹配结果删除，关闭时撤销栏目操作）</td></tr>
-      <tr><td>栏目名<strong>双击</strong></td><td>重命名栏目</td></tr>
-      <tr><td>栏目名<strong>右键</strong></td><td>打开栏目右键菜单（重命名 / 删除）</td></tr>
-      <tr><td>栏目<strong>拖拽</strong></td><td>调整栏目顺序</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>撤销（最多 20 步）</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>导入报告文件</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></td><td>从来源文件夹导入</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>E</kbd></td><td>v1.3：导出报告包 (.rpkg)</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>I</kbd></td><td>v1.3：导入报告包 (.rpkg)</td></tr>
+      <tr style="background:#f0f9ff;"><td colspan="2"><strong>仅在中间报告列表（时间轴视图）启用 ↓</strong></td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>v1.3：全选当前栏目所有报告</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>v1.3：复制选中报告到剪贴板</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>X</kbd></td><td>v1.3：剪切选中报告</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>v1.3：粘贴到当前栏目</td></tr>
+      <tr><td><kbd>Del</kbd> / <kbd>Backspace</kbd></td><td>v1.3：彻底删除选中的报告</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>v1.3：清空选中、关闭右键菜单</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<strong>点击报告</strong></td><td>v1.3：切换该报告的选中状态</td></tr>
+      <tr><td><kbd>Shift</kbd>+<strong>点击报告</strong></td><td>v1.3：从上次点击的报告范围选中</td></tr>
+      <tr><td><strong>空白处拖动</strong></td><td>v1.3：框选多个报告（按 Ctrl 拖动 = 追加选中）</td></tr>
+      <tr><td>报告卡片<strong>右键</strong></td><td>v1.3：弹出菜单（复制 / 剪切 / 移除 / 删除）</td></tr>
+      <tr><td>栏目名<strong>右键</strong></td><td>打开栏目菜单（重命名 / 移到分组 / 粘贴 / 删除）</td></tr>
+      <tr><td>分组标题<strong>右键</strong></td><td>v1.3：分组菜单（在此新建栏目 / 重命名 / 删除）</td></tr>
+      <tr><td>分组标题<strong>左键</strong></td><td>v1.3：折叠 / 展开分组</td></tr>
+      <tr><td>报告<strong>拖到分组标题</strong></td><td>v1.3：把栏目移入该分组</td></tr>
+      <tr><td>报告<strong>拖到栏目</strong>（左半）</td><td>转移到目标栏目</td></tr>
+      <tr><td>报告<strong>拖到栏目</strong>（右半）</td><td>复制到目标栏目</td></tr>
       <tr><td>匹配标签 <strong>✕</strong></td><td>删除该条匹配结果</td></tr>
+      <tr><td>匹配标签<strong>拖到其他标签</strong></td><td>v1.3：自定义排序</td></tr>
+      <tr><td>匹配标签<strong>拖到分类框</strong></td><td>v1.3：归类到对应分类（超预期/符合/低于）</td></tr>
     </table>
   </section>
 
-  <!-- 10. 常见问题 -->
+  <!-- 10. 多选与批量操作 -->
+  <section id="bulk">
+    <h2>10. v1.3 多选与批量操作</h2>
+    <p>在报告列表（时间轴）中，v1.3 支持类似 Windows 资源管理器的多选行为：</p>
+    <ul>
+      <li><strong>单选：</strong>普通点击 = 打开报告；点击空白处清空选中。</li>
+      <li><strong>多选：</strong>
+        <ul>
+          <li><kbd>Ctrl</kbd>+<strong>点击</strong>：切换单个报告的选中状态（不打开报告）</li>
+          <li><kbd>Shift</kbd>+<strong>点击</strong>：从上次点击的报告到当前报告之间全部选中</li>
+          <li><strong>空白处拖动</strong>：画矩形框，框选多个报告</li>
+          <li><kbd>Ctrl</kbd>+<kbd>A</kbd>：全选当前栏目</li>
+        </ul>
+      </li>
+      <li><strong>批量操作：</strong>当有报告被选中时，列表顶部出现蓝色操作条：
+        <ul>
+          <li>📋 复制（<kbd>Ctrl</kbd>+<kbd>C</kbd>）→ 切换栏目 → 📌 粘贴（<kbd>Ctrl</kbd>+<kbd>V</kbd>）</li>
+          <li>✂️ 剪切（<kbd>Ctrl</kbd>+<kbd>X</kbd>）→ 切换栏目 → 📌 粘贴 = 移动</li>
+          <li>↪ 从当前栏目移除（仅从此栏目摘出，其他栏目仍保留）</li>
+          <li>🗑️ 彻底删除（<kbd>Del</kbd>）：从所有栏目移除并删除工具内的备份</li>
+        </ul>
+      </li>
+    </ul>
+    <div class="tip">
+      <span class="tip-icon">✅</span>
+      <div>剪切的报告显示为半透明虚线边框；粘贴后剪贴板自动清空。复制可粘贴多次。所有粘贴均仅在「应用内」生效，不与系统剪贴板互通。</div>
+    </div>
+  </section>
+
+  <!-- 11. 报告包分享 -->
+  <section id="package">
+    <h2>11. v1.3 报告包导出 / 导入（分享）</h2>
+    <p>报告包 (.rpkg) 用于跨用户、跨电脑分享栏目和报告：</p>
+
+    <h3>导出</h3>
+    <ol class="steps">
+      <li>顶部菜单「文件 → 导出报告包」（或快捷键 <kbd>Ctrl</kbd>+<kbd>E</kbd>）。</li>
+      <li>选择保存位置和文件名（默认 <span class="tag">报告管理_YYYY-MM-DD.rpkg</span>）。</li>
+      <li>等待打包完成。包内包含：所有分组、栏目、报告 HTML 文件、备注。</li>
+    </ol>
+
+    <h3>导入</h3>
+    <ol class="steps">
+      <li>顶部菜单「文件 → 导入报告包」（或快捷键 <kbd>Ctrl</kbd>+<kbd>I</kbd>），选择 .rpkg 文件。</li>
+      <li>对话框显示包内信息（分组数、栏目数、报告数）。</li>
+      <li>选择导入方式（三选一）：
+        <ul>
+          <li><strong style="color:#15803d;">A. 新增分组（推荐）</strong>：所有内容合并到一个新建的分组「📦 来自 [文件名]」下，与本地完全独立，安全无冲突。</li>
+          <li><strong style="color:#a16207;">B. 增量</strong>：仅添加本地不存在的栏目和报告。按 sourcePath 比对：源路径相同视为同一报告，自动加入新栏目；同名栏目自动合并。</li>
+          <li><strong style="color:#dc2626;">C. 覆盖</strong>：清空本地所有栏目和报告，替换为包内内容。<strong>原 catalog 自动备份到 .bak.json</strong>，可手动恢复。</li>
+        </ul>
+      </li>
+    </ol>
+
+    <div class="warn">
+      <span class="tip-icon">⚠️</span>
+      <div>覆盖模式会删除本地所有数据。一定要确认包是从可信来源得到的；不放心可先用「新增分组」模式验证内容。</div>
+    </div>
+  </section>
+
+  <!-- 12. 常见问题 -->
   <section id="faq">
-    <h2>10. 常见问题</h2>
+    <h2>12. 常见问题</h2>
 
     <h3>Q：报告导入后图表显示空白？</h3>
     <p>请确认报告文件是由配套的形态匹配引擎生成的标准 HTML 报告。第三方或手动编辑的 HTML 文件可能无法正常解析。</p>
 
     <h3>Q：软件显示"文件已变更"是什么意思？</h3>
-    <p>表示该报告的原始文件在软件外部被修改过（例如手动替换了文件）。点击报告可查看最新内容，系统会自动读取文件的当前版本。</p>
+    <p>表示该报告的原始来源文件在外部被修改过（v1.3 起仅对未迁移到本地备份的旧报告显示）。新导入的报告完全使用工具内备份，不再受源文件影响。</p>
 
     <h3>Q：删除匹配结果后，想恢复怎么办？</h3>
-    <p>在<strong>保存之前</strong>，按 <kbd>Ctrl</kbd>+<kbd>Z</kbd> 可逐步恢复。一旦执行"覆盖保存"，原始文件即被更新，软件内无法再撤销。建议在覆盖前先"另存为"备份。</p>
+    <p>在<strong>覆盖保存之前</strong>，按 <kbd>Ctrl</kbd>+<kbd>Z</kbd> 可逐步恢复。再次打开同一报告时若有未保存的删除草稿，会显示「⟲ 全部撤回到原始」按钮，一键全部恢复。一旦执行"覆盖保存"，工具内的备份文件即被更新，软件内无法再撤销。</p>
 
-    <h3>Q：栏目数据存放在哪里？</h3>
-    <p>软件的所有分类记录（栏目结构、报告归属、删除标记等）保存在系统用户目录下的应用数据文件夹中，路径为：</p>
+    <h3>Q：栏目数据和报告备份存放在哪里？</h3>
+    <p>v1.3 起所有数据都在系统用户数据目录：</p>
     <p style="background:#f5f6fa;padding:10px 16px;border-radius:6px;font-family:Consolas;font-size:0.88rem;color:#333;">
-      C:\Users\你的用户名\AppData\Roaming\报告管理工具\report_catalog.json
+      C:\Users\你的用户名\AppData\Roaming\报告管理工具\<br>
+      ├── report_catalog.json    (栏目结构、报告记录、备注、分类)<br>
+      └── reports\               (v1.3：所有报告 HTML 备份)<br>
+           ├── &lt;reportId&gt;.html<br>
+           └── ...
     </p>
-    <p>原始报告文件始终保存在您原来的位置，软件不会自动移动或复制文件。</p>
+    <p><strong>v1.3 重要变化：</strong>原始来源文件现在可以随意删除，因为报告 HTML 已经备份到工具目录。「彻底删除」也只删工具内的备份，不会动源文件。</p>
 
     <h3>Q：如何彻底卸载？</h3>
-    <p>在"控制面板 → 程序和功能"中找到"报告管理工具"，点击卸载。若需同时清除所有分类数据，手动删除上述 <span class="tag">AppData\Roaming\报告管理工具</span> 文件夹即可。</p>
+    <p>在"控制面板 → 程序和功能"中找到"报告管理工具"，点击卸载。若需同时清除所有分类数据和报告备份，手动删除 <span class="tag">AppData\Roaming\报告管理工具</span> 文件夹即可。</p>
 
     <h3>Q：能在多台电脑上使用同一份报告吗？</h3>
-    <p>可以。将报告文件夹复制到另一台电脑，安装软件后重新添加来源文件夹并导入即可。两台电脑的分类记录相互独立，不会自动同步。</p>
+    <p>v1.3 起，最方便的方式是用「报告包 (.rpkg)」：在源电脑导出（Ctrl+E），把 .rpkg 文件传到另一台电脑，导入（Ctrl+I）选「新增分组」即可。两份内容会以独立分组的形式共存，互不影响。详见第 11 节。</p>
+
+    <h3>Q：v1.2 升级到 v1.3 数据会丢吗？</h3>
+    <p>不会。v1.3 首次启动会自动检测旧报告（v1.2 仅引用源文件，未在工具内备份），把它们逐个复制到工具数据目录，过程中显示进度对话框。完成后旧的 sourcePath 仍保留作来源信息，源文件可继续使用或删除。如果某个源文件已经丢失，对应报告会被标记 missing 但记录保留。</p>
   </section>
 
   <footer>
-    <p>报告管理工具 v1.0.0 &nbsp;·&nbsp; 仅供个人研究使用 &nbsp;·&nbsp; 如有使用问题请联系分发方</p>
+    <p>报告管理工具 v1.3.0 &nbsp;·&nbsp; 仅供个人研究使用 &nbsp;·&nbsp; 如有使用问题请联系分发方</p>
   </footer>
 
 </div>
