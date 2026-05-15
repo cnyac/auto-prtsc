@@ -142,8 +142,8 @@ def _fetch_from_baostock(today_str):
                 "close": close,
                 "high": float(row[3]) if row[3] else close,
                 "low": float(row[4]) if row[4] else close,
-                "volume": (float(row[5]) if row[5] else 0) * 100,  # 手 → 股
-                "amount": (float(row[6]) if row[6] else 0) * 1000,  # 千元 → 元
+                "volume": float(row[5]) if row[5] else 0,   # baostock vol 单位已是股
+                "amount": float(row[6]) if row[6] else 0,   # baostock amount 单位已是元
             }
             count += 1
         except Exception:
@@ -638,8 +638,8 @@ def _fetch_single_from_baostock(code, target_date):
             "close": close,
             "high": float(row[3]) if row[3] else close,
             "low": float(row[4]) if row[4] else close,
-            "volume": (float(row[5]) if row[5] else 0) * 100,
-            "amount": (float(row[6]) if row[6] else 0) * 1000,
+            "volume": float(row[5]) if row[5] else 0,   # baostock vol 单位已是股
+            "amount": float(row[6]) if row[6] else 0,   # baostock amount 单位已是元
         }
     except Exception as e:
         print(f"  [update_single] baostock 失败 ({code}): {str(e)[:80]}")
@@ -881,8 +881,8 @@ def _fetch_range_from_baostock_session(code, start_str, end_str):
                 "收盘": close,
                 "最高": float(row[3]) if row[3] else close,
                 "最低": float(row[4]) if row[4] else close,
-                "成交量": (float(row[5]) if row[5] else 0) * 100,
-                "成交额": (float(row[6]) if row[6] else 0) * 1000,
+                "成交量": float(row[5]) if row[5] else 0,   # baostock vol 单位已是股
+                "成交额": float(row[6]) if row[6] else 0,   # baostock amount 单位已是元
                 "symbol": code,
             })
         return pd.DataFrame(rows) if rows else None

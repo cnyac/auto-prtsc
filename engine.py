@@ -645,8 +645,6 @@ function buildKLineOption(dataPoints, highlightStart, highlightEnd, title, score
         yAxis: [
             {{ scale: true, gridIndex: 0, splitLine: {{ lineStyle: {{ color: '#333', type: 'dashed', opacity: 0.5 }} }}, axisLabel: {{ color: '#FF3232', fontSize: 10 }} }},
             {{ scale: true, gridIndex: 1, splitNumber: 2, axisLabel: {{ show: true, color: '#888', fontSize: 9, formatter: function(val) {{
-                const isAmount = volData.every(v => v[1] === 0);
-                const unit = isAmount ? '成交额(元)' : '成交量(股)';
                 if (val >= 100000000) return (val/100000000).toFixed(1) + '亿';
                 if (val >= 10000) return (val/10000).toFixed(1) + '万';
                 return val.toFixed(0);
