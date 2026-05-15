@@ -709,14 +709,47 @@ def _fetch_single_from_tencent(code):
         return None
 
 
+def _write_a_slice(slice_path, existing, new_df):
+    """合并新旧数据并原子写入切片，返回合并后的 DataFrame。"""
+    new_df["日期"] = pd.to_datetime(new_df["日期"])
+    combined = (pd.concat([existing, new_df], ignore_index=True)
+                if existing is not None else new_df)
+    combined["日期"] = pd.to_datetime(combined["日期"])
+    combined = combined.drop_duplicates(subset=["日期"]).sort_values("日期")
+    os.makedirs(os.path.dirname(slice_path), exist_ok=True)
+    tmp = slice_path + ".tmp"
+    combined.to_parquet(tmp, engine="pyarrow")
+    os.replace(tmp, slice_path)
+    return combined
+
+
+def _fetch_a_range(code, start_date, end_date, is_index=False):
+    """A股区间日线：多源兜底 → DataFrame 或 None。索引只走 Tushare。"""
+    if is_index:
+        return _fetch_range_from_tushare(code, start_date, end_date, is_index=True)
+    for fn, name in [
+        (lambda: _fetch_range_from_tushare(code, start_date, end_date), "Tushare"),
+        (lambda: _fetch_range_from_baostock(code, start_date, end_date), "baostock"),
+        (lambda: _fetch_range_from_akshare(code, start_date, end_date), "akshare"),
+    ]:
+        df = fn()
+        if df is not None and not df.empty:
+            print(f"  [update_single] {code} 成功 ({name}, {start_date} ~ {end_date})")
+            return df
+    return None
+
+
 def update_single_stock(code, slices_dir=None):
-    """单只股票/指数更新 → 多源兜底 → 追加切片 → 返回 bool。
+    """单只股票/指数更新：无条件检测近一年缺口 + 补齐至今日 → 返回 bool。
     不重建宽表（engine 走切片读目标，宽表季度回填时统一重建）。
     """
+    from us.update import _find_gap_start   # 复用同一缺口检测逻辑
+
     if slices_dir is None:
         slices_dir = SLICES_DIR
     target_date = _target_trading_day()
     target_date_ymd = target_date.replace("-", "")
+    target_ts = pd.Timestamp(target_date)
 
     # 930xxx 中证行业指数：裸数字传入时规范化为 sh 前缀，走 is_index 分支
     if len(code) == 6 and code.isdigit() and code.startswith("930"):
@@ -726,63 +759,46 @@ def update_single_stock(code, slices_dir=None):
     slice_path = (os.path.join(INDEX_SLICES_DIR, f"{code}.parquet") if is_index
                   else os.path.join(slices_dir, f"{code}.parquet"))
 
+    existing = None
+    fetch_start = None
+
     if os.path.exists(slice_path):
         try:
             existing = pd.read_parquet(slice_path)
-            existing_dates = set(pd.to_datetime(existing["日期"]).dt.strftime("%Y%m%d"))
-            if target_date_ymd in existing_dates:
-                print(f"  [update_single] {code} 已是最新 ({target_date})，跳过")
+            dates = pd.to_datetime(existing["日期"])
+            latest_ts = dates.max()
+
+            # 1. 扫描近一年历史缺口（无论今日数据是否存在）
+            gap_start = _find_gap_start(dates, target_ts, market="XSHG")
+            if gap_start is not None:
+                fetch_start = gap_start
+
+            # 2. 尾部未更新到今日
+            if latest_ts.normalize() < target_ts.normalize():
+                tail_start = latest_ts.normalize() + pd.Timedelta(days=1)
+                if fetch_start is None or tail_start < fetch_start:
+                    fetch_start = tail_start
+
+            if fetch_start is None:
+                print(f"  [update_single] {code} 已是最新且无缺口，跳过")
                 return True
         except Exception:
-            pass
-
-    print(f"  [update_single] 拉取 {code} @ {target_date}...")
-    row = None
-    if is_index:
-        for fetcher, name in [
-            (lambda: _fetch_single_from_tushare(code, target_date, is_index=True), "Tushare"),
-            (lambda: _fetch_single_from_tencent(code), "腾讯"),
-        ]:
-            row = fetcher()
-            if row is not None:
-                print(f"  [update_single] 成功 ({name})")
-                break
+            fetch_start = pd.Timestamp("2010-01-01")
     else:
-        for fetcher, name in [
-            (lambda: _fetch_single_from_tushare(code, target_date), "Tushare"),
-            (lambda: _fetch_single_from_baostock(code, target_date), "baostock"),
-            (lambda: _fetch_single_from_tencent(code), "腾讯"),
-            (lambda: _fetch_single_from_akshare(code, target_date), "akshare"),
-        ]:
-            row = fetcher()
-            if row is not None:
-                print(f"  [update_single] 成功 ({name})")
-                break
+        fetch_start = pd.Timestamp("2010-01-01")
 
-    if row is None:
-        print(f"  [update_single] {code} 所有数据源均失败")
-        return False
+    start_str = fetch_start.strftime("%Y-%m-%d")
+    print(f"  [update_single] 拉取 {code} {start_str} ~ {target_date}...")
+    new_df = _fetch_a_range(code, start_str, target_date, is_index)
+
+    if new_df is None or new_df.empty:
+        # 节假日等无交易日，不视为失败
+        print(f"  [update_single] {code} 该区间无数据（节假日？），跳过")
+        return True
 
     try:
-        new_df = pd.DataFrame([{
-            "日期": target_date, "开盘": row["open"], "收盘": row["close"],
-            "最高": row["high"], "最低": row["low"], "成交量": row["volume"],
-            "成交额": row["amount"], "symbol": code,
-        }])
-        new_df["日期"] = pd.to_datetime(new_df["日期"])
-        os.makedirs(os.path.dirname(slice_path), exist_ok=True)
-        if os.path.exists(slice_path):
-            existing = pd.read_parquet(slice_path)
-            combined = pd.concat([existing, new_df], ignore_index=True)
-        else:
-            combined = new_df
-        combined["日期"] = pd.to_datetime(combined["日期"])
-        combined = combined.drop_duplicates(subset=["日期"]).sort_values("日期")
-        tmp = slice_path + ".tmp"
-        combined.to_parquet(tmp, engine="pyarrow")
-        os.replace(tmp, slice_path)
-        verify = pd.read_parquet(slice_path)
-        written = set(pd.to_datetime(verify["日期"]).dt.strftime("%Y%m%d"))
+        combined = _write_a_slice(slice_path, existing, new_df)
+        written = set(pd.to_datetime(combined["日期"]).dt.strftime("%Y%m%d"))
         if target_date_ymd not in written:
             print(f"  [update_single] {code} 写入验证失败")
             return False
@@ -903,6 +919,25 @@ def _fetch_range_from_akshare(code, start_str, end_str):
         return pd.DataFrame(rows) if rows else None
     except Exception as e:
         print(f"  [backfill] akshare 区间失败 ({code}): {str(e)[:80]}")
+        return None
+
+
+def _fetch_range_from_baostock(code, start_str, end_str):
+    """baostock 区间日线（独立 login/logout）→ DataFrame 或 None"""
+    import baostock as bs
+    try:
+        lg = bs.login()
+        if lg.error_code != '0':
+            return None
+        result = _fetch_range_from_baostock_session(code, start_str, end_str)
+        bs.logout()
+        return result
+    except Exception as e:
+        print(f"  [update_single] baostock 区间失败 ({code}): {str(e)[:80]}")
+        try:
+            bs.logout()
+        except Exception:
+            pass
         return None
 
 

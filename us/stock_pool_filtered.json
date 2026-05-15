@@ -4335,6 +4335,16 @@
       "code": "IBIT",
       "name": "iShares Bitcoin Trust",
       "market": "US"
+    },
+    {
+      "code": "GC=F",
+      "name": "黄金期货(COMEX)",
+      "market": "US"
+    },
+    {
+      "code": "GLD",
+      "name": "SPDR黄金ETF",
+      "market": "US"
     }
   ]
 }

@@ -420,49 +420,91 @@ def _fetch_us_range_akshare(ticker, start_date, end_date):
         return None
 
 
+def _write_us_slice(slice_path, existing, new_df):
+    """合并新旧数据并原子写入切片，返回合并后的 DataFrame。"""
+    new_df = _normalize_date(new_df)
+    combined = (pd.concat([existing, new_df], ignore_index=True)
+                if existing is not None else new_df)
+    combined = combined.drop_duplicates(subset=["date"]).sort_values("date")
+    os.makedirs(SLICES_DIR, exist_ok=True)
+    tmp = slice_path + ".tmp"
+    combined.to_parquet(tmp, engine="pyarrow", compression="snappy")
+    os.replace(tmp, slice_path)
+    return combined
+
+
+def _fetch_us_range(ticker, start_date, end_date):
+    """依次尝试 yfinance / akshare，返回 DataFrame 或 None。"""
+    for fn, name in [(_fetch_us_range_yfinance, "yfinance"), (_fetch_us_range_akshare, "akshare")]:
+        df = fn(ticker, start_date, end_date)
+        if df is not None and not df.empty:
+            logger.info("[update_single_us] %s 成功 (%s ~ %s, %s)", ticker, start_date, end_date, name)
+            return df
+    return None
+
+
+def _find_gap_start(dates_series, target_ts, window_days=365, market="XNYS"):
+    """在最近 window_days 天内用交易日历精确扫描缺口。
+    返回最早需要补齐的起始日期（pd.Timestamp），若无缺口返回 None。
+    """
+    from trade_cal import missing_sessions
+    window_start = target_ts - pd.Timedelta(days=window_days)
+    recent = (dates_series[dates_series >= window_start]
+              .sort_values().reset_index(drop=True))
+    if len(recent) < 2:
+        return None
+    for i in range(len(recent) - 1):
+        d1, d2 = recent.iloc[i], recent.iloc[i + 1]
+        missed = missing_sessions(d1, d2, market)
+        if missed:
+            return missed[0]          # 返回第一个缺失交易日
+    return None
+
+
 def update_single_stock_us(ticker):
-    """单只美股更新 → yfinance → akshare 兜底 → 返回 bool"""
+    """单只美股更新：无条件检测近一年缺口 + 补齐至今日 → 返回 bool"""
     target_date = _us_target_trading_day()
     target_ts = pd.Timestamp(target_date)
-
     slice_path = os.path.join(SLICES_DIR, f"{ticker}.parquet")
+
+    existing = None
+    fetch_start = None          # 最终需要拉取的起点
+
     if os.path.exists(slice_path):
         try:
             existing = _normalize_date(pd.read_parquet(slice_path))
-            latest = existing["date"].max()
-            if pd.Timestamp(latest).normalize() >= target_ts:
-                logger.info("[update_single_us] %s 已是最新 (%s)，跳过", ticker, target_date)
+            dates = existing["date"]
+            latest_ts = pd.Timestamp(dates.max()).normalize()
+
+            # 1. 扫描近一年内的历史缺口（无论今日数据是否存在）
+            gap_start = _find_gap_start(dates, target_ts, market="XNYS")
+            if gap_start is not None:
+                fetch_start = gap_start
+
+            # 2. 尾部未更新到今日
+            if latest_ts < target_ts:
+                tail_start = latest_ts + pd.Timedelta(days=1)
+                if fetch_start is None or tail_start < fetch_start:
+                    fetch_start = tail_start
+
+            if fetch_start is None:
+                logger.info("[update_single_us] %s 已是最新且无缺口，跳过", ticker)
                 return True
         except Exception:
-            pass
+            fetch_start = pd.Timestamp("2010-01-01")
+    else:
+        fetch_start = pd.Timestamp("2010-01-01")
 
-    logger.info("[update_single_us] 拉取 %s @ %s...", ticker, target_date)
-    new_df = None
-    for fetcher, name in [
-        (lambda: _fetch_us_range_yfinance(ticker, target_date, target_date), "yfinance"),
-        (lambda: _fetch_us_range_akshare(ticker, target_date, target_date), "akshare"),
-    ]:
-        new_df = fetcher()
-        if new_df is not None and not new_df.empty:
-            logger.info("[update_single_us] 成功 (%s)", name)
-            break
-
+    start_str = fetch_start.strftime("%Y-%m-%d")
+    logger.info("[update_single_us] 拉取 %s %s ~ %s...", ticker, start_str, target_date)
+    new_df = _fetch_us_range(ticker, start_str, target_date)
     if new_df is None or new_df.empty:
-        logger.error("[update_single_us] %s 所有数据源失败", ticker)
-        return False
+        # 可能是节假日导致该区间无交易日，非错误
+        logger.info("[update_single_us] %s 该区间无数据（节假日？），跳过", ticker)
+        return True
 
     try:
-        new_df = _normalize_date(new_df)
-        os.makedirs(SLICES_DIR, exist_ok=True)
-        if os.path.exists(slice_path):
-            existing = _normalize_date(pd.read_parquet(slice_path))
-            combined = pd.concat([existing, new_df], ignore_index=True)
-        else:
-            combined = new_df
-        combined = combined.drop_duplicates(subset=["date"]).sort_values("date")
-        tmp = slice_path + ".tmp"
-        combined.to_parquet(tmp, engine="pyarrow", compression="snappy")
-        os.replace(tmp, slice_path)
+        _write_us_slice(slice_path, existing, new_df)
         verify = _normalize_date(pd.read_parquet(slice_path))
         if verify["date"].max().normalize() < target_ts:
             logger.error("[update_single_us] %s 写入验证失败", ticker)

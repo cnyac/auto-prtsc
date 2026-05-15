@@ -192,3 +192,52 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 1. **数据源**：A 股 ETF 权重优先使用东方财富 EM PCF，兜底使用 akshare 季报；美股使用 yfinance
 2. **报告**：输出为本地 HTML 文件，与现有报告风格一致；不做邮件/推送等外部集成，除非明确要求
 3. **复用**：优先复用现有 ETF 相关代码，不重复造轮子
+
+## 9. 单只更新机制（匹配前置 hook）
+
+每次用户触发形态匹配前，系统自动对目标股票运行单只更新（`update_single_stock_us` / `update_single_stock`）。
+
+### 检测与补齐逻辑
+
+1. **历史缺口扫描**（`_find_gap_start`，位于 `us/update.py`）
+   - 扫描切片中最近 365 天的数据，逐对相邻数据点调用 `missing_sessions(d1, d2, market)`
+   - 使用 `trade_cal.py` 封装的 `exchange-calendars` 库精确判断（A股：XSHG，美股：XNYS）
+   - 返回第一个缺失交易日作为补齐起点；无缺口返回 None
+   - **节假日、调休、周末均不误报**，365 天窗口外由季度全量回填兜底
+
+2. **尾部补齐**
+   - 若切片最新日期 < 今日目标交易日，将 `latest + 1` 也纳入补齐起点
+
+3. **合并一次拉取**
+   - 取历史缺口起点与尾部起点中较早的，从该日期到今日一次性拉取，数据源只返回实际交易日数据
+
+4. **写入**：concat + drop_duplicates + sort → 原子写入（.tmp 文件替换）
+
+### 性能
+- 无缺口时：< 5ms（纯内存计算）
+- 有缺口时：+2~10 秒（一次 API 拉取，补完后下次跳过）
+
+### 交易日历工具
+- 文件：`trade_cal.py`（项目根目录）
+- 依赖：`exchange-calendars`（pip 安装）
+- 接口：`missing_sessions(d1, d2, market)` / `is_trading_day(date, market)`
+- 日历对象模块级单例缓存，无文件 IO
+
+## 10. 美股池与周线匹配
+
+### 美股股票池
+- 配置文件：`us/stock_pool_filtered.json`（869 只）
+- 已纳入大宗商品：`GC=F`（COMEX 黄金期货）、`GLD`（SPDR 黄金 ETF）
+- **注意**：`XAUUSD=X` 在当前 yfinance 版本已不可用（404），不要使用
+
+### 周线宽表
+- 文件：`us/US_Weekly_Close_Wide.parquet`（约 854 周 × 870 列）
+- 生成方式：`build_weekly_from_daily()`（位于 `us/build.py`），对日线宽表做 `resample('W-FRI').last()`
+- **每次重建日线宽表时自动同步生成**，无需单独触发
+- 手动重建：`python us/build.py --weekly`
+
+### 周线匹配
+- 前端：匹配参数区有「日线 / 周线」单选按钮
+- 请求体：`frequency: 'D'`（默认）或 `'W'`
+- 后端（`app_base.py`）：`frequency='W'` 时切换到 `weekly_parquet_file`，并对目标股票的日线数据做 `resample('W-FRI').last()` 降采样后再送入引擎
+- `AppConfig` 新增可选参数 `weekly_parquet_file`，目前仅美股引擎（`us/app.py`）配置了此项

@@ -228,6 +228,15 @@ input[type="range"]{accent-color:var(--primary)}
         <input type="checkbox" id="useMa"> 均线偏离率
       </label>
     </div>
+    <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px;font-size:14px">
+      <span style="color:var(--on-surface-variant)">K线周期：</span>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="radio" name="freqToggle" id="freqD" value="D" checked> 日线
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="radio" name="freqToggle" id="freqW" value="W"> 周线
+      </label>
+    </div>
     <div class="flex items-center gap-4">
       <button class="btn btn-primary" onclick="runMatch()" id="btnRun" style="background:#22c55e">&#9654; 运行匹配</button>
       <span class="spinner" id="runLoading" style="display:none"></span>
@@ -785,7 +794,7 @@ async function runMatch() {
   try {
     const r = await fetch('/api/proxy/' + matchMarket + '/api/run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: selectedRunCode, min_len: +lenMin.value, max_len: +lenMax.value, use_volume: document.getElementById('useVolume').checked, use_ma: document.getElementById('useMa').checked })
+      body: JSON.stringify({ code: selectedRunCode, min_len: +lenMin.value, max_len: +lenMax.value, use_volume: document.getElementById('useVolume').checked, use_ma: document.getElementById('useMa').checked, frequency: (document.querySelector('input[name="freqToggle"]:checked') || {value:'D'}).value })
     });
     const result = await r.json();
     loading.style.display = 'none';

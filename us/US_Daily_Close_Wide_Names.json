@@ -864,5 +864,8 @@
   "LCID": "LCID",
   "CCC": "CCC",
   "BZ=F": "布伦特原油主连",
-  "CWEN": "CWEN"
+  "CWEN": "CWEN",
+  "IBIT": "iShares Bitcoin Trust",
+  "GC=F": "黄金期货(COMEX)",
+  "GLD": "SPDR黄金ETF"
 }

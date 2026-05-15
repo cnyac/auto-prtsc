@@ -139,13 +139,35 @@ def build_from_universe(pool_path=None, save_path=None):
     print(f"名称映射已保存: {len(name_map)} 只")
     print(f"切割完成: {save_path}")
 
+    build_weekly_from_daily(daily_path=save_path)
+
+
+def build_weekly_from_daily(daily_path=None, save_path=None):
+    """从日线宽表重采样生成周线宽表（每周五收盘为准）。"""
+    if daily_path is None:
+        daily_path = SAVE_PATH
+    if save_path is None:
+        save_path = SAVE_PATH.replace("Daily", "Weekly")
+    if not os.path.exists(daily_path):
+        print(f"错误：日线宽表不存在 {daily_path}")
+        return
+    df = pd.read_parquet(daily_path)
+    df.index = pd.to_datetime(df.index)
+    weekly = df.resample("W-FRI").last().ffill().fillna(0)
+    weekly.to_parquet(save_path)
+    print(f"周线宽表已保存: {weekly.shape} → {save_path}")
+
+
 if __name__ == "__main__":
     import argparse
     p = argparse.ArgumentParser(description="美股建库 — 支持从 universe 切片或 yfinance 直接拉取")
     p.add_argument("--from-universe", action="store_true", help="从 universe 切片切割")
+    p.add_argument("--weekly", action="store_true", help="仅重建周线宽表（从已有日线宽表重采样）")
     p.add_argument("--pool", help="股票池 JSON 路径")
     args = p.parse_args()
-    if args.from_universe:
+    if args.weekly:
+        build_weekly_from_daily()
+    elif args.from_universe:
         build_from_universe(pool_path=args.pool)
     else:
         build_us_database(SAVE_PATH)

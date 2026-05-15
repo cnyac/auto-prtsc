@@ -5,6 +5,7 @@ Flask app factory — 为 A股和美股提供共用的 Web 服务。
 import os
 import json
 import threading
+import pandas as pd
 from flask import Flask, request, jsonify, send_from_directory
 from cachetools import LRUCache
 
@@ -23,7 +24,8 @@ class AppConfig:
     def __init__(self, *, market, port, parquet_file, detail_file, names_file,
                  pool_file, etf_sources_file, report_dir, slices_dir,
                  normalize_code, search_all_stocks, builder_func, updater_func,
-                 volume_file=None, single_updater_func=None, slice_manifest_file=None):
+                 volume_file=None, single_updater_func=None, slice_manifest_file=None,
+                 weekly_parquet_file=None):
         self.market = market
         self.port = port
         self.parquet_file = parquet_file
@@ -40,6 +42,7 @@ class AppConfig:
         self.volume_file = volume_file
         self.single_updater_func = single_updater_func
         self.slice_manifest_file = slice_manifest_file
+        self.weekly_parquet_file = weekly_parquet_file
 
 
 def create_app(config):
@@ -482,6 +485,13 @@ def create_app(config):
 
         use_volume = bool(data.get("use_volume", False))
         use_ma     = bool(data.get("use_ma", False))
+        frequency  = data.get("frequency", "D")
+        if frequency not in ("D", "W"):
+            frequency = "D"
+        active_parquet = (config.weekly_parquet_file
+                          if frequency == "W" and config.weekly_parquet_file
+                          and os.path.exists(config.weekly_parquet_file)
+                          else config.parquet_file)
 
         if config.single_updater_func is not None:
             try:
@@ -507,9 +517,16 @@ def create_app(config):
         if target_close is None:
             return jsonify(ErrorMessage.data_not_found(target_code)), 400
 
+        if frequency == "W":
+            s = pd.Series(target_close, index=pd.to_datetime(target_dates))
+            weekly_s = s.resample("W-FRI").last().dropna()
+            target_close = weekly_s.values
+            target_dates = [d.strftime("%Y-%m-%d") for d in weekly_s.index]
+            target_ohlcv = {d: target_ohlcv[d] for d in target_dates if d in target_ohlcv}
+
         try:
             results, target_info = run_pattern_search(
-                config.parquet_file, detail_by_code, target_code,
+                active_parquet, detail_by_code, target_code,
                 length_range=(min_len, max_len), name_map=name_map,
                 target_close=target_close, target_dates=target_dates,
                 target_ohlcv_display=target_ohlcv,

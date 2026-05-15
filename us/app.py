@@ -165,6 +165,7 @@ config = AppConfig(
     updater_func=us_updater,
     single_updater_func=us_single_updater,
     slice_manifest_file=os.path.join(os.path.dirname(BASE_DIR), "quant_data", "us", "slice_manifest.json"),
+    weekly_parquet_file=os.path.join(BASE_DIR, "US_Weekly_Close_Wide.parquet"),
 )
 
 app = create_app(config)
