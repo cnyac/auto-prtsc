@@ -401,6 +401,20 @@ button{cursor:pointer;border:none;outline:none;background:none;color:inherit;fon
 .v-chart-wrap{flex:1;min-height:0;}
 .v-chart{width:100%;height:100%;}
 
+/* 修复 4：分区拖拽分割线 */
+.v-resize-handle{background:transparent;flex-shrink:0;z-index:10;transition:background .15s;}
+.v-resize-handle:hover,.v-resize-handle.dragging{background:#1e3a5f;}
+.v-resize-lr{width:5px;cursor:col-resize;align-self:stretch;border-radius:3px;}
+.v-resize-h{height:5px;cursor:row-resize;width:100%;border-radius:3px;margin:0;}
+/* 修复 4：工具栏缩放按钮组 */
+.v-zoom-group{display:flex;gap:2px;margin-left:auto;}
+.v-zoom-btn{
+  padding:3px 8px;border-radius:4px;font-size:12px;
+  border:1px solid #333;background:#1a1a1a;color:#94a3b8;
+  cursor:pointer;transition:all .15s;white-space:nowrap;
+}
+.v-zoom-btn:hover{background:#222;color:#e2e8f0;}
+
 /* tags panel */
 /* 修复 5：去掉 max-height，让标签区自然展开（外层 viewer 接管滚动） */
 .tags-panel{
@@ -711,6 +725,12 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
         <button class="v-reset-order" id="v-reset-order-btn" onclick="resetMatchOrder()" title="清除自定义排序，按相似度恢复" style="display:none;">🔀 重置排序</button>
         <button class="v-save-as" id="v-save-as-btn" onclick="saveReportAs()" title="导出当前编辑后的版本到新文件，原文件和管理工具不变">📤 导出 HTML</button>
         <button class="v-overwrite" id="v-overwrite-btn" onclick="overwriteReport()">⬆ 覆盖保存</button>
+        <!-- 修复 4：K 线缩放按钮 -->
+        <div class="v-zoom-group">
+          <button class="v-zoom-btn" onclick="viewerZoom(0.7)" title="放大 K 线（Ctrl+滚轮）">🔍＋</button>
+          <button class="v-zoom-btn" onclick="viewerZoom(1.4)" title="缩小 K 线">🔍－</button>
+          <button class="v-zoom-btn" onclick="viewerZoomReset()" title="重置缩放">⊡</button>
+        </div>
       </div>
       <div class="viewer-notes">
         <div class="vn-label">📝 当日备注</div>
@@ -727,6 +747,8 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
             <div class="v-chart-wrap"><div class="v-chart" id="vc-target"></div></div>
           </div>
         </div>
+        <!-- 修复 4：左右 K 线图宽度拖拽分割线 -->
+        <div class="v-resize-handle v-resize-lr" onmousedown="startResizeDrag(event,'lr')" title="拖动调整左右 K 线图宽度"></div>
         <div class="v-match-panel">
           <div class="v-panel-title">
             <span class="bar" style="background:#22c55e;"></span>
@@ -738,6 +760,8 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
           </div>
         </div>
       </div>
+      <!-- 修复 4：K 线图区与分类区之间的垂直拖拽分割线 -->
+      <div class="v-resize-handle v-resize-h" onmousedown="startResizeDrag(event,'chart-class')" title="拖动调整 K 线图区高度"></div>
       <!-- v1.3 任务 5：3 个分类框（拖动 match 到此即归类） -->
       <div class="match-class-bar">
         <div class="mc-box beat" data-cls="beat"
@@ -775,6 +799,8 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
         </div>
       </div>
 
+      <!-- 修复 4：分类区与匹配列表之间的垂直拖拽分割线 -->
+      <div class="v-resize-handle v-resize-h" onmousedown="startResizeDrag(event,'class-tags')" title="拖动调整分类区高度"></div>
       <div class="tags-panel">
         <div class="tags-label">匹配结果列表（点击切换 · ✕ 删除 · 拖动到分类框归类 / 拖到其他匹配项排序）</div>
         <div class="tags-grid" id="v-tags-grid"></div>
@@ -966,10 +992,12 @@ const S = {
     // v1.3 任务 4 + 5
     matchDragRawIdx: null,    // 当前拖动的 match rawIndex
     matchClassFilter: null,   // 当前激活的分类过滤 'beat'|'meet'|'miss'|null
+    // 修复 4：viewer 分区布局（拖拽调整）
+    layout: { leftPct: 33, chartsH: 480, classH: 160 },
   },
 
   ctx: { type: null, catId: null, reportId: null },   // 右键菜单状态：type=cat|report
-  drag: { catId: null, type: null, reportId: null, fromCatId: null },  // 拖拽状态：type=category|report
+  drag: { catId: null, type: null, reportId: null, reportIds: [], fromCatId: null },  // 拖拽状态：type=category|report
   importState: {          // 导入对话框状态
     activeFolderId: null,
     filesByFolder: {},    // folderId -> [{filename,path,date,code,name,mtime}]
@@ -1887,10 +1915,16 @@ function onCatItemClick(e, catId) {
     _refreshCatSelection();
     return;
   }
-  if (e.shiftKey && S.selectedCats.size > 0) {
+  if (e.shiftKey) {
     e.stopPropagation();
-    _catRangeSelect(catId);
-    return;
+    // 修复 1：若 selectedCats 为空但有当前激活栏目，用它作为范围选择的锚点
+    if (S.selectedCats.size === 0 && S.selectedCatId && S.selectedCatId !== catId) {
+      S.selectedCats.add(S.selectedCatId);
+    }
+    if (S.selectedCats.size > 0) {
+      _catRangeSelect(catId);
+      return;
+    }
   }
   if (S.selectedCats.size > 0) {
     S.selectedCats.clear();
@@ -2093,8 +2127,11 @@ function onDragStart(e, catId) {
 
 function onReportDragStart(e, reportId, fromCatId) {
   e.stopPropagation();
+  // 修复 2：若拖动的 report 在多选集合内，批量拖拽所有选中
+  const isMulti = S.selectedReports.has(reportId) && S.selectedReports.size > 1;
   S.drag.type = 'report';
   S.drag.reportId = reportId;
+  S.drag.reportIds = isMulti ? [...S.selectedReports] : [reportId];
   S.drag.fromCatId = fromCatId;
   S.drag.catId = null;
   e.dataTransfer.effectAllowed = 'copyMove';
@@ -2106,6 +2143,7 @@ function onReportDragEnd(e) {
   e.currentTarget.classList.remove('dragging');
   S.drag.type = null;
   S.drag.reportId = null;
+  S.drag.reportIds = [];
   S.drag.fromCatId = null;
 }
 
@@ -2149,33 +2187,41 @@ async function onDrop(e, targetId) {
 
   if (S.drag.type === 'report') {
     _clearCatDragHover();
-    const reportId = S.drag.reportId;
     const fromCatId = S.drag.fromCatId;
-    if (!reportId || targetId === ORPHAN_CAT_ID || targetId === fromCatId) {
-      S.drag.type = null; S.drag.reportId = null; S.drag.fromCatId = null;
+    // 修复 2：支持批量拖拽（多选报告）
+    const reportIds = (S.drag.reportIds && S.drag.reportIds.length) ? S.drag.reportIds : (S.drag.reportId ? [S.drag.reportId] : []);
+    if (!reportIds.length || targetId === ORPHAN_CAT_ID) {
+      S.drag.type = null; S.drag.reportId = null; S.drag.reportIds = []; S.drag.fromCatId = null;
       return;
     }
-    const r = S.catalog.reports[reportId];
-    if (!r) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const isCopy = (e.clientX - rect.left) > rect.width / 2;
     const fromOrphan = fromCatId === ORPHAN_CAT_ID || !fromCatId;
+    // 过滤掉已在目标栏目的 report（非多选情况保留，避免拖到自己的提示）
+    const toMove = reportIds.filter(rid => rid && (fromOrphan || isCopy || !getReportCats(S.catalog.reports[rid] || {}).includes(targetId)));
+    if (!toMove.length) {
+      S.drag.type = null; S.drag.reportId = null; S.drag.reportIds = []; S.drag.fromCatId = null;
+      return;
+    }
     snapshotCatalog();
-    const cats = new Set(getReportCats(r));
-    cats.add(targetId);
-    if (!fromOrphan && !isCopy) cats.delete(fromCatId);   // 转移：移除来源栏目
-    r.categoryIds = [...cats];
+    let moved = 0;
+    for (const rid of toMove) {
+      const r = S.catalog.reports[rid];
+      if (!r) continue;
+      const cats = new Set(getReportCats(r));
+      cats.add(targetId);
+      if (!fromOrphan && !isCopy) cats.delete(fromCatId);   // 转移：移除来源栏目
+      r.categoryIds = [...cats];
+      moved++;
+    }
     await saveCatalog();
     renderSidebar();
     renderTimeline(S.selectedCatId);
     const targetCat = S.catalog.categories.find(c => c.id === targetId);
     const targetName = targetCat ? targetCat.name : targetId;
-    if (fromOrphan) {
-      toast(`已归类到「${targetName}」`, 'ok');
-    } else {
-      toast(isCopy ? `已复制到「${targetName}」` : `已转移到「${targetName}」`, 'ok');
-    }
-    S.drag.type = null; S.drag.reportId = null; S.drag.fromCatId = null;
+    const action = fromOrphan ? '已归类' : (isCopy ? '已复制' : '已转移');
+    toast(moved > 1 ? `${action} ${moved} 份报告到「${targetName}」` : `${action}到「${targetName}」`, 'ok');
+    S.drag.type = null; S.drag.reportId = null; S.drag.reportIds = []; S.drag.fromCatId = null;
     return;
   }
 
@@ -3548,7 +3594,7 @@ function buildKLineOption(dataPoints, highlightStart, highlightEnd, title, score
         data:dataPoints.map(()=>0), showSymbol:false, lineStyle:{ opacity:0 },
         markArea:{ silent:true, data:markAreaData } }
     ],
-    dataZoom: [{ type:'inside', xAxisIndex:[0,1,2], start:zoomStart, end:100 }]
+    dataZoom: [{ type:'inside', xAxisIndex:[0,1,2], zoomOnMouseWheel:'ctrl', moveOnMouseWheel:true, start:zoomStart, end:100 }]
   };
 }
 
@@ -3600,6 +3646,87 @@ document.getElementById('sb-toggle-btn').addEventListener('click', () => {
     Object.values(S.viewer.charts).forEach(c => { try { c.resize(); } catch{} });
   }, 220);
 });
+
+// ══════════════════════════════════════════════════════════════════════════
+// 修复 4：viewer 缩放 + 分区拖拽
+// ══════════════════════════════════════════════════════════════════════════
+
+// K 线 X 轴缩放（factor < 1 = 放大，factor > 1 = 缩小）
+function viewerZoom(factor) {
+  Object.values(S.viewer.charts).forEach(chart => {
+    const dz = chart.getOption().dataZoom[0];
+    if (!dz) return;
+    const center = (dz.start + dz.end) / 2;
+    const half = (dz.end - dz.start) / 2 * factor;
+    chart.dispatchAction({
+      type: 'dataZoom', dataZoomIndex: 0,
+      start: Math.max(0, center - half),
+      end: Math.min(100, center + half)
+    });
+  });
+}
+
+function viewerZoomReset() {
+  Object.values(S.viewer.charts).forEach(chart => {
+    chart.dispatchAction({ type: 'dataZoom', dataZoomIndex: 0, start: 0, end: 100 });
+  });
+}
+
+// 分区拖拽调整
+const _rDrag = { active: false, type: null, startX: 0, startY: 0, startVal: 0 };
+
+function startResizeDrag(e, type) {
+  e.preventDefault();
+  _rDrag.active = true;
+  _rDrag.type = type;
+  _rDrag.startX = e.clientX;
+  _rDrag.startY = e.clientY;
+  const L = S.viewer.layout;
+  if (type === 'lr')          _rDrag.startVal = L.leftPct;
+  if (type === 'chart-class') _rDrag.startVal = L.chartsH;
+  if (type === 'class-tags')  _rDrag.startVal = L.classH;
+  e.currentTarget.classList.add('dragging');
+  document.body.style.cursor = type === 'lr' ? 'col-resize' : 'row-resize';
+  document.body.style.userSelect = 'none';
+  document.addEventListener('mousemove', _onResizeDragMove);
+  document.addEventListener('mouseup', _onResizeDragUp, { once: true });
+}
+
+function _onResizeDragMove(e) {
+  if (!_rDrag.active) return;
+  const L = S.viewer.layout;
+  if (_rDrag.type === 'lr') {
+    const vb = document.querySelector('.viewer-body');
+    if (!vb) return;
+    const dx = e.clientX - _rDrag.startX;
+    const pct = _rDrag.startVal + dx / vb.offsetWidth * 100;
+    L.leftPct = Math.min(70, Math.max(20, pct));
+    const tp = document.querySelector('.v-target-panel');
+    if (tp) tp.style.flex = `0 0 ${L.leftPct}%`;
+  } else if (_rDrag.type === 'chart-class') {
+    const dy = e.clientY - _rDrag.startY;
+    L.chartsH = Math.max(200, _rDrag.startVal + dy);
+    const vb = document.querySelector('.viewer-body');
+    if (vb) { vb.style.height = L.chartsH + 'px'; vb.style.minHeight = 'unset'; }
+  } else if (_rDrag.type === 'class-tags') {
+    const dy = e.clientY - _rDrag.startY;
+    L.classH = Math.max(80, _rDrag.startVal + dy);
+    const bar = document.querySelector('.match-class-bar');
+    if (bar) { bar.style.height = L.classH + 'px'; bar.style.overflow = 'hidden'; }
+  }
+}
+
+function _onResizeDragUp() {
+  _rDrag.active = false;
+  document.body.style.cursor = '';
+  document.body.style.userSelect = '';
+  document.querySelectorAll('.v-resize-handle.dragging').forEach(el => el.classList.remove('dragging'));
+  document.removeEventListener('mousemove', _onResizeDragMove);
+  // 拖拽完成后重新计算图表尺寸
+  setTimeout(() => {
+    Object.values(S.viewer.charts).forEach(c => { try { c.resize(); } catch{} });
+  }, 20);
+}
 
 // ══════════════════════════════════════════════════════════════════════════
 // 窗口 resize → 图表自适应
@@ -3733,6 +3860,12 @@ async function init() {
       document.getElementById('ctx-menu').style.display = 'none';
       if (inTimeline && S.selectedReports.size > 0) { e.preventDefault(); clearSelection(); }
       return;
+    }
+    // 修复 4：Ctrl++/Ctrl+- 在 viewer 中缩放 K 线
+    if (ctrl && inViewer) {
+      if (e.key === '+' || e.key === '=') { e.preventDefault(); viewerZoom(0.7); return; }
+      if (e.key === '-')                  { e.preventDefault(); viewerZoom(1.4); return; }
+      if (e.key === '0')                  { e.preventDefault(); viewerZoomReset(); return; }
     }
     // 仅在 timeline 视图启用以下快捷键
     if (!inTimeline) return;

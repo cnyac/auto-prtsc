@@ -329,10 +329,10 @@ ipcMain.handle('dialog:openPackage', async () => {
 ipcMain.handle('pkg:export', async (event, targetPath, manifest) => {
   const send = (channel, payload) => { try { event.sender.send(channel, payload); } catch{} };
   let archiver;
-  try { archiver = require('archiver'); }
+  try { archiver = (await import('archiver')).default; }
   catch (e) {
-    console.error('[pkg:export] require(archiver) failed:', e);
-    return { ok: false, error: 'archiver 模块加载失败：' + e.message + '\n（可能是 asarUnpack 配置问题）' };
+    console.error('[pkg:export] import(archiver) failed:', e);
+    return { ok: false, error: 'archiver 模块加载失败：' + e.message };
   }
 
   return new Promise((resolve) => {
