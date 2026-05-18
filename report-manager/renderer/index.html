@@ -1124,6 +1124,16 @@ function buildModifiedData(originalData, deletedSet) {
   return { ...originalData, matches: kept };
 }
 
+function buildIndexRemap(originalLen, deletedSet) {
+  const map = {};
+  let newIdx = 0;
+  for (let i = 0; i < originalLen; i++) {
+    if (deletedSet.has(i)) continue;
+    map[i] = newIdx++;
+  }
+  return map;
+}
+
 // ══════════════════════════════════════════════════════════════════════════
 // 目录（Catalog）操作
 // ══════════════════════════════════════════════════════════════════════════
@@ -3438,9 +3448,21 @@ async function overwriteReport() {
   // 更新目录记录：文件已写回，清空待处理改动，状态归 synced
   snapshotCatalog();
   r.edits.deletedMatchIndices = [];   // 文件已包含改动，无待处理项
-  // 覆盖保存后 match 索引重排，原 matchOrder / matchClassifications 失效
-  delete r.edits.matchOrder;
-  delete r.edits.matchClassifications;
+  // 覆盖保存后 match 索引重排，把 matchOrder / matchClassifications 按映射搬过去
+  const remap = buildIndexRemap(v.data.matches.length, v.deleted);
+  if (r.edits.matchClassifications) {
+    const newCls = {};
+    Object.entries(r.edits.matchClassifications).forEach(([k, c]) => {
+      const ni = remap[parseInt(k)];
+      if (ni !== undefined) newCls[ni] = c;
+    });
+    r.edits.matchClassifications = newCls;
+  }
+  if (Array.isArray(r.edits.matchOrder)) {
+    r.edits.matchOrder = r.edits.matchOrder
+      .map(i => remap[i])
+      .filter(i => i !== undefined);
+  }
   r.syncStatus = 'synced';
   // mtime 仅在用 managedPath 时也更新，便于后续判断
   r.sourceMtime = await api.fs.getMtime(writePath);
