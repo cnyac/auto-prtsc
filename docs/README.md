@@ -69,7 +69,7 @@ auto prtsc/
 │
 ├── etf_weight_reports/           # ETF 权重报告输出目录（不入 git）
 │
-├── report-manager/               # 报告管理工具（Electron 桌面端，可打包分发）
+├── report-manager/               # Sonetto（报告管理工具 · Electron 桌面端，可打包分发）
 │   ├── main.js                   # 主进程：BrowserWindow + IPC handlers
 │   ├── preload.js                # contextBridge 桥接（catalog / dialog / fs）
 │   ├── renderer/index.html       # 渲染进程：全功能单页应用（内联 CSS/JS）
@@ -300,7 +300,7 @@ etf_weight_reports/
 - 宽表修改前必须检查 launcher.py 前端是否同步
 - ETF 权重监控不做推送/邮件集成，不做 Web UI，仅输出本地 HTML
 
-## 1.11 报告管理工具规格（report-manager）
+## 1.11 Sonetto 规格（report-manager 目录 · 原名「报告管理工具」）
 
 ### 定位
 
@@ -349,9 +349,9 @@ viewer 层（从原文件解析 DATA JSON，叠加 deletedMatchIndices，重绘�
 ### 打包配置
 
 ```
-输出目录: C:\Users\{user}\Desktop\报告管理工具-build\
-安装包名: 报告管理工具_安装包_1.0.0.exe（约 80MB）
-默认安装路径: C:\Users\{user}\报告管理工具（用户可更改）
+输出目录: C:\Users\{user}\Desktop\Sonetto-build\
+安装包名: Sonetto_安装包_{version}.exe（约 80MB）
+默认安装路径: C:\Users\{user}\Sonetto（用户可更改）
 权限要求: 无需管理员（perMachine: false）
 ```
 
@@ -515,9 +515,9 @@ A：检查 `a/报告/` 目录是否有新文件，或查看终端日志报错信
 
 ---
 
-## 报告管理工具（桌面端）
+## Sonetto（桌面端 · 原名「报告管理工具」）
 
-引擎生成的 HTML 报告可以用**报告管理工具**进行本地归档管理。
+引擎生成的 HTML 报告可以用 **Sonetto** 进行本地归档管理。
 
 > 该工具是一个独立的 Electron 桌面程序，可打包为 `.exe` 安装包，无需安装 Python 或 Node.js 即可在用户电脑上运行。
 
@@ -539,7 +539,7 @@ npm start
 ```bash
 cd report-manager
 npm run build
-# 输出: C:\Users\{你的用户名}\Desktop\报告管理工具-build\报告管理工具_安装包_1.0.0.exe
+# 输出: C:\Users\{你的用户名}\Desktop\Sonetto-build\Sonetto_安装包_{version}.exe
 ```
 
 安装包约 80MB，用户安装时可自选盘符，无需管理员权限。详细使用说明见 `report-manager/用户手册.html`。
@@ -558,7 +558,7 @@ npm run build
 | `etf_weight_reports/` | ETF 权重日报/周报输出目录 |
 | `quant_data/etf_weights/` | ETF 权重历史日表（parquet，按日累积） |
 | `scheduler.log` | 定时任务日志 |
-| `report-manager/` | 报告管理桌面工具（Electron，可独立分发） |
+| `report-manager/` | Sonetto 桌面工具（Electron，可独立分发） |
 | `report-manager/用户手册.html` | 客户端用户手册 |
 
 ---

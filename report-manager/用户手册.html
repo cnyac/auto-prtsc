@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>报告管理工具 · 用户手册</title>
+  <title>Sonetto · 用户手册</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -218,7 +218,7 @@
 <body>
 
 <header>
-  <h1>报告管理工具</h1>
+  <h1>Sonetto</h1>
   <p>形态匹配报告的本地管理、浏览与编辑平台</p>
   <span class="badge">v1.0.0 · 用户手册</span>
 </header>
@@ -248,12 +248,12 @@
   <section id="install">
     <h2>1. 安装软件</h2>
     <ol class="steps">
-      <li>双击安装包文件 <span class="tag">报告管理工具_安装包_1.3.0.exe</span> 启动安装向导。</li>
-      <li>在"安装位置"页面，默认路径为 <span class="tag">C:\Users\你的用户名\报告管理工具</span>。
-          如需安装到其他盘（如 D 盘），直接将路径改为 <span class="tag">D:\报告管理工具</span> 即可，
+      <li>双击安装包文件 <span class="tag">Sonetto_安装包_1.4.0.exe</span> 启动安装向导。</li>
+      <li>在"安装位置"页面，默认路径为 <span class="tag">C:\Users\你的用户名\Sonetto</span>。
+          如需安装到其他盘（如 D 盘），直接将路径改为 <span class="tag">D:\Sonetto</span> 即可，
           软件会自动在所选位置创建该文件夹。</li>
       <li>点击"安装"，等待进度条完成。</li>
-      <li>安装完成后勾选"运行报告管理工具"，点击"完成"即可启动。</li>
+      <li>安装完成后勾选"运行 Sonetto"，点击"完成"即可启动。</li>
     </ol>
     <div class="info">
       <span class="tip-icon">ℹ️</span>
@@ -268,7 +268,7 @@
     </ol>
     <div class="info">
       <span class="tip-icon">💾</span>
-      <div>升级原理：栏目数据（catalog）保存在 <span class="tag">%APPDATA%\报告管理工具\</span>，与安装目录独立，覆盖升级时不会被删除。如需彻底清空数据，请手动删除该目录。</div>
+      <div>升级原理：栏目数据（catalog）保存在 <span class="tag">%APPDATA%\Sonetto\</span>（v1.x 老用户原目录为 <span class="tag">%APPDATA%\报告管理工具\</span>，首次启动 Sonetto 时会自动迁移），与安装目录独立，覆盖升级时不会被删除。如需彻底清空数据，请手动删除该目录。</div>
     </div>
   </section>
 
@@ -327,7 +327,7 @@
     <h2>4. 导入报告（v1.3 起：导入即备份）</h2>
     <div class="info" style="background:#eef9f0;border-left:3px solid #22c55e;">
       <span class="tip-icon">📦</span>
-      <div><strong>v1.3 重要变化：</strong>导入后，报告 HTML 会被<strong>自动复制到工具数据目录</strong>（<span class="tag">%APPDATA%\报告管理工具\reports\</span>），从此源文件可随意删除或移动，不影响工具内的报告查看与编辑。<br>
+      <div><strong>v1.3 重要变化：</strong>导入后，报告 HTML 会被<strong>自动复制到工具数据目录</strong>（<span class="tag">%APPDATA%\Sonetto\reports\</span>），从此源文件可随意删除或移动，不影响工具内的报告查看与编辑。<br>
       老用户首次启动 v1.3 时会自动迁移现有报告（带进度对话框），无需手动操作。</div>
     </div>
     <p>报告文件为 <span class="tag">.html</span> 格式，文件名须符合以下规则：</p>
@@ -553,7 +553,7 @@
     <h3>Q：栏目数据和报告备份存放在哪里？</h3>
     <p>v1.3 起所有数据都在系统用户数据目录：</p>
     <p style="background:#f5f6fa;padding:10px 16px;border-radius:6px;font-family:Consolas;font-size:0.88rem;color:#333;">
-      C:\Users\你的用户名\AppData\Roaming\报告管理工具\<br>
+      C:\Users\你的用户名\AppData\Roaming\Sonetto\<br>
       ├── report_catalog.json    (栏目结构、报告记录、备注、分类)<br>
       └── reports\               (v1.3：所有报告 HTML 备份)<br>
            ├── &lt;reportId&gt;.html<br>
@@ -562,7 +562,7 @@
     <p><strong>v1.3 重要变化：</strong>原始来源文件现在可以随意删除，因为报告 HTML 已经备份到工具目录。「彻底删除」也只删工具内的备份，不会动源文件。</p>
 
     <h3>Q：如何彻底卸载？</h3>
-    <p>在"控制面板 → 程序和功能"中找到"报告管理工具"，点击卸载。若需同时清除所有分类数据和报告备份，手动删除 <span class="tag">AppData\Roaming\报告管理工具</span> 文件夹即可。</p>
+    <p>在"控制面板 → 程序和功能"中找到"Sonetto"，点击卸载。若需同时清除所有分类数据和报告备份，手动删除 <span class="tag">AppData\Roaming\Sonetto</span> 文件夹即可（v1.x 老用户如未清理，原 <span class="tag">AppData\Roaming\报告管理工具</span> 也可一并删除）。</p>
 
     <h3>Q：能在多台电脑上使用同一份报告吗？</h3>
     <p>v1.3 起，最方便的方式是用「报告包 (.rpkg)」：在源电脑导出（Ctrl+E），把 .rpkg 文件传到另一台电脑，导入（Ctrl+I）选「新增分组」即可。两份内容会以独立分组的形式共存，互不影响。详见第 11 节。</p>
@@ -572,7 +572,7 @@
   </section>
 
   <footer>
-    <p>报告管理工具 v1.3.0 &nbsp;·&nbsp; 仅供个人研究使用 &nbsp;·&nbsp; 如有使用问题请联系分发方</p>
+    <p>Sonetto v1.4.0 &nbsp;·&nbsp; 仅供个人研究使用 &nbsp;·&nbsp; 如有使用问题请联系分发方</p>
   </footer>
 
 </div>

@@ -1,4 +1,4 @@
-# 报告管理工具 — GitHub 自动更新设计文档
+# Sonetto — GitHub 自动更新设计文档
 
 > **状态：** 设计阶段（v1.3 实施）
 > **创建日期：** 2026-05-13
@@ -107,9 +107,9 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            C:\Users\runneradmin\Desktop\报告管理工具-build\*.exe
-            C:\Users\runneradmin\Desktop\报告管理工具-build\latest.yml
-            C:\Users\runneradmin\Desktop\报告管理工具-build\*.blockmap
+            C:\Users\runneradmin\Desktop\Sonetto-build\*.exe
+            C:\Users\runneradmin\Desktop\Sonetto-build\latest.yml
+            C:\Users\runneradmin\Desktop\Sonetto-build\*.blockmap
 ```
 
 注：构建产物路径在 windows-latest runner 上会变，需要调整 `directories.output` 为相对路径（如 `dist/`）。

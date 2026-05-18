@@ -12,7 +12,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     backgroundColor: '#000000',
-    title: '报告管理工具',
+    title: 'Sonetto',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -116,7 +116,7 @@ function openUserManual() {
     height: 760,
     parent: mainWindow,
     backgroundColor: '#f5f6fa',
-    title: '用户手册 — 报告管理工具',
+    title: '用户手册 — Sonetto',
     autoHideMenuBar: true,
   });
   helpWin.loadFile(manualPath);
@@ -126,13 +126,40 @@ function showAbout() {
   dialog.showMessageBox(mainWindow, {
     type: 'info',
     title: '关于',
-    message: '报告管理工具',
-    detail: '版本 1.3.0\n\n形态匹配报告的本地管理、浏览与编辑平台。\n仅供个人研究使用。',
+    message: 'Sonetto',
+    detail: '版本 1.4.0\n\n形态匹配报告的本地管理、浏览与编辑平台。\n仅供个人研究使用。',
     buttons: ['确定'],
   });
 }
 
+// ── 一次性迁移：%APPDATA%\报告管理工具\ → %APPDATA%\Sonetto\ ─────────────
+// 改名为 Sonetto 后，老版本用户的 catalog/reports 会被自动迁移到新目录。
+// 完成后在新目录写入 .migrated_from_v1 标记，避免重复迁移。
+function migrateLegacyUserDataIfNeeded() {
+  try {
+    const newDir = app.getPath('userData');
+    const appData = app.getPath('appData');
+    const legacyDir = path.join(appData, '报告管理工具');
+    const marker = path.join(newDir, '.migrated_from_v1');
+    if (fs.existsSync(marker)) return;
+    if (!fs.existsSync(legacyDir)) return;
+    const newCatalog = path.join(newDir, 'report_catalog.json');
+    if (fs.existsSync(newCatalog)) {
+      // 新目录已有数据，不覆盖，仅落下标记避免再次尝试
+      fs.writeFileSync(marker, new Date().toISOString());
+      return;
+    }
+    fs.mkdirSync(newDir, { recursive: true });
+    fs.cpSync(legacyDir, newDir, { recursive: true, force: false, errorOnExist: false });
+    fs.writeFileSync(marker, new Date().toISOString());
+    console.log('[Sonetto] migrated user data from', legacyDir, '→', newDir);
+  } catch (e) {
+    console.error('[Sonetto] migrate legacy user data failed:', e);
+  }
+}
+
 app.whenReady().then(() => {
+  migrateLegacyUserDataIfNeeded();
   createWindow();
   buildMenu();
 });
@@ -144,7 +171,7 @@ function getCatalogPath() {
   return path.join(app.getPath('userData'), 'report_catalog.json');
 }
 
-// v1.3+ 报告本地备份目录：%APPDATA%\报告管理工具\reports\
+// v1.3+ 报告本地备份目录：%APPDATA%\Sonetto\reports\
 function getReportsDir() {
   const dir = path.join(app.getPath('userData'), 'reports');
   if (!fs.existsSync(dir)) {
@@ -273,7 +300,7 @@ ipcMain.handle('fs:deleteFile', async (_e, filePath) => {
 });
 
 // ── IPC: v1.3 本地备份 ─────────────────────────────────────────────────────
-// 把源文件复制到 %APPDATA%\报告管理工具\reports\{reportId}.html
+// 把源文件复制到 %APPDATA%\Sonetto\reports\{reportId}.html
 ipcMain.handle('fs:copyToManaged', async (_e, srcPath, reportId) => {
   if (!srcPath || !reportId) return { ok: false, error: '参数缺失' };
   if (!fs.existsSync(srcPath)) return { ok: false, error: '源文件不存在' };
