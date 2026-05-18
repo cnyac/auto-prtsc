@@ -1,32 +1,57 @@
 ; ============================================================================
 ; 自定义安装逻辑
 ; - 默认安装到 $PROFILE\Sonetto，用户可改盘符
-; - 升级安装：electron-builder NSIS 模板会自动通过 appId 检测旧版本，
-;   把 $InstDir 预填为旧版安装路径，并在安装前静默卸载（保留 userData）
-; - userData 位于 %APPDATA%\Sonetto\report_catalog.json，
-;   `deleteAppDataOnUninstall` 默认 false，跨版本升级时栏目和报告数据保留
-; - 从 v1.x「报告管理工具」升级而来的老用户，main.js 启动时会自动迁移
-;   %APPDATA%\报告管理工具\ → %APPDATA%\Sonetto\
+; - Sonetto 同 appId 升级：electron-builder NSIS 模板自动检测并静默卸载
+;   旧版 Sonetto，把 $InstDir 预填为旧版路径
+; - v1.x「报告管理工具」（appId=com.patternreplay.reportmanager）升级：
+;   本脚本手动查老 appId 的卸载注册表项，静默卸载老安装，并保留 %APPDATA%
+;   下的老数据目录供 main.js 启动时迁移；迁移完成后 main.js 删除老 %APPDATA%
+; - userData 位于 %APPDATA%\Sonetto\，deleteAppDataOnUninstall=false，
+;   跨版本升级时栏目和报告数据保留
 ; ============================================================================
 
 !macro customInit
-  ; 若 electron-builder 未自动从注册表读取出旧路径，则默认到用户主目录
+  ; 默认安装目录
   ${If} $InstDir == ""
     StrCpy $InstDir "$PROFILE\Sonetto"
   ${EndIf}
 
-  ; 检测旧版本：读取 electron-builder 写入的 uninstall 注册表键
-  ; INSTALL_REGISTRY_KEY 由 electron-builder 在编译期注入
+  ; ── 同 appId（Sonetto）升级检测 ────────────────────────────────────────
   ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" "InstallLocation"
   ${If} $0 != ""
     ReadRegStr $1 HKCU "${INSTALL_REGISTRY_KEY}" "DisplayVersion"
     MessageBox MB_OKCANCEL|MB_ICONINFORMATION \
-      "检测到已安装的旧版本 v$1$\r$\n位置：$0$\r$\n$\r$\n点击 [确定] 升级到 v${VERSION}（栏目和报告数据自动保留）$\r$\n点击 [取消] 退出安装" \
+      "检测到已安装的 Sonetto v$1$\r$\n位置：$0$\r$\n$\r$\n点击 [确定] 升级到 v${VERSION}（栏目和报告数据自动保留）$\r$\n点击 [取消] 退出安装" \
       IDOK upgradeOK IDCANCEL upgradeCancel
     upgradeCancel:
       Abort
     upgradeOK:
       StrCpy $InstDir "$0"
+  ${EndIf}
+
+  ; ── v1.x 老版本「报告管理工具」检测 + 静默卸载 ────────────────────────
+  ; 老 appId: com.patternreplay.reportmanager（per-user NSIS 注册表位置）
+  ReadRegStr $2 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\com.patternreplay.reportmanager" "UninstallString"
+  ReadRegStr $3 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\com.patternreplay.reportmanager" "InstallLocation"
+  ${If} $2 != ""
+    MessageBox MB_OKCANCEL|MB_ICONINFORMATION \
+      "检测到旧版「报告管理工具」$\r$\n位置：$3$\r$\n$\r$\n点击 [确定] 自动卸载旧版并升级到 Sonetto v${VERSION}$\r$\n（栏目和报告数据会自动迁移，无需手动操作）$\r$\n$\r$\n点击 [取消] 退出安装" \
+      IDOK legacyOK IDCANCEL legacyCancel
+    legacyCancel:
+      Abort
+    legacyOK:
+      ; 静默运行老卸载器（_?= 让卸载器留下自身可执行文件，便于我们清理整目录）
+      ExecWait '$2 /S _?=$3'
+      ; 清理卸载器残余与老安装目录
+      Delete "$3\Uninstall 报告管理工具.exe"
+      Delete "$3\Uninstall*.exe"
+      RMDir /r "$3"
+      ; 清理桌面与开始菜单的老快捷方式（旧 shortcutName=报告管理工具）
+      Delete "$DESKTOP\报告管理工具.lnk"
+      Delete "$SMPROGRAMS\报告管理工具\报告管理工具.lnk"
+      RMDir "$SMPROGRAMS\报告管理工具"
+      ; 老注册表残余兜底删除（卸载器一般已删，这里防御性清理）
+      DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\com.patternreplay.reportmanager"
   ${EndIf}
 !macroend
 

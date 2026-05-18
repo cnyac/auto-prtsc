@@ -127,7 +127,7 @@ function showAbout() {
     type: 'info',
     title: '关于',
     message: 'Sonetto',
-    detail: '版本 1.4.0\n\n形态匹配报告的本地管理、浏览与编辑平台。\n仅供个人研究使用。',
+    detail: '版本 1.4.1\n\n形态匹配报告的本地管理、浏览与编辑平台。\n仅供个人研究使用。',
     buttons: ['确定'],
   });
 }
@@ -153,6 +153,15 @@ function migrateLegacyUserDataIfNeeded() {
     fs.cpSync(legacyDir, newDir, { recursive: true, force: false, errorOnExist: false });
     fs.writeFileSync(marker, new Date().toISOString());
     console.log('[Sonetto] migrated user data from', legacyDir, '→', newDir);
+    // 迁移确认成功（新目录有 catalog）后，删除老 %APPDATA% 目录，避免用户手动清理
+    try {
+      if (fs.existsSync(path.join(newDir, 'report_catalog.json'))) {
+        fs.rmSync(legacyDir, { recursive: true, force: true });
+        console.log('[Sonetto] removed legacy user data dir', legacyDir);
+      }
+    } catch (e) {
+      console.error('[Sonetto] remove legacy user data dir failed:', e);
+    }
   } catch (e) {
     console.error('[Sonetto] migrate legacy user data failed:', e);
   }
