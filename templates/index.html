@@ -256,11 +256,16 @@ input[type="range"]{accent-color:var(--primary)}
     <h1 class="text-3xl mb-2" style="font-family:'STZhongsong','华文中宋',serif">日内形态匹配</h1>
     <p class="text-base" style="color:var(--on-surface-variant)">上传同花顺导出的 XLS 文件（任意时点数据），进行日内级别的形态匹配。</p>
   </div>
+  <!-- 市场选择 -->
+  <div class="market-seg mb-6">
+    <button class="active" onclick="setSemiMarket('A',this)">A 股</button>
+    <button onclick="setSemiMarket('US',this)">美股</button>
+  </div>
   <!-- 文件上传 -->
   <div class="card mb-6">
     <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">选择 XLS 文件</label>
     <input type="file" id="semiXlsFile" accept=".xls,.xlsx" style="width:100%;padding:10px;border:1px solid var(--outline-variant);border-radius:6px;background:#fff">
-    <p class="text-xs mt-2" style="color:var(--on-surface-variant)">请从同花顺导出包含以下列的 XLS 文件：日期、开盘、最高、最低、收盘、成交量、成交额</p>
+    <p class="text-xs mt-2" style="color:var(--on-surface-variant)">请从同花顺/TradingView 导出包含以下列的 XLS 文件：日期、开盘、最高、最低、收盘、成交量、成交额</p>
   </div>
   <!-- 参数 -->
   <div class="card mb-6">
@@ -290,6 +295,15 @@ input[type="range"]{accent-color:var(--primary)}
       </label>
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
         <input type="checkbox" id="semiMa"> 均线偏离率
+      </label>
+    </div>
+    <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px;font-size:14px">
+      <span style="color:var(--on-surface-variant)">K线周期：</span>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="radio" name="semiFreqToggle" id="semiFreqD" value="D" checked> 日线
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="radio" name="semiFreqToggle" id="semiFreqW" value="W"> 周线
       </label>
     </div>
     <div class="flex items-center gap-4">
@@ -1016,6 +1030,24 @@ async function loadReports() {
 }
 
 // ========== 日内形态匹配 ==========
+let selectedSemiMarket = 'A';
+function setSemiMarket(m, btn) {
+  selectedSemiMarket = m;
+  const seg = btn.parentElement;
+  seg.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  // 同时切一下输入框的 placeholder 提示
+  const codeEl = document.getElementById('semiCode');
+  const nameEl = document.getElementById('semiName');
+  if (m === 'US') {
+    codeEl.placeholder = '如：AAPL';
+    nameEl.placeholder = '如：苹果';
+  } else {
+    codeEl.placeholder = '如：000001';
+    nameEl.placeholder = '如：平安银行';
+  }
+}
+
 async function runSemiDailyMatch() {
   const fileInput = document.getElementById('semiXlsFile');
   const codeInput = document.getElementById('semiCode').value.trim();
@@ -1024,6 +1056,7 @@ async function runSemiDailyMatch() {
   const maxLenInput = document.getElementById('semiMaxLen').value;
   const useVolume = document.getElementById('semiVolume').checked;
   const useMa = document.getElementById('semiMa').checked;
+  const semiFreq = (document.querySelector('input[name="semiFreqToggle"]:checked') || {value:'D'}).value;
 
   const resultDiv = document.getElementById('semiResult');
   const msg = document.getElementById('semiMsg');
@@ -1065,6 +1098,8 @@ async function runSemiDailyMatch() {
   formData.append('max_len', maxLen.toString());
   formData.append('use_volume', useVolume.toString());
   formData.append('use_ma', useMa.toString());
+  formData.append('market', selectedSemiMarket);
+  formData.append('frequency', semiFreq);
 
   try {
     const r = await fetch('/api/semi_daily/run', {

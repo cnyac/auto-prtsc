@@ -78,7 +78,7 @@
     },
     {
       "code": "COST",
-      "name": "COST",
+      "name": "好市多",
       "market": "US"
     },
     {
@@ -88,7 +88,7 @@
     },
     {
       "code": "LLY",
-      "name": "LLY",
+      "name": "礼来",
       "market": "US"
     },
     {
@@ -103,12 +103,12 @@
     },
     {
       "code": "GS",
-      "name": "GS",
+      "name": "高盛",
       "market": "US"
     },
     {
       "code": "CAT",
-      "name": "CAT",
+      "name": "卡特彼勒",
       "market": "US"
     },
     {
@@ -158,7 +158,7 @@
     },
     {
       "code": "MU",
-      "name": "MU",
+      "name": "美光科技",
       "market": "US"
     },
     {
@@ -178,7 +178,7 @@
     },
     {
       "code": "META",
-      "name": "META",
+      "name": "Meta",
       "market": "US"
     },
     {
@@ -193,7 +193,7 @@
     },
     {
       "code": "DE",
-      "name": "DE",
+      "name": "迪尔",
       "market": "US"
     },
     {
@@ -228,7 +228,7 @@
     },
     {
       "code": "LMT",
-      "name": "LMT",
+      "name": "洛克希德马丁",
       "market": "US"
     },
     {
@@ -243,7 +243,7 @@
     },
     {
       "code": "LIN",
-      "name": "LIN",
+      "name": "林德",
       "market": "US"
     },
     {
@@ -278,7 +278,7 @@
     },
     {
       "code": "BRK.B",
-      "name": "BRK.B",
+      "name": "伯克希尔哈撒韦B",
       "market": "US"
     },
     {
@@ -293,7 +293,7 @@
     },
     {
       "code": "ISRG",
-      "name": "ISRG",
+      "name": "直觉外科",
       "market": "US"
     },
     {
@@ -333,7 +333,7 @@
     },
     {
       "code": "AVGO",
-      "name": "AVGO",
+      "name": "博通",
       "market": "US"
     },
     {
@@ -363,7 +363,7 @@
     },
     {
       "code": "MSFT",
-      "name": "MSFT",
+      "name": "微软",
       "market": "US"
     },
     {
@@ -388,12 +388,12 @@
     },
     {
       "code": "TSLA",
-      "name": "TSLA",
+      "name": "特斯拉",
       "market": "US"
     },
     {
       "code": "GOOGL",
-      "name": "GOOGL",
+      "name": "谷歌A",
       "market": "US"
     },
     {
@@ -458,7 +458,7 @@
     },
     {
       "code": "AMD",
-      "name": "AMD",
+      "name": "超威半导体",
       "market": "US"
     },
     {
@@ -558,7 +558,7 @@
     },
     {
       "code": "CEG",
-      "name": "CEG",
+      "name": "Constellation Energy",
       "market": "US"
     },
     {
@@ -573,7 +573,7 @@
     },
     {
       "code": "HD",
-      "name": "HD",
+      "name": "家得宝",
       "market": "US"
     },
     {
@@ -613,7 +613,7 @@
     },
     {
       "code": "JPM",
-      "name": "JPM",
+      "name": "摩根大通",
       "market": "US"
     },
     {
@@ -728,7 +728,7 @@
     },
     {
       "code": "AAPL",
-      "name": "AAPL",
+      "name": "苹果",
       "market": "US"
     },
     {
@@ -763,7 +763,7 @@
     },
     {
       "code": "AMZN",
-      "name": "AMZN",
+      "name": "亚马逊",
       "market": "US"
     },
     {
@@ -923,7 +923,7 @@
     },
     {
       "code": "NUE",
-      "name": "NUE",
+      "name": "纽柯钢铁",
       "market": "US"
     },
     {
@@ -1193,7 +1193,7 @@
     },
     {
       "code": "NVDA",
-      "name": "NVDA",
+      "name": "英伟达",
       "market": "US"
     },
     {
@@ -1428,7 +1428,7 @@
     },
     {
       "code": "BKNG",
-      "name": "BKNG",
+      "name": "Booking Holdings",
       "market": "US"
     },
     {
@@ -1808,7 +1808,7 @@
     },
     {
       "code": "PLTR",
-      "name": "PLTR",
+      "name": "Palantir",
       "market": "US"
     },
     {
@@ -1858,7 +1858,7 @@
     },
     {
       "code": "WMT",
-      "name": "WMT",
+      "name": "沃尔玛",
       "market": "US"
     },
     {
@@ -1958,7 +1958,7 @@
     },
     {
       "code": "BX",
-      "name": "BX",
+      "name": "黑石",
       "market": "US"
     },
     {
@@ -2473,7 +2473,7 @@
     },
     {
       "code": "NFLX",
-      "name": "NFLX",
+      "name": "奈飞",
       "market": "US"
     },
     {
@@ -2658,7 +2658,7 @@
     },
     {
       "code": "KO",
-      "name": "KO",
+      "name": "可口可乐",
       "market": "US"
     },
     {
@@ -2733,7 +2733,7 @@
     },
     {
       "code": "GM",
-      "name": "GM",
+      "name": "通用汽车",
       "market": "US"
     },
     {
@@ -2843,7 +2843,7 @@
     },
     {
       "code": "DAL",
-      "name": "DAL",
+      "name": "达美航空",
       "market": "US"
     },
     {
@@ -2923,7 +2923,7 @@
     },
     {
       "code": "MP",
-      "name": "MP",
+      "name": "MP Materials",
       "market": "US"
     },
     {
@@ -3118,7 +3118,7 @@
     },
     {
       "code": "FCX",
-      "name": "FCX",
+      "name": "麦克莫兰铜金",
       "market": "US"
     },
     {
@@ -4333,7 +4333,7 @@
     },
     {
       "code": "IBIT",
-      "name": "iShares Bitcoin Trust",
+      "name": "iShares比特币信托ETF",
       "market": "US"
     },
     {
@@ -4344,6 +4344,231 @@
     {
       "code": "GLD",
       "name": "SPDR黄金ETF",
+      "market": "US"
+    },
+    {
+      "code": "IWM",
+      "name": "罗素2000指数ETF",
+      "market": "US"
+    },
+    {
+      "code": "RSP",
+      "name": "标普500等权ETF",
+      "market": "US"
+    },
+    {
+      "code": "QQQ",
+      "name": "纳斯达克100ETF",
+      "market": "US"
+    },
+    {
+      "code": "SPY",
+      "name": "标普500ETF",
+      "market": "US"
+    },
+    {
+      "code": "XLE",
+      "name": "能源精选行业ETF",
+      "market": "US"
+    },
+    {
+      "code": "VIXY",
+      "name": "短期VIX期货ETF",
+      "market": "US"
+    },
+    {
+      "code": "UUP",
+      "name": "美元做多ETF",
+      "market": "US"
+    },
+    {
+      "code": "USO",
+      "name": "美国原油ETF",
+      "market": "US"
+    },
+    {
+      "code": "ETHA",
+      "name": "iShares以太币信托ETF",
+      "market": "US"
+    },
+    {
+      "code": "DIA",
+      "name": "道琼斯指数ETF",
+      "market": "US"
+    },
+    {
+      "code": "VTI",
+      "name": "Vanguard全市场ETF",
+      "market": "US"
+    },
+    {
+      "code": "VOO",
+      "name": "Vanguard标普500ETF",
+      "market": "US"
+    },
+    {
+      "code": "EFA",
+      "name": "iShares MSCI EAFE ETF",
+      "market": "US"
+    },
+    {
+      "code": "EEM",
+      "name": "iShares MSCI新兴市场ETF",
+      "market": "US"
+    },
+    {
+      "code": "XLF",
+      "name": "金融精选行业ETF",
+      "market": "US"
+    },
+    {
+      "code": "XLK",
+      "name": "科技精选行业ETF",
+      "market": "US"
+    },
+    {
+      "code": "XLV",
+      "name": "医疗保健精选行业ETF",
+      "market": "US"
+    },
+    {
+      "code": "XLY",
+      "name": "可选消费精选行业ETF",
+      "market": "US"
+    },
+    {
+      "code": "XLP",
+      "name": "必需消费精选行业ETF",
+      "market": "US"
+    },
+    {
+      "code": "XLI",
+      "name": "工业精选行业ETF",
+      "market": "US"
+    },
+    {
+      "code": "XLU",
+      "name": "公用事业精选行业ETF",
+      "market": "US"
+    },
+    {
+      "code": "XLB",
+      "name": "原材料精选行业ETF",
+      "market": "US"
+    },
+    {
+      "code": "XLRE",
+      "name": "房地产精选行业ETF",
+      "market": "US"
+    },
+    {
+      "code": "XLC",
+      "name": "通信服务精选行业ETF",
+      "market": "US"
+    },
+    {
+      "code": "SOXX",
+      "name": "iShares半导体ETF",
+      "market": "US"
+    },
+    {
+      "code": "SMH",
+      "name": "VanEck半导体ETF",
+      "market": "US"
+    },
+    {
+      "code": "ARKK",
+      "name": "ARK创新ETF",
+      "market": "US"
+    },
+    {
+      "code": "KWEB",
+      "name": "中概互联网ETF",
+      "market": "US"
+    },
+    {
+      "code": "XBI",
+      "name": "SPDR标普生物科技ETF",
+      "market": "US"
+    },
+    {
+      "code": "ITA",
+      "name": "iShares美国航空航天与国防ETF",
+      "market": "US"
+    },
+    {
+      "code": "TLT",
+      "name": "iShares 20年+长债ETF",
+      "market": "US"
+    },
+    {
+      "code": "IEF",
+      "name": "iShares 7-10年中债ETF",
+      "market": "US"
+    },
+    {
+      "code": "SHY",
+      "name": "iShares 1-3年短债ETF",
+      "market": "US"
+    },
+    {
+      "code": "HYG",
+      "name": "iShares高收益债ETF",
+      "market": "US"
+    },
+    {
+      "code": "LQD",
+      "name": "iShares投资级公司债ETF",
+      "market": "US"
+    },
+    {
+      "code": "SLV",
+      "name": "iShares白银信托",
+      "market": "US"
+    },
+    {
+      "code": "GDX",
+      "name": "VanEck金矿股ETF",
+      "market": "US"
+    },
+    {
+      "code": "UNG",
+      "name": "美国天然气基金",
+      "market": "US"
+    },
+    {
+      "code": "DBA",
+      "name": "Invesco农产品ETF",
+      "market": "US"
+    },
+    {
+      "code": "^GSPC",
+      "name": "标普500指数",
+      "market": "US"
+    },
+    {
+      "code": "^DJI",
+      "name": "道琼斯工业平均指数",
+      "market": "US"
+    },
+    {
+      "code": "^IXIC",
+      "name": "纳斯达克综合指数",
+      "market": "US"
+    },
+    {
+      "code": "^RUT",
+      "name": "罗素2000指数",
+      "market": "US"
+    },
+    {
+      "code": "^VIX",
+      "name": "VIX恐慌指数",
+      "market": "US"
+    },
+    {
+      "code": "^TNX",
+      "name": "10年期美国国债收益率",
       "market": "US"
     }
   ]

@@ -51,11 +51,13 @@ auto prtsc/
 │
 ├── us/                           # 美股子系统
 │   ├── app.py                    # Flask 服务，port 5001
-│   ├── build_universe.py         # 全量爬取 → us/slices/ + US_Universe.parquet
-│   ├── build.py                  # 宽表构建
-│   ├── update.py                 # 增量更新（yfinance 优先）
-│   ├── build_universe.py         # 罗素1000全量爬取
-│   └── stock_pool_filtered.json  # 运算池（~866只）
+│   ├── build_universe.py         # 罗素1000全量爬取 → us/slices/ + US_Universe.parquet
+│   ├── build.py                  # 宽表构建（含周线宽表同步重建）
+│   ├── update.py                 # 增量更新（yfinance 优先，akshare 兜底）
+│   ├── stock_pool_filtered.json  # 运算池（914 只：罗素1000 + 主流 ETF + ^指数 + 大宗商品）
+│   ├── US_Daily_Close_Wide.parquet         # 日线宽表（含中文名映射 _Names.json）
+│   ├── US_Weekly_Close_Wide.parquet        # 周线宽表（W-FRI 重采样）
+│   └── 报告/                     # 美股报告输出（日线 + 日内 + 周线）
 │
 ├── quant_data/                   # 数据存储根目录（不入 git）
 │   ├── slices/                   # A股切片（每只一个 parquet，~5455 个）
@@ -103,9 +105,10 @@ quant_data/us/slices/{symbol}.parquet
     ↓ DuckDB
 quant_data/us/US_Universe.parquet
     ↓ pool_filter.py --market US
-us/stock_pool_filtered.json           ~866只（罗素1000过滤）
-    ↓ us/build.py
-us/US_Daily_Close_Wide.parquet        形状 (T, N)，T≈4109天，N≈866只
+us/stock_pool_filtered.json           914 只（罗素1000 + 主流 ETF + ^ 原生指数 + 大宗商品）
+    ↓ us/build.py --from-universe --pool us/stock_pool_filtered.json
+us/US_Daily_Close_Wide.parquet        形状 (T, N)，T≈4120天，N=914
+us/US_Weekly_Close_Wide.parquet       形状 (854, 915)，从日线 resample('W-FRI')
 ```
 
 ## 1.4 股票池筛选阈值
@@ -441,11 +444,12 @@ python update_all.py
 
 除了标准的历史 K 线匹配，还支持**日内数据**输入模式：
 
-1. 从同花顺导出当前行情截图的 XLS/XLSX 文件
-2. 在界面选择"日内匹配"入口，上传该文件
-3. 引擎解析后复用同一套相似度算法，在历史库中找出形态相近的历史片段
+1. 从同花顺（A 股）或 TradingView（美股）导出当前行情的 XLS/XLSX 文件（列名需含 `日期 / 开盘 / 最高 / 最低 / 收盘 / 成交量`）
+2. 在界面选择"日内匹配"入口，**选择市场（A 股 / 美股）和 K 线周期（日线 / 周线）**，上传该文件
+3. 引擎按所选市场加载对应宽表 + 切片 + names，复用同一套相似度算法在该市场历史库中找形态相近的历史片段
+4. 报告输出至 `a/报告/` 或 `us/报告/`，按市场分流
 
-此功能以最小侵入方式集成到 `launcher.py`，处理逻辑在 `a/semi_daily_match.py`。
+实现：处理逻辑在 `a/semi_daily_match.py`（含 `MARKET_CONFIG` 双市场配置），HTTP 入口在 `launcher.py` 的 `/api/semi_daily/run`（接收 `market` / `frequency` form 参数）。A 股 XLS 成交量按手→股换算（×100），美股 XLS 按股直接入库（×1）。
 
 ---
 

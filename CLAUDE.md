@@ -226,15 +226,20 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 ## 10. 美股池与周线匹配
 
 ### 美股股票池
-- 配置文件：`us/stock_pool_filtered.json`（869 只）
-- 已纳入大宗商品：`GC=F`（COMEX 黄金期货）、`GLD`（SPDR 黄金 ETF）
+- 配置文件：`us/stock_pool_filtered.json`（**914 只**，2026-05-18 扩池）
+- 罗素 1000 + 大宗商品（`BZ=F` / `GC=F` / `GLD`）+ 主流指数 ETF + yfinance 原生指数
+- 主流 ETF 涵盖：宽基（`SPY` / `QQQ` / `IWM` / `RSP` / `DIA` / `VTI` / `VOO` / `EFA` / `EEM`）、SPDR 行业（`XLE` / `XLF` / `XLK` / `XLV` / `XLY` / `XLP` / `XLI` / `XLU` / `XLB` / `XLRE` / `XLC`）、债券（`TLT` / `IEF` / `SHY` / `HYG` / `LQD`）、商品（`SLV` / `GDX` / `UNG` / `DBA` / `USO` / `UUP`）、主题（`SOXX` / `SMH` / `ARKK` / `KWEB` / `XBI` / `ITA` / `VIXY` / `IBIT` / `ETHA`）
+- yfinance 原生指数：`^GSPC` / `^DJI` / `^IXIC` / `^RUT` / `^VIX` / `^TNX`（前缀 `^` 直接作 ticker，update.py 不做大小写或符号转换）
+- 中文名映射：池子 JSON 的 `name` 字段已为用户清单 + ETF 写入中文名，`build_from_universe()` 重建宽表时从 pool 同步生成 `US_Daily_Close_Wide_Names.json`，引擎报告会显示中文名
 - **注意**：`XAUUSD=X` 在当前 yfinance 版本已不可用（404），不要使用
 
 ### 周线宽表
-- 文件：`us/US_Weekly_Close_Wide.parquet`（约 854 周 × 870 列）
-- 生成方式：`build_weekly_from_daily()`（位于 `us/build.py`），对日线宽表做 `resample('W-FRI').last()`
-- **每次重建日线宽表时自动同步生成**，无需单独触发
-- 手动重建：`python us/build.py --weekly`
+- 美股：`us/US_Weekly_Close_Wide.parquet`（854 周 × 915 列）
+- A 股：`a/A_Share_Weekly_Close_Wide.parquet`（854 周 × 817 列）
+- 生成方式：从对应日线宽表做 `df.resample('W-FRI').last().ffill().fillna(0)`
+- 美股：`build_weekly_from_daily()`（位于 `us/build.py`），每次重建日线宽表时自动同步
+- A 股：暂无封装，已用 `pd.read_parquet → resample → to_parquet` 一次性生成；日线宽表重建后需手动重跑这条命令
+- **局限**：周线宽表只含收盘价（不含 OHLCV 详情），适合周线收盘形态匹配，不适合周 K 线 OHLC 形态分析。若需周 K 线 OHLC，需从 `quant_data/slices/` 切片层重新聚合（open=周一开盘 / high=本周最大 / low=本周最小 / close=周五收盘）
 
 ### 周线匹配
 - 前端：匹配参数区有「日线 / 周线」单选按钮
@@ -278,3 +283,46 @@ python scripts/refetch_index_from_tushare.py --dry-run   # 只列出受影响文
 ### 注意事项
 - 突变检测阈值 50× 会将部分**合理的市场事件**（停牌复牌、重大公告爆量等）误报为异常，属正常现象，无需处理
 - 上述脚本均依赖 `TUSHARE_TOKEN` 环境变量（从 `.env` 读取），运行前确认 token 有效
+
+### 美股池扩展（一次性增量）
+
+**`scripts/add_us_etf_index.py`**
+向美股 `stock_pool_filtered.json` 增量补充指数 / ETF / 个股，并写入中文 / 英文公司名。
+- 内置 `ADD_LIST`（新增 ticker 清单）与 `NAME_OVERRIDES`（code → 中文 / 英文公司名）
+- 对池中**不存在**的 ticker 逐个调用 `update_single_stock_us(ticker)` 拉历史；成功的入池，失败的打印清单不入池
+- 对池中**已存在**的 ticker 应用 `NAME_OVERRIDES` 中的名字覆盖（中文名）
+- 完成后需手动重建宽表：`python us/build.py --from-universe --pool us/stock_pool_filtered.json`
+```bash
+python scripts/add_us_etf_index.py
+```
+- 2026-05-18 已运行：45 只新增全部成功（含 6 只 `^` 前缀原生指数），池子 869 → 914；34 只已有 ticker 应用中文名
+- 后续若需追加 ticker：编辑脚本顶部 `ADD_LIST` / `NAME_OVERRIDES` 再次运行即可（已存在的不会重复拉）
+
+## 12. 日内匹配的市场 + 频率切换
+
+**位置**：`a/semi_daily_match.py`（路径保留在 `a/` 是历史原因，实际已是市场无关模块）。
+
+### 接口
+
+```python
+run_semi_daily_match(xls_path, target_code, target_name="",
+                     length_range=(9,12), use_volume=False, use_ma=False,
+                     market="A", frequency="D")
+```
+
+- `market`: `"A"` / `"US"` —— 决定走 A 股 / 美股池子
+- `frequency`: `"D"` / `"W"` —— 周线时把 XLS 日线序列 `resample('W-FRI').last()` 降采样后再送匹配引擎
+
+### 市场配置常量
+
+`MARKET_CONFIG` 字典定义两市场的 parquet / detail / slices / index_slices / names / report_dir 路径，以及 **`volume_unit_factor`**（A 股 100 手→股，美股 1 已是股数）。`parse_tonghuashun_xls(xls_path, volume_unit_factor)` 据此决定是否对成交量列做 ×100。
+
+### API 与前端
+
+- `/api/semi_daily/run`（`launcher.py`）从 form-data 接收 `market` / `frequency`，透传给匹配模块；报告 URL 按 market 分流到 `/reports/a/...` 或 `/reports/us/...`
+- 前端「日内匹配」Tab 顶部有「A 股 / 美股」单选段 + 「日线 / 周线」单选；切美股时输入框 placeholder 自动变为 `AAPL` / `苹果`
+- 默认值：market=A, frequency=D（保持向后兼容）
+
+### 注意
+- 美股 XLS 列名映射沿用同花顺中文列名（`日期 / 开盘 / 最高 / 最低 / 收盘 / 成交量 / 成交额`），如果从 TradingView / yfinance 导出，需保证导出时列名一致或先手动改名
+- 周线模式下，若 XLS 行数不足 `min_len` 个周，会直接返回错误（例如 XLS 只有 30 行日线 ≈ 6 周，min_len=9 时无法匹配）

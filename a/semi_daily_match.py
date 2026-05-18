@@ -19,26 +19,54 @@ from engine import run_pattern_search, generate_html_report, calc_ma_dict
 # ============================================================
 # 配置
 # ============================================================
-SEMI_DAILY_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "semi_daily_data")
-A_SHARE_PARQUET = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "a", "A_Share_Daily_Close_Wide.parquet")
-A_SHARE_DETAIL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "a", "A_Share_Daily_Close_Wide_Detail.parquet")
-A_SHARE_SLICES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "quant_data", "slices")
-A_SHARE_INDEX_SLICES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "quant_data", "index_slices")
-A_SHARE_NAMES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "a", "A_Share_Daily_Close_Wide_Names.json")
-A_SHARE_REPORT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "a", "报告")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SEMI_DAILY_DIR = os.path.join(ROOT, "semi_daily_data")
+
+MARKET_CONFIG = {
+    "A": {
+        "parquet":        os.path.join(ROOT, "a", "A_Share_Daily_Close_Wide.parquet"),
+        "weekly_parquet": os.path.join(ROOT, "a", "A_Share_Weekly_Close_Wide.parquet"),
+        "detail":         os.path.join(ROOT, "a", "A_Share_Daily_Close_Wide_Detail.parquet"),
+        "slices":         os.path.join(ROOT, "quant_data", "slices"),
+        "index_slices":   os.path.join(ROOT, "quant_data", "index_slices"),
+        "names":          os.path.join(ROOT, "a", "A_Share_Daily_Close_Wide_Names.json"),
+        "report_dir":     os.path.join(ROOT, "a", "报告"),
+        # A 股同花顺导出"手"为单位，要 ×100 转股
+        "volume_unit_factor": 100,
+    },
+    "US": {
+        "parquet":        os.path.join(ROOT, "us", "US_Daily_Close_Wide.parquet"),
+        "weekly_parquet": os.path.join(ROOT, "us", "US_Weekly_Close_Wide.parquet"),
+        "detail":         os.path.join(ROOT, "us", "US_Daily_Close_Wide_Detail.parquet"),
+        "slices":         os.path.join(ROOT, "quant_data", "us", "slices"),
+        "index_slices":   None,                # 美股无独立指数切片
+        "names":          os.path.join(ROOT, "us", "US_Daily_Close_Wide_Names.json"),
+        "report_dir":     os.path.join(ROOT, "us", "报告"),
+        # 美股 XLS 成交量已经是股数，无需换算
+        "volume_unit_factor": 1,
+    },
+}
+
+# 向后兼容：保留旧常量名，指向 A 股配置
+A_SHARE_PARQUET      = MARKET_CONFIG["A"]["parquet"]
+A_SHARE_DETAIL       = MARKET_CONFIG["A"]["detail"]
+A_SHARE_SLICES       = MARKET_CONFIG["A"]["slices"]
+A_SHARE_INDEX_SLICES = MARKET_CONFIG["A"]["index_slices"]
+A_SHARE_NAMES        = MARKET_CONFIG["A"]["names"]
+A_SHARE_REPORT_DIR   = MARKET_CONFIG["A"]["report_dir"]
 
 # ============================================================
 # 核心函数
 # ============================================================
 
-def parse_tonghuashun_xls(xls_path: str) -> tuple:
+def parse_tonghuashun_xls(xls_path: str, volume_unit_factor: int = 100) -> tuple:
     """
     解析同花顺导出的 XLS/XLSX 文件。
 
     期望列名：日期、开盘、最高、最低、收盘、成交量、成交额
     返回：(target_close: np.ndarray, target_dates: List[str], target_ohlcv: Dict)
 
-    注意：成交量需要从"手"×100 转换为"股"
+    volume_unit_factor: A 股 100（手→股），美股 1（已是股数）
     """
     if not os.path.exists(xls_path):
         raise FileNotFoundError(f"XLS 文件不存在：{xls_path}")
@@ -147,8 +175,9 @@ def parse_tonghuashun_xls(xls_path: str) -> tuple:
     if 'amount' not in df.columns:
         df['amount'] = 0.0
 
-    # 成交量单位转换：手→股
-    df['volume'] = df['volume'] * 100
+    # 成交量单位转换：A 股 手→股（×100）；美股保持原值（×1）
+    if volume_unit_factor != 1:
+        df['volume'] = df['volume'] * volume_unit_factor
 
     # 日期解析：兼容 "2025-02-10，一" 这种带中文星期和引号的格式
     # 先用正则提取日期部分（YYYY-MM-DD 或 YYYY/MMDD 等）
@@ -198,60 +227,109 @@ def parse_tonghuashun_xls(xls_path: str) -> tuple:
     return target_close, target_dates, target_ohlcv
 
 
+def _resample_weekly(target_close, target_dates, target_ohlcv):
+    """把日级目标序列降采样到周线（W-FRI），用每周最后一个交易日。"""
+    import pandas as pd
+    s = pd.Series(target_close, index=pd.to_datetime(target_dates))
+    weekly_close = s.resample("W-FRI").last().dropna()
+    new_dates = [d.strftime("%Y-%m-%d") for d in weekly_close.index]
+    new_close = weekly_close.values.astype(float)
+
+    new_ohlcv = {}
+    # 在每个周末上回找当周最后一根日线作为代表
+    grp = pd.Series(target_dates).groupby(pd.to_datetime(target_dates).to_period("W-FRI"))
+    period_to_last_date = {period: dates.iloc[-1] for period, dates in grp}
+    for d in new_dates:
+        period = pd.Timestamp(d).to_period("W-FRI")
+        src = period_to_last_date.get(period)
+        if src and src in target_ohlcv:
+            new_ohlcv[d] = dict(target_ohlcv[src])
+        else:
+            new_ohlcv[d] = {"open": 0, "close": 0, "high": 0, "low": 0,
+                            "volume": 0, "amount": 0}
+    # 在周线序列上重算 MA
+    ma_data = calc_ma_dict(new_close)
+    for i, d in enumerate(new_dates):
+        for n in [5, 10, 20, 30, 60]:
+            new_ohlcv[d][f"ma{n}"] = ma_data[f"ma{n}"][i]
+    return new_close, new_dates, new_ohlcv
+
+
 def run_semi_daily_match(xls_path: str,
                          target_code: str,
                          target_name: str = "",
                          length_range: tuple = (9, 12),
                          use_volume: bool = False,
-                         use_ma: bool = False) -> dict:
+                         use_ma: bool = False,
+                         market: str = "A",
+                         frequency: str = "D") -> dict:
     """
     执行日内数据形态匹配。
 
-    1. 解析 XLS 获取目标形态数据
-    2. 加载现有宽表和详情数据
-    3. 调用 run_pattern_search() 进行匹配
-    4. 生成 HTML 报告
-
-    返回：{"status": "ok", "report_path": "...", "match_count": N} 或 {"status": "error", "message": "..."}
+    market: "A" / "US" —— 决定走 A 股池子还是美股池子
+    frequency: "D"(日线) / "W"(周线) —— 周线时把 XLS 日线降采样后再匹配
     """
-    print(f"[{datetime.now()}] 开始日内数据匹配...")
+    if market not in MARKET_CONFIG:
+        return {"status": "error", "message": f"未知 market: {market}"}
+    if frequency not in ("D", "W"):
+        frequency = "D"
+    cfg = MARKET_CONFIG[market]
+
+    print(f"[{datetime.now()}] 开始日内数据匹配 (market={market}, frequency={frequency})...")
     print(f"  XLS 文件：{xls_path}")
     print(f"  目标代码：{target_code}")
     print(f"  形态长度：{length_range[0]}-{length_range[1]}")
 
-    # 步骤 1：解析 XLS
+    # 步骤 1：解析 XLS（带单位换算因子）
     try:
-        target_close, target_dates, target_ohlcv = parse_tonghuashun_xls(xls_path)
+        target_close, target_dates, target_ohlcv = parse_tonghuashun_xls(
+            xls_path, volume_unit_factor=cfg["volume_unit_factor"]
+        )
         print(f"  XLS 解析成功，共 {len(target_dates)} 个交易日")
     except Exception as e:
         return {"status": "error", "message": f"XLS 解析失败：{str(e)}"}
 
-    # 步骤 2：检查数据文件
-    if not os.path.exists(A_SHARE_PARQUET):
-        return {"status": "error", "message": f"宽表文件不存在：{A_SHARE_PARQUET}"}
-    if not os.path.exists(A_SHARE_DETAIL):
-        return {"status": "error", "message": f"详情文件不存在：{A_SHARE_DETAIL}"}
+    # 周线模式：把日线目标降采样到周线
+    if frequency == "W":
+        try:
+            target_close, target_dates, target_ohlcv = _resample_weekly(
+                target_close, target_dates, target_ohlcv
+            )
+            print(f"  周线降采样后：{len(target_dates)} 个周")
+            if len(target_dates) < max(length_range[0], 2):
+                return {"status": "error",
+                        "message": f"XLS 数据不足以构成周线形态（需要 ≥{length_range[0]} 周，实际 {len(target_dates)} 周）"}
+        except Exception as e:
+            return {"status": "error", "message": f"周线降采样失败：{str(e)}"}
+
+    # 步骤 2：选用宽表（按 frequency 切到日线 / 周线）
+    parquet_path = cfg["weekly_parquet"] if frequency == "W" else cfg["parquet"]
+    detail_path = cfg["detail"]
+    if not os.path.exists(parquet_path):
+        return {"status": "error", "message": f"宽表文件不存在：{parquet_path}"}
+    if not os.path.exists(detail_path):
+        return {"status": "error", "message": f"详情文件不存在：{detail_path}"}
 
     # 步骤 3：加载详情数据
     try:
         from engine import load_ohlcv_detail
         print(f"[{datetime.now()}] 正在加载详情数据...")
-        detail_by_code = load_ohlcv_detail(A_SHARE_DETAIL)
+        detail_by_code = load_ohlcv_detail(detail_path)
     except Exception as e:
         return {"status": "error", "message": f"加载详情数据失败：{str(e)}"}
 
     # 步骤 4：加载名称映射
     name_map = {}
-    if os.path.exists(A_SHARE_NAMES):
+    if cfg["names"] and os.path.exists(cfg["names"]):
         import json
-        with open(A_SHARE_NAMES, 'r', encoding='utf-8') as f:
+        with open(cfg["names"], 'r', encoding='utf-8') as f:
             name_map = json.load(f)
 
     # 步骤 5：执行匹配
     try:
         print(f"[{datetime.now()}] 正在全市场匹配形态...")
         results, target_info = run_pattern_search(
-            parquet_path=A_SHARE_PARQUET,
+            parquet_path=parquet_path,
             detail_by_code=detail_by_code,
             target_code=target_code,
             length_range=length_range,
@@ -259,8 +337,8 @@ def run_semi_daily_match(xls_path: str,
             target_close=target_close,
             target_dates=target_dates,
             target_ohlcv_display=target_ohlcv,
-            slices_dir=A_SHARE_SLICES,
-            index_slices_dir=A_SHARE_INDEX_SLICES,
+            slices_dir=cfg["slices"],
+            index_slices_dir=cfg["index_slices"],
             volume_matrix=None,  # 日内数据暂不支持成交额加权
             use_volume=use_volume,
             use_ma=use_ma,
@@ -279,20 +357,22 @@ def run_semi_daily_match(xls_path: str,
         return {"status": "ok", "message": "未发现匹配结果", "report_path": None, "match_count": 0}
 
     # 确定模式标签
+    freq_label = "周线" if frequency == "W" else "日线"
+    market_label = "美股" if market == "US" else "A 股"
     if use_volume and use_ma:
-        mode_label = "成交额 + 均线偏离率加权"
+        mode_label = f"{market_label}/{freq_label} | 成交额 + 均线偏离率加权"
     elif use_volume:
-        mode_label = "成交额加权"
+        mode_label = f"{market_label}/{freq_label} | 成交额加权"
     elif use_ma:
-        mode_label = "均线偏离率加权"
+        mode_label = f"{market_label}/{freq_label} | 均线偏离率加权"
     else:
-        mode_label = "纯价格匹配"
+        mode_label = f"{market_label}/{freq_label} | 纯价格匹配"
 
-    os.makedirs(A_SHARE_REPORT_DIR, exist_ok=True)
+    os.makedirs(cfg["report_dir"], exist_ok=True)
     report_name = target_name if target_name else target_code
     file_path = generate_html_report(
         results, target_info, target_code, report_name,
-        output_dir=A_SHARE_REPORT_DIR, mode_label=mode_label
+        output_dir=cfg["report_dir"], mode_label=mode_label
     )
 
     print(f"[{datetime.now()}] 报告生成完毕：{file_path}")
@@ -321,6 +401,8 @@ if __name__ == "__main__":
     parser.add_argument("--max-len", type=int, default=12, help="最大形态长度（默认 12）")
     parser.add_argument("--volume", action="store_true", help="启用成交额加权")
     parser.add_argument("--ma", action="store_true", help="启用均线偏离率加权")
+    parser.add_argument("--market", choices=["A", "US"], default="A", help="市场（默认 A 股）")
+    parser.add_argument("--frequency", choices=["D", "W"], default="D", help="K 线周期 D=日线 W=周线")
 
     args = parser.parse_args()
 
@@ -340,6 +422,8 @@ if __name__ == "__main__":
         length_range=(args.min_len, args.max_len),
         use_volume=args.volume,
         use_ma=args.ma,
+        market=args.market,
+        frequency=args.frequency,
     )
 
     if result["status"] == "ok":

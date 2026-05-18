@@ -614,6 +614,13 @@ def api_semi_daily_run():
         max_len = int(request.form.get('max_len', 12))
         use_volume = request.form.get('use_volume') == 'true'
         use_ma = request.form.get('use_ma') == 'true'
+        market = request.form.get('market', 'A').strip().upper()
+        frequency = request.form.get('frequency', 'D').strip().upper()
+
+        if market not in ('A', 'US'):
+            return jsonify({"error": f"market 参数必须为 A 或 US (收到: {market})"}), 400
+        if frequency not in ('D', 'W'):
+            frequency = 'D'
 
         if not target_code:
             return jsonify({"error": "请提供股票代码"}), 400
@@ -631,6 +638,8 @@ def api_semi_daily_run():
             length_range=(min_len, max_len),
             use_volume=use_volume,
             use_ma=use_ma,
+            market=market,
+            frequency=frequency,
         )
 
         if result["status"] == "ok":
@@ -640,9 +649,10 @@ def api_semi_daily_run():
                 "match_count": result.get("match_count", 0),
             }
             if result.get("report_path"):
-                # 生成相对路径用于前端访问
+                # 生成相对路径用于前端访问（按 market 分流）
                 report_name = os.path.basename(result["report_path"])
-                response["report_url"] = f"/reports/a/{report_name}"
+                segment = "us" if market == "US" else "a"
+                response["report_url"] = f"/reports/{segment}/{report_name}"
             return jsonify(response)
         else:
             return jsonify({"error": result.get("message", "匹配失败")}), 500
@@ -653,8 +663,15 @@ def api_semi_daily_run():
 
 @app.route("/reports/a/<filename>")
 def serve_semi_daily_report(filename):
-    """提供日内数据匹配生成的报告"""
+    """A 股日内匹配报告"""
     report_dir = os.path.join(BASE_DIR, "a", "报告")
+    return send_from_directory(report_dir, filename)
+
+
+@app.route("/reports/us/<filename>")
+def serve_semi_daily_report_us(filename):
+    """美股日内匹配报告"""
+    report_dir = os.path.join(BASE_DIR, "us", "报告")
     return send_from_directory(report_dir, filename)
 
 if __name__ == "__main__":
