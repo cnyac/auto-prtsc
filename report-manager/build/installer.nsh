@@ -30,9 +30,27 @@
   ${EndIf}
 
   ; ── v1.x 老版本「报告管理工具」检测 + 静默卸载 ────────────────────────
-  ; 老 appId: com.patternreplay.reportmanager（per-user NSIS 注册表位置）
-  ReadRegStr $2 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\com.patternreplay.reportmanager" "UninstallString"
-  ReadRegStr $3 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\com.patternreplay.reportmanager" "InstallLocation"
+  ; electron-builder NSIS 把 uninstall key 命名为 GUID（从 appId 哈希），不是
+  ; appId 字符串，所以无法硬编码 key。改为枚举 Uninstall\* 子键，按 DisplayName
+  ; == "报告管理工具" 匹配。
+  StrCpy $4 0
+  StrCpy $2 ""
+  StrCpy $3 ""
+  StrCpy $5 ""
+  legacyEnumLoop:
+    EnumRegKey $6 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall" $4
+    StrCmp $6 "" legacyEnumDone
+    ReadRegStr $7 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\$6" "DisplayName"
+    ${If} $7 == "报告管理工具"
+      ReadRegStr $2 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\$6" "UninstallString"
+      ReadRegStr $3 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\$6" "InstallLocation"
+      StrCpy $5 $6
+      Goto legacyEnumDone
+    ${EndIf}
+    IntOp $4 $4 + 1
+    Goto legacyEnumLoop
+  legacyEnumDone:
+
   ${If} $2 != ""
     MessageBox MB_OKCANCEL|MB_ICONINFORMATION \
       "检测到旧版「报告管理工具」$\r$\n位置：$3$\r$\n$\r$\n点击 [确定] 自动卸载旧版并升级到 Sonetto v${VERSION}$\r$\n（栏目和报告数据会自动迁移，无需手动操作）$\r$\n$\r$\n点击 [取消] 退出安装" \
@@ -51,7 +69,7 @@
       Delete "$SMPROGRAMS\报告管理工具\报告管理工具.lnk"
       RMDir "$SMPROGRAMS\报告管理工具"
       ; 老注册表残余兜底删除（卸载器一般已删，这里防御性清理）
-      DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\com.patternreplay.reportmanager"
+      DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\$5"
   ${EndIf}
 !macroend
 

@@ -127,40 +127,63 @@ function showAbout() {
     type: 'info',
     title: '关于',
     message: 'Sonetto',
-    detail: '版本 1.4.1\n\n形态匹配报告的本地管理、浏览与编辑平台。\n仅供个人研究使用。',
+    detail: '版本 1.4.2\n\n形态匹配报告的本地管理、浏览与编辑平台。\n仅供个人研究使用。',
     buttons: ['确定'],
   });
 }
 
-// ── 一次性迁移：%APPDATA%\报告管理工具\ → %APPDATA%\Sonetto\ ─────────────
-// 改名为 Sonetto 后，老版本用户的 catalog/reports 会被自动迁移到新目录。
-// 完成后在新目录写入 .migrated_from_v1 标记，避免重复迁移。
+// ── 自动迁移老 userData 到 %APPDATA%\Sonetto\ ───────────────────────────
+// 历史候选目录：
+//   - "报告管理工具"  → 来自打包安装的老版本（productName 字段）
+//   - "report-manager" → 来自 dev 模式 npm start（顶层 name 字段，productName
+//                        在 build 内嵌套未生效）
+// 幂等：只要新目录已经存在 report_catalog.json，就什么都不做。
+// 资产白名单：只迁移业务数据，不复制 Electron runtime cache。
+// 成功后整目录删除老 AppData，避免占用磁盘 / 让用户看到两份。
+const LEGACY_DIR_CANDIDATES = ['报告管理工具', 'report-manager'];
+const MIGRATE_ASSETS = ['report_catalog.json', 'reports'];
+
 function migrateLegacyUserDataIfNeeded() {
   try {
     const newDir = app.getPath('userData');
-    const appData = app.getPath('appData');
-    const legacyDir = path.join(appData, '报告管理工具');
-    const marker = path.join(newDir, '.migrated_from_v1');
-    if (fs.existsSync(marker)) return;
-    if (!fs.existsSync(legacyDir)) return;
     const newCatalog = path.join(newDir, 'report_catalog.json');
-    if (fs.existsSync(newCatalog)) {
-      // 新目录已有数据，不覆盖，仅落下标记避免再次尝试
-      fs.writeFileSync(marker, new Date().toISOString());
-      return;
-    }
-    fs.mkdirSync(newDir, { recursive: true });
-    fs.cpSync(legacyDir, newDir, { recursive: true, force: false, errorOnExist: false });
-    fs.writeFileSync(marker, new Date().toISOString());
-    console.log('[Sonetto] migrated user data from', legacyDir, '→', newDir);
-    // 迁移确认成功（新目录有 catalog）后，删除老 %APPDATA% 目录，避免用户手动清理
-    try {
-      if (fs.existsSync(path.join(newDir, 'report_catalog.json'))) {
-        fs.rmSync(legacyDir, { recursive: true, force: true });
-        console.log('[Sonetto] removed legacy user data dir', legacyDir);
+    if (fs.existsSync(newCatalog)) return;  // 新目录已有数据，幂等返回
+
+    const appData = app.getPath('appData');
+    for (const candidate of LEGACY_DIR_CANDIDATES) {
+      const legacyDir = path.join(appData, candidate);
+      const legacyCatalog = path.join(legacyDir, 'report_catalog.json');
+      if (!fs.existsSync(legacyCatalog)) continue;
+
+      // 找到一个有效的老数据目录，开始迁移
+      fs.mkdirSync(newDir, { recursive: true });
+      for (const asset of MIGRATE_ASSETS) {
+        const src = path.join(legacyDir, asset);
+        if (!fs.existsSync(src)) continue;
+        const dst = path.join(newDir, asset);
+        fs.cpSync(src, dst, { recursive: true, force: false, errorOnExist: false });
       }
-    } catch (e) {
-      console.error('[Sonetto] remove legacy user data dir failed:', e);
+      // 顺手把 catalog 的 .bak.json 备份也带过去
+      try {
+        for (const f of fs.readdirSync(legacyDir)) {
+          if (f.endsWith('.bak.json')) {
+            fs.copyFileSync(path.join(legacyDir, f), path.join(newDir, f));
+          }
+        }
+      } catch (_) {}
+
+      console.log('[Sonetto] migrated user data from', legacyDir, '→', newDir);
+
+      // 迁移确认成功（新目录已有 catalog）后，整目录删除老 AppData
+      if (fs.existsSync(newCatalog)) {
+        try {
+          fs.rmSync(legacyDir, { recursive: true, force: true });
+          console.log('[Sonetto] removed legacy dir', legacyDir);
+        } catch (e) {
+          console.error('[Sonetto] remove legacy dir failed:', e);
+        }
+      }
+      return;  // 只迁移找到的第一个候选，不继续
     }
   } catch (e) {
     console.error('[Sonetto] migrate legacy user data failed:', e);
