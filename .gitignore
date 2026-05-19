@@ -3,13 +3,9 @@ __pycache__/
 *.pyc
 .DS_Store
 scheduler.lock
-q u a n t _ d a t a / 
- 
- 
 quant_data/
-
 *.parquet
-scheduler.log
+*.log
 etf_weight_reports/
 a/etf_cache/
 us/etf_cache/
@@ -19,3 +15,10 @@ us/报告/
 .claude/settings.local.json
 crawl_output.log
 semi_daily_data/
+
+# 运行时生成产物：build_from_universe() 等流程会同步生成
+a/A_Share_Daily_Close_Wide_Names.json
+us/US_Daily_Close_Wide_Names.json
+
+# 打包产物
+dist/
