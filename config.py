@@ -1,12 +1,31 @@
-"""共享配置 — 从 .env 文件加载 API token，fallback 到环境变量"""
+"""共享配置 — 从 .env 文件加载 API token，fallback 到环境变量
+
+封装态下路径解耦：
+- INSTALL_DIR：软件安装目录（Sonetto 通过环境变量注入；dev 态 = 项目根）
+- DATA_DIR：数据根（含 quant_data/、a/*.parquet、us/*.parquet 等；客户解压数据包到此）
+- QUANT_DATA：行情切片根（DATA_DIR/quant_data）
+- READONLY：客户模式标志。True 时禁用全市场 scheduler / crawl，
+            但匹配前置的"单只更新"hook（CLAUDE.md §9）保留启用。
+
+dev 态下三个环境变量都未设，全部回落到项目根，零行为变化。
+"""
 import os
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
+INSTALL_DIR = os.environ.get("SONETTO_INSTALL_DIR", ROOT)
+DATA_DIR = os.environ.get(
+    "SONETTO_DATA_DIR",
+    os.path.join(INSTALL_DIR, "data") if INSTALL_DIR != ROOT else ROOT,
+)
+QUANT_DATA = os.path.join(DATA_DIR, "quant_data")
+A_DATA_DIR = os.path.join(DATA_DIR, "a")    # A 股数据子目录（宽表、Names、stock_pool、etf_cache 等）
+US_DATA_DIR = os.path.join(DATA_DIR, "us")  # 美股数据子目录
+READONLY = os.environ.get("SONETTO_READONLY", "0") == "1"
 
-def _load_dotenv():
-    """手动解析 .env 文件 (无 python-dotenv 依赖)"""
-    env_path = os.path.join(ROOT, ".env")
+
+def _load_dotenv_file(env_path):
+    """手动解析单个 .env 文件 (无 python-dotenv 依赖)；先到的 key 优先"""
     if not os.path.exists(env_path):
         return
     with open(env_path, "r", encoding="utf-8") as f:
@@ -18,6 +37,14 @@ def _load_dotenv():
             key, val = key.strip(), val.strip()
             if key not in os.environ:
                 os.environ[key] = val
+
+
+def _load_dotenv():
+    """按优先级加载 .env：用户态（%APPDATA%\\Sonetto\\.env）> 项目根"""
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        _load_dotenv_file(os.path.join(appdata, "Sonetto", ".env"))  # 封装态
+    _load_dotenv_file(os.path.join(ROOT, ".env"))                    # dev 兜底
 
 
 _load_dotenv()

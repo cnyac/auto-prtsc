@@ -14,10 +14,12 @@ logger = logging.getLogger(__name__)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(BASE_DIR, ".."))
-SLICES_DIR = os.path.join(ROOT, "quant_data", "us", "slices")
-MANIFEST_PATH = os.path.join(ROOT, "quant_data", "us", "slice_manifest.json")
-POOL_FILE = os.path.join(BASE_DIR, "stock_pool_filtered.json")
-WIDE_PATH = os.path.join(BASE_DIR, "US_Daily_Close_Wide.parquet")
+
+import config as _cfg
+SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "us", "slices")
+MANIFEST_PATH = os.path.join(_cfg.QUANT_DATA, "us", "slice_manifest.json")
+POOL_FILE = os.path.join(_cfg.US_DATA_DIR, "stock_pool_filtered.json")
+WIDE_PATH = os.path.join(_cfg.US_DATA_DIR, "US_Daily_Close_Wide.parquet")
 
 # ---- 数据源配置 ----
 DATA_SOURCE = os.environ.get("US_DATA_SOURCE", "yfinance")
@@ -356,7 +358,7 @@ def us_daily_update(pool_path=None):
 
 # ---- 单只更新 & 季度回填 ----
 
-US_DLQ_PATH = os.path.join(ROOT, "quant_data", "us", "quarterly_backfill_dlq.jsonl")
+US_DLQ_PATH = os.path.join(_cfg.QUANT_DATA, "us", "quarterly_backfill_dlq.jsonl")
 
 
 def _us_target_trading_day():

@@ -16,9 +16,11 @@ os.environ.pop("https_proxy", None)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(BASE_DIR)
-POOL_FILE = os.path.join(BASE_DIR, "stock_pool_filtered.json")
-SLICES_DIR = os.path.join(ROOT, "quant_data", "slices")
-LOCK_DIR = os.path.join(ROOT, "quant_data", ".locks")
+
+import config as _cfg
+POOL_FILE = os.path.join(_cfg.A_DATA_DIR, "stock_pool_filtered.json")
+SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "slices")
+LOCK_DIR = os.path.join(_cfg.QUANT_DATA, ".locks")
 os.makedirs(LOCK_DIR, exist_ok=True)
 
 # ---- 多数据源快照 ----
@@ -223,7 +225,7 @@ def _write_snapshot_to_slices(snapshot):
     print(f"  快照写入: 更新 {updated} 只 | 已有/超时 {skipped} | 总计 {len(snapshot)}")
 
     # 更新 manifest（使用文件锁）
-    manifest_path = os.path.join(ROOT, "quant_data", "slice_manifest.json")
+    manifest_path = os.path.join(_cfg.QUANT_DATA, "slice_manifest.json")
     manifest_lock_file = os.path.join(LOCK_DIR, "slice_manifest.lock")
     manifest_lock = FileLock(manifest_lock_file, timeout=10)
 
@@ -254,7 +256,7 @@ def _merge_to_universe():
     print("  合并切片到 Universe...")
     try:
         slices_glob = os.path.join(SLICES_DIR, "*.parquet").replace("\\", "/")
-        final_file = os.path.join(ROOT, "quant_data", "A_Share_Universe.parquet")
+        final_file = os.path.join(_cfg.QUANT_DATA, "A_Share_Universe.parquet")
         con = duckdb.connect()
         result = con.execute(f"""
             SELECT * EXCLUDE ("成交额"),
@@ -292,8 +294,8 @@ def _merge_to_universe():
 
 # ---- 指数快照更新 ----
 
-INDEX_SLICES_DIR = os.path.join(ROOT, "quant_data", "index_slices")
-INDEX_MANIFEST_PATH = os.path.join(ROOT, "quant_data", "index_slice_manifest.json")
+INDEX_SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "index_slices")
+INDEX_MANIFEST_PATH = os.path.join(_cfg.QUANT_DATA, "index_slice_manifest.json")
 
 
 def _fetch_index_snapshot_from_tushare():
@@ -557,7 +559,7 @@ def daily_incremental_update(parquet_path=None, pool_path=None):
 
 # ---- 单只更新 & 季度回填 ----
 
-DLQ_PATH = os.path.join(ROOT, "quant_data", "quarterly_backfill_dlq.jsonl")
+DLQ_PATH = os.path.join(_cfg.QUANT_DATA, "quarterly_backfill_dlq.jsonl")
 
 
 def _target_trading_day():

@@ -1,27 +1,30 @@
 import os, sys, json, signal, threading, time, webbrowser, subprocess, urllib.request, urllib.error, re
+
+# UTF-8 兼容：嵌入式 Python 在中文路径 / 中文文件名下避免 GBK 报错
+os.environ.setdefault("PYTHONUTF8", "1")
+
 from flask import Flask, render_template, jsonify, request, Response, send_from_directory
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# ── 加载 .env 环境变量 ──
-from dotenv import load_dotenv
-load_dotenv(os.path.join(BASE_DIR, ".env"))
+# ── 路径常量与凭证加载（封装态：SONETTO_* 环境变量驱动；dev 态：回落项目根）──
+import config as _cfg
 
 # ── 数据完整性检查 ──
 def _check_data_ready():
     """启动前检查关键数据文件是否存在"""
     # 打包版本：检查标记文件
-    if os.path.exists(os.path.join(BASE_DIR, "data_ready.tag")):
+    if os.path.exists(os.path.join(_cfg.DATA_DIR, "data_ready.tag")):
         return True, ""
     # 开发版本：检查关键数据文件
     missing = []
-    for f in [
-        "quant_data/A_Share_Universe.parquet",
-        "quant_data/us/US_Universe.parquet",
-        "a/stock_pool_filtered.json",
+    for rel in [
+        os.path.join(_cfg.QUANT_DATA, "A_Share_Universe.parquet"),
+        os.path.join(_cfg.QUANT_DATA, "us", "US_Universe.parquet"),
+        os.path.join(_cfg.A_DATA_DIR, "stock_pool_filtered.json"),
     ]:
-        if not os.path.exists(os.path.join(BASE_DIR, f)):
-            missing.append(f)
+        if not os.path.exists(rel):
+            missing.append(os.path.relpath(rel, _cfg.DATA_DIR))
     if missing:
         return False, "缺少数据文件: " + ", ".join(missing)
     return True, ""
@@ -129,7 +132,7 @@ def stop_app(market):
     return "stopped"
 
 def app_status():
-    result = {}
+    result = {"readonly": _cfg.READONLY}
     for mkt, info in APPS.items():
         p = procs.get(mkt)
         running = p is not None and p.poll() is None
@@ -177,11 +180,11 @@ CRAWL_MAX_RUNTIME = 7200  # 2小时超时
 def _get_data_status(market="A"):
     """读取本地数据状态：切片数量、日期区间"""
     if market == "A":
-        manifest_path = os.path.join(BASE_DIR, "quant_data", "slice_manifest.json")
-        slices_dir = os.path.join(BASE_DIR, "quant_data", "slices")
+        manifest_path = os.path.join(_cfg.QUANT_DATA, "slice_manifest.json")
+        slices_dir = os.path.join(_cfg.QUANT_DATA, "slices")
     else:
-        manifest_path = os.path.join(BASE_DIR, "quant_data", "us", "slice_manifest.json")
-        slices_dir = os.path.join(BASE_DIR, "quant_data", "us", "slices")
+        manifest_path = os.path.join(_cfg.QUANT_DATA, "us", "slice_manifest.json")
+        slices_dir = os.path.join(_cfg.QUANT_DATA, "us", "slices")
     result = {"has_data": False, "stock_count": 0, "earliest_date": None, "latest_date": None}
 
     if not os.path.isdir(slices_dir):
@@ -501,6 +504,8 @@ def api_data_progress():
 @app.route("/api/data/extend", methods=["POST"])
 def api_data_extend():
     global _crawl_proc
+    if _cfg.READONLY:
+        return jsonify({"error": "客户版数据为静态快照，不支持在线扩展"}), 403
     data = request.get_json() or {}
     extend_to = data.get("extend_to", "").strip()
     import re
@@ -518,6 +523,8 @@ def api_data_extend():
 
 @app.route("/api/data/update", methods=["POST"])
 def api_data_update():
+    if _cfg.READONLY:
+        return jsonify({"error": "客户版数据为静态快照，不支持全市场更新"}), 403
     market = request.args.get("market", "A")
     with _crawl_lock:
         if _crawl_proc and _crawl_proc.poll() is None:
@@ -675,7 +682,11 @@ def serve_semi_daily_report_us(filename):
     return send_from_directory(report_dir, filename)
 
 if __name__ == "__main__":
-    from scheduler import start_scheduler
-    threading.Thread(target=start_scheduler, daemon=True).start()
-    threading.Timer(1.5, lambda: webbrowser.open("http://127.0.0.1:5002")).start()
+    # 客户模式（SONETTO_READONLY=1）不启动 scheduler（全市场 17:00/09:00 定时更新）
+    if not _cfg.READONLY:
+        from scheduler import start_scheduler
+        threading.Thread(target=start_scheduler, daemon=True).start()
+    # 封装态由 Sonetto 加载 BrowserWindow；dev 态自动开浏览器
+    if not os.environ.get("SONETTO_NO_BROWSER"):
+        threading.Timer(1.5, lambda: webbrowser.open("http://127.0.0.1:5002")).start()
     app.run(host="127.0.0.1", port=5002, debug=False, threaded=True)

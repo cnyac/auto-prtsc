@@ -22,25 +22,27 @@ from engine import run_pattern_search, generate_html_report, calc_ma_dict
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEMI_DAILY_DIR = os.path.join(ROOT, "semi_daily_data")
 
+import config as _cfg
+
 MARKET_CONFIG = {
     "A": {
-        "parquet":        os.path.join(ROOT, "a", "A_Share_Daily_Close_Wide.parquet"),
-        "weekly_parquet": os.path.join(ROOT, "a", "A_Share_Weekly_Close_Wide.parquet"),
-        "detail":         os.path.join(ROOT, "a", "A_Share_Daily_Close_Wide_Detail.parquet"),
-        "slices":         os.path.join(ROOT, "quant_data", "slices"),
-        "index_slices":   os.path.join(ROOT, "quant_data", "index_slices"),
-        "names":          os.path.join(ROOT, "a", "A_Share_Daily_Close_Wide_Names.json"),
+        "parquet":        os.path.join(_cfg.A_DATA_DIR, "A_Share_Daily_Close_Wide.parquet"),
+        "weekly_parquet": os.path.join(_cfg.A_DATA_DIR, "A_Share_Weekly_Close_Wide.parquet"),
+        "detail":         os.path.join(_cfg.A_DATA_DIR, "A_Share_Daily_Close_Wide_Detail.parquet"),
+        "slices":         os.path.join(_cfg.QUANT_DATA, "slices"),
+        "index_slices":   os.path.join(_cfg.QUANT_DATA, "index_slices"),
+        "names":          os.path.join(_cfg.A_DATA_DIR, "A_Share_Daily_Close_Wide_Names.json"),
         "report_dir":     os.path.join(ROOT, "a", "报告"),
         # A 股同花顺导出"手"为单位，要 ×100 转股
         "volume_unit_factor": 100,
     },
     "US": {
-        "parquet":        os.path.join(ROOT, "us", "US_Daily_Close_Wide.parquet"),
-        "weekly_parquet": os.path.join(ROOT, "us", "US_Weekly_Close_Wide.parquet"),
-        "detail":         os.path.join(ROOT, "us", "US_Daily_Close_Wide_Detail.parquet"),
-        "slices":         os.path.join(ROOT, "quant_data", "us", "slices"),
+        "parquet":        os.path.join(_cfg.US_DATA_DIR, "US_Daily_Close_Wide.parquet"),
+        "weekly_parquet": os.path.join(_cfg.US_DATA_DIR, "US_Weekly_Close_Wide.parquet"),
+        "detail":         os.path.join(_cfg.US_DATA_DIR, "US_Daily_Close_Wide_Detail.parquet"),
+        "slices":         os.path.join(_cfg.QUANT_DATA, "us", "slices"),
         "index_slices":   None,                # 美股无独立指数切片
-        "names":          os.path.join(ROOT, "us", "US_Daily_Close_Wide_Names.json"),
+        "names":          os.path.join(_cfg.US_DATA_DIR, "US_Daily_Close_Wide_Names.json"),
         "report_dir":     os.path.join(ROOT, "us", "报告"),
         # 美股 XLS 成交量已经是股数，无需换算
         "volume_unit_factor": 1,

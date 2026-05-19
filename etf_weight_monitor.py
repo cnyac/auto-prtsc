@@ -79,7 +79,8 @@ def _parse_eastmoney_pcf(data, etf_code):
     return stocks
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
-WEIGHTS_DIR = os.path.join(ROOT_DIR, "quant_data", "etf_weights")
+import config as _cfg
+WEIGHTS_DIR = os.path.join(_cfg.QUANT_DATA, "etf_weights")
 REPORTS_DIR = os.path.join(ROOT_DIR, "etf_weight_reports")
 
 ANOMALY_WEIGHT_THRESHOLD = 1.5  # pct-point absolute weight change
