@@ -47,9 +47,26 @@ function loadLoadingUI() {
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'loading.html'));
 }
 
-function loadEngineUI() {
+async function loadEngineUI() {
   if (!mainWindow) return;
   currentMode = 'engine';
+  // 防御：launcher 若已退出（10 分钟超时 / 其他原因），切回时主动重启避免黑屏
+  if (!pyBackend.isRunning()) {
+    loadLoadingUI();
+    sendLoadingMsg('Python 后端已退出，正在重启…');
+    const startRes = await pyBackend.startPythonBackend();
+    if (!startRes.ok) {
+      sendLoadingErr(`Python 后端启动失败：<br><code>${startRes.error}</code>`);
+      return;
+    }
+    sendLoadingMsg('等待引擎就绪…');
+    const readyRes = await pyBackend.waitForLauncherReady(30000);
+    if (!readyRes.ok) {
+      sendLoadingErr(`引擎在 30 秒内未就绪：<code>${readyRes.error}</code>`);
+      return;
+    }
+    currentMode = 'engine';
+  }
   mainWindow.loadURL('http://127.0.0.1:5002');
 }
 
@@ -73,14 +90,29 @@ function _nodeUid() {
 
 async function autoIngestEngineReports() {
   const catalogPath = getCatalogPath();
-  if (!fs.existsSync(catalogPath)) return 0; // catalog 还不存在（用户首次进 reports 时由 renderer 创建）
-
   let catalog;
-  try {
-    catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf-8'));
-  } catch (e) {
-    console.error('[autoIngest] catalog parse failed:', e);
-    return 0;
+
+  if (fs.existsSync(catalogPath)) {
+    try {
+      catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf-8'));
+    } catch (e) {
+      console.error('[autoIngest] catalog parse failed:', e);
+      return 0;
+    }
+  } else {
+    // catalog 不存在时主动创建默认结构（含 4 个内置分组 + 待 push 的 "未分类"）
+    // renderer 加载时会读到这个文件，与 renderer/index.html 的 getDefaultCatalog() 同结构
+    const DEFAULT_CATS = ['日报', '周报', '月报', '年报'];
+    catalog = {
+      version: 4,
+      categories: DEFAULT_CATS.map((name, i) => ({
+        id: _nodeUid(), name, order: i, groupId: null,
+      })),
+      categoryGroups: [],
+      sourceFolders: [],
+      reports: {},
+      notes: {},
+    };
   }
 
   catalog.categories = catalog.categories || [];
@@ -149,7 +181,9 @@ async function autoIngestEngineReports() {
     }
   }
 
-  if (ingested > 0) {
+  // catalog 不存在或有新报告时都持久化
+  const needSave = ingested > 0 || !fs.existsSync(catalogPath);
+  if (needSave) {
     catalog.version = catalog.version || 4;
     fs.writeFileSync(catalogPath, JSON.stringify(catalog, null, 2), 'utf-8');
   }
@@ -226,7 +260,7 @@ async function bootBackendAndShowEngine(skipCheck = false) {
     );
     return;
   }
-  loadEngineUI();
+  await loadEngineUI();
 }
 
 // ── 中文菜单 ───────────────────────────────────────────────────────────────
@@ -758,7 +792,7 @@ ipcMain.handle('pkg:cleanup', async (_e, tmpDir) => {
 
 // ── IPC: 模式切换（引擎 ↔ 报告管理 ↔ 凭证配置）──────────────────────────
 ipcMain.handle('mode:switchToReports', async () => { await loadReportsUI(); return { ok: true }; });
-ipcMain.handle('mode:switchToEngine', async () => { loadEngineUI(); return { ok: true }; });
+ipcMain.handle('mode:switchToEngine', async () => { await loadEngineUI(); return { ok: true }; });
 ipcMain.handle('mode:switchToOnboarding', async () => { loadOnboardingUI(); return { ok: true }; });
 ipcMain.handle('mode:current', async () => currentMode);
 

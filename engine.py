@@ -461,7 +461,8 @@ def generate_html_report(matches, target_info, target_code, target_name, output_
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>形态匹配报告 - {target_code} {target_name}</title>
     {_echarts_script}
-    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+    <!-- jszip 用于导出 K 线 .zip（可选功能）；加 async 避免阻塞主 script 渲染 K 线 -->
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" async></script>
 <style>
 * {{ margin: 0; padding: 0; box-sizing: border-box; }}
 body {{ background: #000; color: #e2e8f0; font-family: 'Segoe UI','Microsoft YaHei',sans-serif; }}

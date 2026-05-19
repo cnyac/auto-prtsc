@@ -702,6 +702,12 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
         <span class="btn-icon">📥</span><span class="btn-text">导入报告包</span>
       </button>
     </div>
+    <!-- 打开报告库文件夹（任何视图下都可见） -->
+    <div style="display:flex;border-top:1px solid #1e1e1e;flex-shrink:0;">
+      <button class="sb-add-btn" onclick="api.fs.openReportsDir()" style="flex:1;" title="在 Explorer 中打开报告库文件夹（%APPDATA%\Sonetto\reports）">
+        <span class="btn-icon">📁</span><span class="btn-text">打开报告库文件夹</span>
+      </button>
+    </div>
   </div>
 
   <!-- ════════════ MAIN ════════════ -->
