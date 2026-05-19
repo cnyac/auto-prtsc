@@ -53,10 +53,107 @@ function loadEngineUI() {
   mainWindow.loadURL('http://127.0.0.1:5002');
 }
 
-function loadReportsUI() {
+async function loadReportsUI() {
   if (!mainWindow) return;
   currentMode = 'reports';
+  // 进入报告库前自动扫描引擎报告目录，把新报告 ingest 到 "未分类" 分组
+  try {
+    const n = await autoIngestEngineReports();
+    if (n > 0) console.log(`[autoIngest] ingested ${n} new engine reports`);
+  } catch (e) {
+    console.error('[autoIngest] failed:', e);
+  }
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+}
+
+// 后台扫描 <PY_ROOT>/a/报告/ 与 /us/报告/，把没收录的报告 ingest 到 catalog "未分类" 分组
+function _nodeUid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+async function autoIngestEngineReports() {
+  const catalogPath = getCatalogPath();
+  if (!fs.existsSync(catalogPath)) return 0; // catalog 还不存在（用户首次进 reports 时由 renderer 创建）
+
+  let catalog;
+  try {
+    catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf-8'));
+  } catch (e) {
+    console.error('[autoIngest] catalog parse failed:', e);
+    return 0;
+  }
+
+  catalog.categories = catalog.categories || [];
+  catalog.reports = catalog.reports || {};
+  catalog.categoryGroups = catalog.categoryGroups || [];
+  catalog.notes = catalog.notes || {};
+
+  // 找/建 "未分类" category
+  let unsorted = catalog.categories.find(c => c.name === '未分类');
+  if (!unsorted) {
+    const maxOrder = catalog.categories.reduce((m, c) => Math.max(m, c.order || 0), -1);
+    unsorted = { id: _nodeUid(), name: '未分类', order: maxOrder + 1, groupId: null };
+    catalog.categories.push(unsorted);
+  }
+
+  // 扫描引擎报告目录
+  const pyRoot = pyBackend.getPyRoot();
+  const dirs = [path.join(pyRoot, 'a', '报告'), path.join(pyRoot, 'us', '报告')];
+  const pattern = /^(\d{8})_([^_]+)_(.+)\.html$/;
+  const existingFilenames = new Set(
+    Object.values(catalog.reports).map(r => r.filename)
+  );
+
+  const reportsDir = getReportsDir();
+  fs.mkdirSync(reportsDir, { recursive: true });
+
+  let ingested = 0;
+  for (const dir of dirs) {
+    if (!fs.existsSync(dir)) continue;
+    let entries = [];
+    try { entries = fs.readdirSync(dir); } catch (_) { continue; }
+    for (const file of entries) {
+      const m = file.match(pattern);
+      if (!m) continue;
+      if (existingFilenames.has(file)) continue;
+
+      const sourcePath = path.join(dir, file);
+      let stat;
+      try { stat = fs.statSync(sourcePath); } catch (_) { continue; }
+
+      const id = _nodeUid();
+      const managedPath = path.join(reportsDir, id + '.html');
+      try {
+        fs.copyFileSync(sourcePath, managedPath);
+      } catch (e) {
+        console.error('[autoIngest] copy failed', file, e.message);
+        continue;
+      }
+
+      catalog.reports[id] = {
+        id,
+        filename: file,
+        sourcePath,
+        managedPath,
+        categoryIds: [unsorted.id],
+        date: `${m[1].slice(0, 4)}-${m[1].slice(4, 6)}-${m[1].slice(6, 8)}`,
+        code: m[2],
+        name: m[3],
+        importedAt: new Date().toISOString(),
+        sourceMtime: stat.mtimeMs,
+        edits: { deletedMatchIndices: [] },
+        syncStatus: 'synced',
+      };
+      existingFilenames.add(file);
+      ingested++;
+    }
+  }
+
+  if (ingested > 0) {
+    catalog.version = catalog.version || 4;
+    fs.writeFileSync(catalogPath, JSON.stringify(catalog, null, 2), 'utf-8');
+  }
+  return ingested;
 }
 
 function loadOnboardingUI() {
@@ -491,6 +588,16 @@ ipcMain.handle('fs:deleteManaged', async (_e, reportId) => {
 // 取得 reports 目录路径（UI 显示用）
 ipcMain.handle('fs:reportsDir', async () => getReportsDir());
 
+// 在 Explorer 中打开 reports 目录
+ipcMain.handle('fs:openReportsDir', async () => {
+  const dir = getReportsDir();
+  if (!fs.existsSync(dir)) {
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (_) {}
+  }
+  shell.openPath(dir);
+  return dir;
+});
+
 // ── IPC: v1.3 导出 / 导入 .rpkg ────────────────────────────────────────────
 // 弹保存对话框
 ipcMain.handle('dialog:savePackage', async (_e, defaultName) => {
@@ -650,7 +757,7 @@ ipcMain.handle('pkg:cleanup', async (_e, tmpDir) => {
 });
 
 // ── IPC: 模式切换（引擎 ↔ 报告管理 ↔ 凭证配置）──────────────────────────
-ipcMain.handle('mode:switchToReports', async () => { loadReportsUI(); return { ok: true }; });
+ipcMain.handle('mode:switchToReports', async () => { await loadReportsUI(); return { ok: true }; });
 ipcMain.handle('mode:switchToEngine', async () => { loadEngineUI(); return { ok: true }; });
 ipcMain.handle('mode:switchToOnboarding', async () => { loadOnboardingUI(); return { ok: true }; });
 ipcMain.handle('mode:current', async () => currentMode);

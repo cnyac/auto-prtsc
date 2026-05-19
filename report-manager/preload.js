@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('api', {
     copyToManaged:  (srcPath, reportId)     => ipcRenderer.invoke('fs:copyToManaged', srcPath, reportId),
     deleteManaged:  (reportId)              => ipcRenderer.invoke('fs:deleteManaged', reportId),
     reportsDir:     ()                      => ipcRenderer.invoke('fs:reportsDir'),
+    openReportsDir: ()                      => ipcRenderer.invoke('fs:openReportsDir'),
   },
   menu: {
     on: (channel, callback) => {

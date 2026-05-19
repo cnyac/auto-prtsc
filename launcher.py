@@ -66,8 +66,12 @@ def _frontend_monitor():
             time.sleep(1)  # 给用户1秒看到提示
             os._exit(0)
 
-_frontend_monitor_thread = threading.Thread(target=_frontend_monitor, daemon=True)
-_frontend_monitor_thread.start()
+# 封装态（SONETTO_NO_BROWSER=1）由 Sonetto 主进程的 before-quit 接管 graceful stop，
+# launcher 不需要自杀逻辑——Sonetto 切到"报告管理"Tab 时引擎页面 webContents 卸载，
+# 心跳停止，10 分钟后 launcher 自杀会导致切回 engine 时 loadURL 失败黑屏。
+if not os.environ.get("SONETTO_NO_BROWSER"):
+    _frontend_monitor_thread = threading.Thread(target=_frontend_monitor, daemon=True)
+    _frontend_monitor_thread.start()
 
 def _heartbeat_monitor():
     while not monitor_event.wait(timeout=5):
