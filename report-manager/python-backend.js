@@ -30,10 +30,9 @@ function getPyExe() {
 }
 
 function getDataDir() {
-  // 封装态：<install>/resources/python-backend/data/
+  // 封装态：%APPDATA%\Sonetto\data\（卸载/升级都不动；userData 默认保留）
   // dev 态：项目根（DATA_DIR 在 dev 态 = INSTALL_DIR = 项目根）
-  const pyRoot = getPyRoot();
-  return app.isPackaged ? path.join(pyRoot, 'data') : pyRoot;
+  return app.isPackaged ? path.join(app.getPath('userData'), 'data') : getPyRoot();
 }
 
 function getUserDataDir() {

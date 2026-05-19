@@ -244,7 +244,7 @@ function showAbout() {
     type: 'info',
     title: '关于',
     message: 'Sonetto',
-    detail: '版本 1.4.2\n\n形态匹配报告的本地管理、浏览与编辑平台。\n仅供个人研究使用。',
+    detail: `版本 ${app.getVersion()}\n\n形态复盘引擎 + 报告管理一体化桌面工具。\n仅供个人研究使用。`,
     buttons: ['确定'],
   });
 }

@@ -1,7 +1,7 @@
 {
   "name": "sonetto",
-  "version": "1.4.2",
-  "description": "Sonetto — 形态匹配报告管理工具",
+  "version": "1.5.0",
+  "description": "Sonetto — 形态复盘引擎 + 报告管理",
   "author": "Sonetto",
   "main": "main.js",
   "scripts": {
@@ -26,9 +26,23 @@
     "files": [
       "main.js",
       "preload.js",
+      "python-backend.js",
       "renderer/**",
       "用户手册.html",
       "node_modules/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../dist/sonetto-software",
+        "to": "python-backend",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/*.log",
+          "!**/data_ready.tag"
+        ]
+      }
     ],
     "asarUnpack": [
       "**/node_modules/{archiver,archiver-utils,async,buffer-crc32,compress-commons,crc-32,crc32-stream,fd-slicer,glob,graceful-fs,is-stream,lazystream,lodash,lodash.defaults,lodash.difference,lodash.flatten,lodash.isplainobject,lodash.union,normalize-path,pend,readable-stream,readdir-glob,safe-buffer,string_decoder,yauzl,zip-stream}/**"
