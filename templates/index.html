@@ -456,6 +456,11 @@ async function refreshEngineStatus() {
     btnObd.style.display = 'inline-block';
     btnObd.addEventListener('click', () => window.api.mode.switchToOnboarding());
   }
+  // 封装态：移除引擎端的"查看报告"链接，引导用户去报告管理查看
+  ['runLink', 'semiLink'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+  });
   // 检查 token 未配置时显示提示条
   if (window.api.setup && window.api.setup.status) {
     window.api.setup.status().then(s => {
