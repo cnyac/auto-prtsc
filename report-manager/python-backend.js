@@ -30,6 +30,8 @@ function getPyExe() {
 }
 
 function getDataDir() {
+  // dev/测试 escape hatch：SONETTO_DATA_DIR_OVERRIDE 可指定任意目录
+  if (process.env.SONETTO_DATA_DIR_OVERRIDE) return process.env.SONETTO_DATA_DIR_OVERRIDE;
   // 封装态：%APPDATA%\Sonetto\data\（卸载/升级都不动；userData 默认保留）
   // dev 态：项目根（DATA_DIR 在 dev 态 = INSTALL_DIR = 项目根）
   return app.isPackaged ? path.join(app.getPath('userData'), 'data') : getPyRoot();

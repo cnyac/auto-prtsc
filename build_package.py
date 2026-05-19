@@ -93,8 +93,19 @@ def _copytree(src, dst, ignore=None):
 
 def _prepare_software_dir():
     _print_step("[software/1] 准备输出目录")
+    # Windows 文件锁可能导致 _rm 不立即完整成功；用 exist_ok + 内部清空兜底
     _rm(SOFTWARE_DIR)
-    os.makedirs(SOFTWARE_DIR)
+    os.makedirs(SOFTWARE_DIR, exist_ok=True)
+    # 清空已存在目录里的内容（保留目录本身避免 Windows 锁）
+    for name in os.listdir(SOFTWARE_DIR):
+        p = os.path.join(SOFTWARE_DIR, name)
+        try:
+            if os.path.isdir(p):
+                shutil.rmtree(p, ignore_errors=True)
+            else:
+                os.remove(p)
+        except Exception:
+            pass
 
 
 def _embed_python():
@@ -112,16 +123,19 @@ def _embed_python():
     with zipfile.ZipFile(zip_path, "r") as zf:
         zf.extractall(py_dir)
 
-    # _pth：启用 site，添加 Lib/site-packages
+    # _pth：启用 site，添加 ..（python-backend/ 父目录，让 launcher.py、config 等可 import）
+    # + Lib/site-packages（第三方依赖）
     pth_file = os.path.join(py_dir, "python314._pth")
     with open(pth_file, "r", encoding="utf-8") as f:
         content = f.read()
     content = content.replace("#import site", "import site")
     if "Lib/site-packages" not in content:
         content += "\nLib/site-packages\n"
+    if "..\n" not in content and "..\r\n" not in content:
+        content += "..\n"   # 上一级目录 = python-backend/，含 launcher.py、config.py 等
     with open(pth_file, "w", encoding="utf-8") as f:
         f.write(content)
-    print("  python314._pth 已配置")
+    print("  python314._pth 已配置（含 .. 让顶层 .py 可 import）")
 
     # 安装 pip
     get_pip = os.path.join(tempfile.gettempdir(), "get-pip.py")
@@ -135,13 +149,29 @@ def _embed_python():
 
 
 def _install_deps():
-    _print_step("[software/3] 安装 requirements.txt 依赖")
+    _print_step("[software/3] 安装 requirements.txt 依赖（到嵌入式 site-packages）")
     py_dir = os.path.join(SOFTWARE_DIR, "python")
+    target = os.path.join(py_dir, "Lib", "site-packages")
     req = os.path.join(BASE_DIR, "requirements.txt")
+    # PYTHONNOUSERSITE=1 + --target：强制装到嵌入式 site-packages，避免 pip
+    # 看到用户全局 Python 已有依赖而跳过安装
+    env = os.environ.copy()
+    env["PYTHONNOUSERSITE"] = "1"
+    # 1. 先装 setuptools + wheel（pip 构建 sdist 需要 setuptools.build_meta）
+    print("  装 setuptools + wheel...")
     subprocess.run(
         [os.path.join(py_dir, "python.exe"), "-m", "pip", "install",
-         "-r", req, "--no-warn-script-location"],
-        cwd=py_dir, check=True,
+         "setuptools", "wheel", "--target", target,
+         "--no-warn-script-location", "--no-cache-dir"],
+        cwd=py_dir, check=True, env=env,
+    )
+    # 2. 装业务依赖
+    print("  装 requirements.txt...")
+    subprocess.run(
+        [os.path.join(py_dir, "python.exe"), "-m", "pip", "install",
+         "-r", req, "--target", target, "--no-warn-script-location",
+         "--no-cache-dir"],
+        cwd=py_dir, check=True, env=env,
     )
 
 
@@ -313,11 +343,10 @@ def _write_data_ready_tag():
 
 
 def _archive_data():
-    _print_step("[data/4] 7z 打包")
+    _print_step("[data/4] 打包压缩")
     today = _dt.date.today().strftime("%Y%m%d")
-    archive = os.path.join(DIST_DIR, f"Sonetto_数据包_v{today}.7z")
-    _rm(archive)
 
+    # 优先 7-Zip（压缩率高、速度快）
     seven_zip = None
     for p in [
         r"C:\Program Files\7-Zip\7z.exe",
@@ -329,6 +358,9 @@ def _archive_data():
             break
 
     if seven_zip:
+        archive = os.path.join(DIST_DIR, f"Sonetto_数据包_v{today}.7z")
+        _rm(archive)
+        print(f"  使用 7-Zip 压缩 → {os.path.basename(archive)}")
         subprocess.run(
             [seven_zip, "a", "-mx=9", "-mmt=on", archive,
              os.path.join(DATA_STAGING, "data")],
@@ -336,8 +368,26 @@ def _archive_data():
         )
         size_mb = os.path.getsize(archive) / 1024 / 1024
         print(f"\n[BUILD] data 完成：{archive} ({size_mb:.0f} MB)")
-    else:
-        print(f"\n[BUILD] 未找到 7-Zip，请手动压缩：{DATA_STAGING}/data/")
+        return
+
+    # Fallback: 内置 zipfile（pure Python，allowZip64 支持 >2GB）
+    archive = os.path.join(DIST_DIR, f"Sonetto_数据包_v{today}.zip")
+    _rm(archive)
+    print(f"  未找到 7-Zip，使用 Python zipfile fallback → {os.path.basename(archive)}")
+    print("  （压缩率比 7-Zip 低 ~30%，强烈建议装 7-Zip 后重跑）")
+    import zipfile
+    file_count = 0
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as zf:
+        for root, _, files in os.walk(DATA_STAGING):
+            for f in files:
+                full = os.path.join(root, f)
+                arc = os.path.relpath(full, DATA_STAGING)
+                zf.write(full, arc)
+                file_count += 1
+                if file_count % 500 == 0:
+                    print(f"    已压缩 {file_count} 文件...")
+    size_mb = os.path.getsize(archive) / 1024 / 1024
+    print(f"\n[BUILD] data 完成：{archive} ({size_mb:.0f} MB, {file_count} files)")
 
 
 def build_data():

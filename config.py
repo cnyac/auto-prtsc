@@ -67,9 +67,10 @@ def _validate_tokens():
         missing.append("FMP_API_KEY")
 
     if missing:
-        print(f"⚠️ 警告：以下API密钥未配置或使用默认值：{', '.join(missing)}")
-        print("请复制 .env.example 为 .env 并填入真实密钥")
-        print("部分功能可能受限，但系统会自动降级到其他数据源")
+        # 不用 emoji（嵌入式 Python 在 GBK 终端 print 会 UnicodeEncodeError）
+        print(f"[WARN] 以下 API 密钥未配置或使用默认值: {', '.join(missing)}")
+        print("       请复制 .env.example 为 .env 并填入真实密钥（或通过 Sonetto 首启向导配置）")
+        print("       部分功能可能受限，但系统会自动降级到其他数据源")
         return False
     return True
 
