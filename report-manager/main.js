@@ -1,9 +1,27 @@
-const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const pyBackend = require('./python-backend');
 
 let mainWindow;
+
+// ── 单实例锁：防止两个 Sonetto 同时跑（会抢 5000/5001/5002 端口）────────────
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+  return;
+}
+app.on('second-instance', () => {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+});
+
+// 主窗口当前模式："engine"（loadURL Flask）或 "reports"（loadFile Sonetto renderer）
+let currentMode = 'engine';
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -19,9 +37,60 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
+  // 先显示 loading 页，后台 spawn Python + waitForReady
+  loadLoadingUI();
+}
+
+function loadLoadingUI() {
+  if (!mainWindow) return;
+  currentMode = 'loading';
+  mainWindow.loadFile(path.join(__dirname, 'renderer', 'loading.html'));
+}
+
+function loadEngineUI() {
+  if (!mainWindow) return;
+  currentMode = 'engine';
+  mainWindow.loadURL('http://127.0.0.1:5002');
+}
+
+function loadReportsUI() {
+  if (!mainWindow) return;
+  currentMode = 'reports';
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  // 开发时取消注释以查看 DevTools:
-  // mainWindow.webContents.openDevTools();
+}
+
+// loading 页 IPC：主进程发送进度文案
+function sendLoadingMsg(text) {
+  if (mainWindow && currentMode === 'loading') {
+    mainWindow.webContents.send('loading:msg', text);
+  }
+}
+function sendLoadingErr(html) {
+  if (mainWindow && currentMode === 'loading') {
+    mainWindow.webContents.send('loading:err', html);
+  }
+}
+
+async function bootBackendAndShowEngine() {
+  sendLoadingMsg('正在启动 Python 服务…');
+  const startRes = await pyBackend.startPythonBackend();
+  if (!startRes.ok) {
+    sendLoadingErr(
+      `Python 后端启动失败：<br><code>${startRes.error}</code><br><br>` +
+      `日志：<code>${pyBackend.getLogPath()}</code>`
+    );
+    return;
+  }
+  sendLoadingMsg('等待引擎就绪…');
+  const readyRes = await pyBackend.waitForLauncherReady(30000);
+  if (!readyRes.ok) {
+    sendLoadingErr(
+      `引擎在 30 秒内未就绪：<code>${readyRes.error}</code><br><br>` +
+      `日志：<code>${pyBackend.getLogPath()}</code>`
+    );
+    return;
+  }
+  loadEngineUI();
 }
 
 // ── 中文菜单 ───────────────────────────────────────────────────────────────
@@ -70,6 +139,9 @@ function buildMenu() {
     {
       label: '视图',
       submenu: [
+        { label: '形态匹配', accelerator: 'CmdOrCtrl+1', click: () => loadEngineUI() },
+        { label: '报告管理', accelerator: 'CmdOrCtrl+2', click: () => loadReportsUI() },
+        { type: 'separator' },
         { label: '重新加载', accelerator: 'CmdOrCtrl+R', role: 'reload' },
         { label: '强制重新加载', accelerator: 'CmdOrCtrl+Shift+R', role: 'forceReload' },
         { label: '开发者工具', accelerator: 'F12', role: 'toggleDevTools' },
@@ -79,6 +151,11 @@ function buildMenu() {
         { label: '缩小', accelerator: 'CmdOrCtrl+-', role: 'zoomOut' },
         { type: 'separator' },
         { label: '全屏', accelerator: 'F11', role: 'togglefullscreen' },
+        { type: 'separator' },
+        { label: '查看后端日志', click: () => {
+          const p = pyBackend.getLogPath();
+          if (fs.existsSync(p)) shell.openPath(p);
+        }},
       ],
     },
     {
@@ -194,9 +271,22 @@ app.whenReady().then(() => {
   migrateLegacyUserDataIfNeeded();
   createWindow();
   buildMenu();
+  bootBackendAndShowEngine();   // 后台 spawn Python + wait ready，完成后切到引擎
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+
+// 退出时 graceful stop Python 子进程及其孙进程
+let isQuitting = false;
+app.on('before-quit', async (e) => {
+  if (isQuitting) return;
+  isQuitting = true;
+  e.preventDefault();
+  try {
+    await pyBackend.stopPythonBackend();
+  } catch (_) {}
+  app.exit(0);
+});
 
 // ── 目录文件 ───────────────────────────────────────────────────────────────
 function getCatalogPath() {
@@ -517,4 +607,16 @@ ipcMain.handle('catalog:backup', async () => {
 ipcMain.handle('pkg:cleanup', async (_e, tmpDir) => {
   if (!tmpDir) return;
   try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch{}
+});
+
+// ── IPC: 模式切换（引擎 ↔ 报告管理）─────────────────────────────────────
+ipcMain.handle('mode:switchToReports', async () => { loadReportsUI(); return { ok: true }; });
+ipcMain.handle('mode:switchToEngine', async () => { loadEngineUI(); return { ok: true }; });
+ipcMain.handle('mode:current', async () => currentMode);
+
+// ── IPC: 后端状态查询 ──────────────────────────────────────────────────
+ipcMain.handle('backend:logPath', async () => pyBackend.getLogPath());
+ipcMain.handle('backend:openLog', async () => {
+  const p = pyBackend.getLogPath();
+  if (fs.existsSync(p)) shell.openPath(p);
 });

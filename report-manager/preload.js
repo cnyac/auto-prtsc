@@ -42,4 +42,22 @@ contextBridge.exposeInMainWorld('api', {
       }
     },
   },
+  // 引擎 / 报告管理 模式切换（Sonetto 一统天下的双模式 UI）
+  mode: {
+    switchToReports: () => ipcRenderer.invoke('mode:switchToReports'),
+    switchToEngine:  () => ipcRenderer.invoke('mode:switchToEngine'),
+    current:         () => ipcRenderer.invoke('mode:current'),
+  },
+  // 后端状态（loading 页与诊断用）
+  backend: {
+    logPath: () => ipcRenderer.invoke('backend:logPath'),
+    openLog: () => ipcRenderer.invoke('backend:openLog'),
+  },
+  // loading 页接收主进程进度消息
+  loading: {
+    onUpdate: (callback) => {
+      ipcRenderer.on('loading:msg', (_e, text) => callback('msg', text));
+      ipcRenderer.on('loading:err', (_e, html) => callback('err', html));
+    },
+  },
 });
