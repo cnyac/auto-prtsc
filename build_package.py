@@ -37,6 +37,7 @@ ROOT_PY_INCLUDE = {
     "launcher.py", "config.py", "engine.py", "app_base.py",
     "etf_extractor.py", "pool_filter.py", "etf_weight_monitor.py",
     "trade_cal.py", "scheduler.py",   # scheduler 客户模式禁用但 import 链需要
+    "error_messages.py",              # app_base.py 依赖
 }
 # 排除的根目录 .py（即使在 ROOT_PY_INCLUDE 外也确认不要）
 ROOT_PY_EXCLUDE = {

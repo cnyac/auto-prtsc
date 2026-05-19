@@ -14,3 +14,4 @@ xfinlink>=0.2
 yfinance>=1.3
 exchange-calendars>=4.5    # trade_cal.py / 单只更新 hook（CLAUDE.md §9）
 filelock>=3.13             # a/update.py manifest 文件锁
+cachetools>=5.3            # app_base.py LRUCache
