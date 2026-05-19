@@ -89,10 +89,18 @@ input[type="range"]{accent-color:var(--primary)}
     </div>
   </div>
   <div class="flex items-center gap-4 text-sm" style="color:var(--on-surface-variant)">
-    <button id="btnSwitchReports" class="btn btn-outline" style="padding:6px 14px;display:none" title="切换到报告管理（Ctrl+2）">📁 报告管理</button>
+    <button id="btnSwitchOnboarding" class="btn btn-outline" style="padding:6px 12px;display:none" title="凭证配置（Ctrl+,）">⚙ 凭证</button>
+    <button id="btnSwitchReports" class="btn btn-outline" style="padding:6px 12px;display:none" title="切换到报告管理（Ctrl+2）">📁 报告管理</button>
     <span id="headerStatus">检查中...</span>
   </div>
 </nav>
+
+<!-- Sonetto 环境：未配 token 时的温和提示条 -->
+<div id="tokenMissingBar" style="display:none;position:fixed;top:64px;left:0;right:0;z-index:45;background:#fef3c7;color:#92400e;padding:8px 24px;border-bottom:1px solid #fde68a;font-size:13px;display:none;align-items:center;justify-content:center;gap:12px">
+  <span>⚠ 未配置 Tushare Token，匹配前的目标股票自动补齐会失败（匹配本身仍可用）。</span>
+  <button class="btn btn-outline" style="padding:4px 12px;border-color:#92400e;color:#92400e" onclick="window.api && window.api.mode && window.api.mode.switchToOnboarding()">立即配置</button>
+  <button class="btn btn-outline" style="padding:4px 8px;border-color:#92400e;color:#92400e" onclick="document.getElementById('tokenMissingBar').style.display='none'" title="本次会话不再提示">×</button>
+</div>
 
 <!-- Main Content -->
 <main class="max-w-5xl mx-auto px-6 py-8">
@@ -435,13 +443,27 @@ async function refreshEngineStatus() {
   } catch(e) { return null; }
 }
 
-// Sonetto Electron 环境检测：显示"报告管理"切换按钮
+// Sonetto Electron 环境检测：显示模式切换按钮 + 检查 token 状态
 (function setupSonettoBridge() {
   if (typeof window === 'undefined' || !window.api || !window.api.mode) return;
-  const btn = document.getElementById('btnSwitchReports');
-  if (btn) {
-    btn.style.display = 'inline-block';
-    btn.addEventListener('click', () => window.api.mode.switchToReports());
+  const btnReports = document.getElementById('btnSwitchReports');
+  if (btnReports) {
+    btnReports.style.display = 'inline-block';
+    btnReports.addEventListener('click', () => window.api.mode.switchToReports());
+  }
+  const btnObd = document.getElementById('btnSwitchOnboarding');
+  if (btnObd) {
+    btnObd.style.display = 'inline-block';
+    btnObd.addEventListener('click', () => window.api.mode.switchToOnboarding());
+  }
+  // 检查 token 未配置时显示提示条
+  if (window.api.setup && window.api.setup.status) {
+    window.api.setup.status().then(s => {
+      if (s && !s.hasToken) {
+        const bar = document.getElementById('tokenMissingBar');
+        if (bar) bar.style.display = 'flex';
+      }
+    }).catch(() => {});
   }
 })();
 

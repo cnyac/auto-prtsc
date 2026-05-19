@@ -125,7 +125,8 @@
     <!-- 完成 -->
     <div class="footer">
       <button class="primary" id="btn-start" disabled>开始使用</button>
-      <div class="note">两个步骤都打钩后，"开始使用"按钮才可点击。</div>
+      <div class="note" id="footer-note">数据包就绪后即可继续；Tushare Token 未填则跳过，匹配前自动补齐会失败但匹配本身仍可用。</div>
+      <div class="note" style="margin-top:6px">随时可在主菜单 <b>视图 → 凭证配置</b>（Ctrl+,）重新打开此页。</div>
     </div>
   </div>
 
@@ -152,6 +153,19 @@
     }
 
     let lastStatus = { dataReady: false, hasToken: false };
+    // 判断"设置模式" vs "首启模式"：通过查询当前 currentMode 检测，但更简单的是
+    // 通过 URL/hash 区分。这里用页面加载时一次性 await 现有状态：如果引擎已在
+    // 运行（Python 后端就绪），说明是从菜单进来的设置模式。
+    let isSettingsMode = false;
+
+    async function detectMode() {
+      // engine 在跑 → 设置模式（用户从菜单进来）
+      try {
+        if (window.api && window.api.backend && window.api.backend.isRunning) {
+          isSettingsMode = await window.api.backend.isRunning();
+        }
+      } catch (_) { isSettingsMode = false; }
+    }
 
     async function refresh() {
       if (!window.api || !window.api.setup) {
@@ -175,8 +189,29 @@
       setStepState('step-token', 'status-token', s.hasToken);
       if (s.envPath) $('env-path').textContent = s.envPath;
 
-      // 开始按钮
-      $('btn-start').disabled = !(s.dataReady && s.hasToken);
+      // 开始按钮：数据是硬要求（引擎起不来），token 可跳过
+      const btn = $('btn-start');
+      const sub = $('footer-note');
+      if (isSettingsMode) {
+        // 设置模式：始终可点，label = "保存并返回"
+        btn.disabled = false;
+        btn.textContent = '返回引擎';
+        sub.textContent = s.hasToken
+          ? '设置已生效，匹配前会自动补齐目标股票的最新数据。'
+          : 'Token 未配置时，匹配前的自动补齐会失败（匹配本身仍可用）。';
+      } else if (!s.dataReady) {
+        btn.disabled = true;
+        btn.textContent = '请先解压数据包';
+        sub.textContent = '数据包是引擎运行的硬性前提，必须先解压。';
+      } else if (!s.hasToken) {
+        btn.disabled = false;
+        btn.textContent = '暂时跳过 token →';
+        sub.textContent = 'Token 未填：匹配前的自动补齐会失败（匹配本身仍可用）。随时可回来配置。';
+      } else {
+        btn.disabled = false;
+        btn.textContent = '开始使用';
+        sub.textContent = '两步均已完成，点击进入引擎。';
+      }
     }
 
     $('btn-open-data').addEventListener('click', async () => {
@@ -210,12 +245,21 @@
     $('btn-start').addEventListener('click', async () => {
       if ($('btn-start').disabled) return;
       $('btn-start').disabled = true;
-      $('btn-start').textContent = '正在启动…';
-      await window.api.setup.complete();
+      if (isSettingsMode) {
+        // 设置模式：直接切回引擎，不重启 Python
+        await window.api.mode.switchToEngine();
+      } else {
+        // 首启模式：触发 bootBackend
+        $('btn-start').textContent = '正在启动…';
+        await window.api.setup.complete();
+      }
     });
 
     // 启动时检测一次
-    refresh();
+    (async () => {
+      await detectMode();
+      await refresh();
+    })();
   </script>
 </body>
 </html>

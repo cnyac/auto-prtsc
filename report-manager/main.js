@@ -180,6 +180,7 @@ function buildMenu() {
       submenu: [
         { label: '形态匹配', accelerator: 'CmdOrCtrl+1', click: () => loadEngineUI() },
         { label: '报告管理', accelerator: 'CmdOrCtrl+2', click: () => loadReportsUI() },
+        { label: '凭证配置', accelerator: 'CmdOrCtrl+,', click: () => loadOnboardingUI() },
         { type: 'separator' },
         { label: '重新加载', accelerator: 'CmdOrCtrl+R', role: 'reload' },
         { label: '强制重新加载', accelerator: 'CmdOrCtrl+Shift+R', role: 'forceReload' },
@@ -648,9 +649,10 @@ ipcMain.handle('pkg:cleanup', async (_e, tmpDir) => {
   try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch{}
 });
 
-// ── IPC: 模式切换（引擎 ↔ 报告管理）─────────────────────────────────────
+// ── IPC: 模式切换（引擎 ↔ 报告管理 ↔ 凭证配置）──────────────────────────
 ipcMain.handle('mode:switchToReports', async () => { loadReportsUI(); return { ok: true }; });
 ipcMain.handle('mode:switchToEngine', async () => { loadEngineUI(); return { ok: true }; });
+ipcMain.handle('mode:switchToOnboarding', async () => { loadOnboardingUI(); return { ok: true }; });
 ipcMain.handle('mode:current', async () => currentMode);
 
 // ── IPC: 后端状态查询 ──────────────────────────────────────────────────
@@ -659,6 +661,7 @@ ipcMain.handle('backend:openLog', async () => {
   const p = pyBackend.getLogPath();
   if (fs.existsSync(p)) shell.openPath(p);
 });
+ipcMain.handle('backend:isRunning', async () => pyBackend.isRunning());
 
 // ── IPC: 首启向导 ───────────────────────────────────────────────────────
 ipcMain.handle('setup:status', async () => checkSetup());

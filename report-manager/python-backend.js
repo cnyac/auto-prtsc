@@ -181,10 +181,15 @@ function stopPythonBackend() {
   });
 }
 
+function isRunning() {
+  return !!(pyProc && pyProc.exitCode === null);
+}
+
 module.exports = {
   startPythonBackend,
   waitForLauncherReady,
   stopPythonBackend,
+  isRunning,
   getPyRoot,
   getDataDir,
   getLogPath,
