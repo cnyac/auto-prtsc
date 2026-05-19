@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Sonetto 首启向导</title>
+  <style>
+    *,*::before,*::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%; background: #0a0a0a; color: #e8e8e8;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      user-select: none;
+    }
+    body { display: flex; align-items: center; justify-content: center; padding: 32px; }
+    .wrap { width: 100%; max-width: 720px; }
+    .brand { font-size: 24px; letter-spacing: 6px; font-weight: 300; margin-bottom: 6px; color: #b8a679; text-align: center; }
+    .sub { text-align: center; color: #666; font-size: 13px; margin-bottom: 32px; }
+
+    .step {
+      background: #131313; border: 1px solid #222; border-radius: 10px;
+      padding: 22px 26px; margin-bottom: 16px;
+      transition: border-color .2s;
+    }
+    .step.ok { border-color: #2d5a3a; }
+    .step.err { border-color: #5a2d2d; }
+    .step h3 {
+      font-size: 16px; font-weight: 600; margin-bottom: 6px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .step .status {
+      font-size: 18px; line-height: 1;
+      width: 22px; height: 22px; border-radius: 50%;
+      background: #222; color: #666;
+      display: inline-flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .step.ok .status { background: #1e3a26; color: #4ade80; }
+    .step.err .status { background: #3a1e1e; color: #f87171; }
+    .step p { font-size: 13px; color: #888; line-height: 1.7; margin-bottom: 12px; }
+    .step p code { background: #1a1a1a; padding: 2px 6px; border-radius: 3px; color: #b8a679; font-family: 'Consolas', monospace; font-size: 12px; user-select: text; }
+
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    button, input {
+      font-family: inherit; font-size: 13px;
+    }
+    button {
+      padding: 8px 16px; border-radius: 6px; border: 1px solid #333;
+      background: #1c1c1c; color: #e8e8e8; cursor: pointer;
+      transition: all .15s;
+    }
+    button:hover { background: #2a2a2a; border-color: #555; }
+    button.primary { background: #4a3a26; border-color: #806237; color: #ffd9a0; }
+    button.primary:hover { background: #5a4630; }
+    button.primary:disabled { background: #1c1c1c; color: #555; border-color: #2a2a2a; cursor: not-allowed; }
+
+    .input-group { margin-top: 12px; }
+    .input-group label { display: block; font-size: 12px; color: #aaa; margin-bottom: 4px; }
+    .input-group label .req { color: #f87171; margin-left: 4px; }
+    .input-group label .opt { color: #555; margin-left: 6px; font-size: 11px; }
+    .input-group input {
+      width: 100%; padding: 8px 12px; border: 1px solid #2a2a2a;
+      background: #0a0a0a; color: #e8e8e8; border-radius: 5px;
+      outline: none; user-select: text;
+    }
+    .input-group input:focus { border-color: #806237; }
+    .input-group .hint { font-size: 11px; color: #555; margin-top: 4px; line-height: 1.5; }
+
+    .footer {
+      margin-top: 28px; text-align: center;
+    }
+    .footer button { padding: 12px 32px; font-size: 15px; }
+    .footer .note { font-size: 11px; color: #444; margin-top: 12px; }
+
+    .toast {
+      position: fixed; top: 20px; right: 20px;
+      padding: 10px 16px; border-radius: 6px;
+      background: #1e3a26; color: #86efac;
+      border: 1px solid #2d5a3a;
+      font-size: 13px;
+      opacity: 0; transition: opacity .3s;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; }
+    .toast.err { background: #3a1e1e; color: #fca5a5; border-color: #5a2d2d; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand">SONETTO</div>
+    <div class="sub">首次启动 · 配置数据与凭证</div>
+
+    <!-- 步骤 1：数据包 -->
+    <div class="step" id="step-data">
+      <h3><span class="status" id="status-data">·</span>数据包</h3>
+      <p id="data-desc">检查中…</p>
+      <div class="row">
+        <button id="btn-open-data">打开 data 文件夹</button>
+        <button id="btn-recheck-data">重新检测</button>
+      </div>
+    </div>
+
+    <!-- 步骤 2：凭证 -->
+    <div class="step" id="step-token">
+      <h3><span class="status" id="status-token">·</span>Tushare Token</h3>
+      <p>用于匹配前自动补齐目标股票的最新数据；
+        填空将导致匹配结果停留在数据包打包日期。<br>
+        在 <code>https://tushare.pro</code> 注册账号 → 个人主页 → 接口Token 获取。</p>
+      <div class="input-group">
+        <label>TUSHARE_TOKEN<span class="req">*</span></label>
+        <input type="text" id="inp-tushare" autocomplete="off" spellcheck="false" placeholder="粘贴你的 Tushare token（64 位十六进制）">
+        <div class="hint">写入位置：<code id="env-path">检查中…</code></div>
+      </div>
+      <div class="input-group">
+        <label>XFINLINK_API_KEY<span class="opt">可选 · 美股备用源</span></label>
+        <input type="text" id="inp-xfinlink" autocomplete="off" spellcheck="false" placeholder="留空：仅用 yfinance">
+      </div>
+      <div class="input-group">
+        <label>FMP_API_KEY<span class="opt">可选 · 美股 ETF 成分</span></label>
+        <input type="text" id="inp-fmp" autocomplete="off" spellcheck="false" placeholder="留空：仅用 yfinance">
+      </div>
+      <div class="row" style="margin-top: 14px;">
+        <button id="btn-save-token">保存 Token</button>
+      </div>
+    </div>
+
+    <!-- 完成 -->
+    <div class="footer">
+      <button class="primary" id="btn-start" disabled>开始使用</button>
+      <div class="note">两个步骤都打钩后，"开始使用"按钮才可点击。</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const toast = (msg, err = false) => {
+      const t = $('toast');
+      t.textContent = msg;
+      t.className = 'toast show' + (err ? ' err' : '');
+      setTimeout(() => { t.className = 'toast' + (err ? ' err' : ''); }, 2400);
+    };
+
+    function setStepState(stepId, statusId, ok, descText) {
+      const step = $(stepId), status = $(statusId);
+      step.classList.remove('ok', 'err');
+      if (ok === true)  { step.classList.add('ok');  status.textContent = '✓'; }
+      else if (ok === false) { step.classList.add('err'); status.textContent = '✕'; }
+      else                  { status.textContent = '·'; }
+      if (descText !== undefined && stepId === 'step-data') {
+        $('data-desc').textContent = descText;
+      }
+    }
+
+    let lastStatus = { dataReady: false, hasToken: false };
+
+    async function refresh() {
+      if (!window.api || !window.api.setup) {
+        toast('Sonetto API 未注入', true);
+        return;
+      }
+      const s = await window.api.setup.status();
+      lastStatus = s;
+
+      // 数据状态
+      if (s.dataReady) {
+        setStepState('step-data', 'status-data', true,
+          `已检测到数据包（${s.dataDir || ''}）`);
+      } else {
+        const dir = s.dataDir || '(未知)';
+        setStepState('step-data', 'status-data', false,
+          `未检测到数据包。请把发给你的 7z 数据包整个解压到此目录：\n${dir}\n解压后这里应当存在 data_ready.tag 文件。`);
+      }
+
+      // Token 状态
+      setStepState('step-token', 'status-token', s.hasToken);
+      if (s.envPath) $('env-path').textContent = s.envPath;
+
+      // 开始按钮
+      $('btn-start').disabled = !(s.dataReady && s.hasToken);
+    }
+
+    $('btn-open-data').addEventListener('click', async () => {
+      await window.api.setup.openDataDir();
+      toast('已打开 data 文件夹，把数据包解压到此后回来点"重新检测"');
+    });
+
+    $('btn-recheck-data').addEventListener('click', refresh);
+
+    $('btn-save-token').addEventListener('click', async () => {
+      const tushare  = $('inp-tushare').value.trim();
+      const xfinlink = $('inp-xfinlink').value.trim();
+      const fmp      = $('inp-fmp').value.trim();
+      if (!tushare) {
+        toast('Tushare Token 必填', true);
+        return;
+      }
+      const r = await window.api.setup.saveToken({ tushare, xfinlink, fmp });
+      if (r.ok) {
+        toast('Token 已保存到 ' + r.envPath);
+        // 清空 token 输入框（避免被人偷看 + 保存后变状态由 refresh 决定）
+        $('inp-tushare').value = '';
+        $('inp-xfinlink').value = '';
+        $('inp-fmp').value = '';
+        await refresh();
+      } else {
+        toast('保存失败: ' + (r.error || '未知错误'), true);
+      }
+    });
+
+    $('btn-start').addEventListener('click', async () => {
+      if ($('btn-start').disabled) return;
+      $('btn-start').disabled = true;
+      $('btn-start').textContent = '正在启动…';
+      await window.api.setup.complete();
+    });
+
+    // 启动时检测一次
+    refresh();
+  </script>
+</body>
+</html>

@@ -59,6 +59,33 @@ function loadReportsUI() {
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
+function loadOnboardingUI() {
+  if (!mainWindow) return;
+  currentMode = 'onboarding';
+  mainWindow.loadFile(path.join(__dirname, 'renderer', 'onboarding.html'));
+}
+
+// ── 首启检测 ─────────────────────────────────────────────────────────────
+// 封装态：检查 <data>/data_ready.tag 与 %APPDATA%/Sonetto/.env 中 TUSHARE_TOKEN
+// dev 态：默认跳过（开发者已知数据/凭证齐全）；可设 SONETTO_FORCE_ONBOARDING=1 强测
+function checkSetup() {
+  const force = process.env.SONETTO_FORCE_ONBOARDING === '1';
+  if (!app.isPackaged && !force) {
+    return { dataReady: true, hasToken: true, forced: false };
+  }
+  const dataDir = pyBackend.getDataDir();
+  const dataReady = fs.existsSync(path.join(dataDir, 'data_ready.tag'));
+  const envPath = path.join(app.getPath('userData'), '.env');
+  let hasToken = false;
+  if (fs.existsSync(envPath)) {
+    try {
+      const content = fs.readFileSync(envPath, 'utf8');
+      hasToken = /^\s*TUSHARE_TOKEN=\S+/m.test(content);
+    } catch (_) {}
+  }
+  return { dataReady, hasToken, dataDir, envPath, forced: force };
+}
+
 // loading 页 IPC：主进程发送进度文案
 function sendLoadingMsg(text) {
   if (mainWindow && currentMode === 'loading') {
@@ -71,7 +98,19 @@ function sendLoadingErr(html) {
   }
 }
 
-async function bootBackendAndShowEngine() {
+async function bootBackendAndShowEngine(skipCheck = false) {
+  // 首启检测：data + token 任一缺失就走 onboarding，**不**启动 Python
+  // skipCheck=true：用户从 onboarding 点过"开始使用"，按钮启用本身已经隐含状态
+  // 都 ok，不再二次检查（避免 dev force 模式下死循环）
+  if (!skipCheck) {
+    const setup = checkSetup();
+    if (!setup.dataReady || !setup.hasToken) {
+      loadOnboardingUI();
+      return;
+    }
+  }
+  // 正常启动 backend
+  loadLoadingUI();
   sendLoadingMsg('正在启动 Python 服务…');
   const startRes = await pyBackend.startPythonBackend();
   if (!startRes.ok) {
@@ -619,4 +658,52 @@ ipcMain.handle('backend:logPath', async () => pyBackend.getLogPath());
 ipcMain.handle('backend:openLog', async () => {
   const p = pyBackend.getLogPath();
   if (fs.existsSync(p)) shell.openPath(p);
+});
+
+// ── IPC: 首启向导 ───────────────────────────────────────────────────────
+ipcMain.handle('setup:status', async () => checkSetup());
+
+ipcMain.handle('setup:openDataDir', async () => {
+  const dir = pyBackend.getDataDir();
+  fs.mkdirSync(dir, { recursive: true });
+  shell.openPath(dir);
+  return dir;
+});
+
+ipcMain.handle('setup:saveToken', async (_e, payload) => {
+  // payload: { tushare, xfinlink?, fmp? }
+  const envDir = app.getPath('userData');
+  fs.mkdirSync(envDir, { recursive: true });
+  const envPath = path.join(envDir, '.env');
+
+  // 保留 .env 中已有的其他键（如未来扩展），只覆盖三个 token
+  const existing = {};
+  if (fs.existsSync(envPath)) {
+    try {
+      for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+        const m = line.match(/^\s*([A-Z0-9_]+)=(.*)$/);
+        if (m) existing[m[1]] = m[2];
+      }
+    } catch (_) {}
+  }
+  if (payload && typeof payload.tushare === 'string')
+    existing.TUSHARE_TOKEN = payload.tushare.trim();
+  if (payload && typeof payload.xfinlink === 'string' && payload.xfinlink.trim())
+    existing.XFINLINK_API_KEY = payload.xfinlink.trim();
+  if (payload && typeof payload.fmp === 'string' && payload.fmp.trim())
+    existing.FMP_API_KEY = payload.fmp.trim();
+
+  const body = Object.entries(existing).map(([k, v]) => `${k}=${v}`).join('\n') + '\n';
+  try {
+    fs.writeFileSync(envPath, body, 'utf8');
+    return { ok: true, envPath };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// 用户在 onboarding 点"开始使用"（按钮启用即代表两步已 OK）
+ipcMain.handle('setup:complete', async () => {
+  bootBackendAndShowEngine(true);   // skipCheck：避免 dev force 模式死循环
+  return { ok: true };
 });

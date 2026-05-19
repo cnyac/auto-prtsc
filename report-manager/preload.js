@@ -60,4 +60,11 @@ contextBridge.exposeInMainWorld('api', {
       ipcRenderer.on('loading:err', (_e, html) => callback('err', html));
     },
   },
+  // 首启向导
+  setup: {
+    status:       ()        => ipcRenderer.invoke('setup:status'),
+    openDataDir:  ()        => ipcRenderer.invoke('setup:openDataDir'),
+    saveToken:    (payload) => ipcRenderer.invoke('setup:saveToken', payload),
+    complete:     ()        => ipcRenderer.invoke('setup:complete'),
+  },
 });
