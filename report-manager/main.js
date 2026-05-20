@@ -154,7 +154,9 @@ async function autoIngestEngineReports() {
       try { stat = fs.statSync(sourcePath); } catch (_) { continue; }
 
       const id = _nodeUid();
-      const managedPath = path.join(reportsDir, id + '.html');
+      // 用原始文件名作 managedPath（对用户更可读），已通过 existingFilenames 去重确保不冲突
+      const safeFile = file.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
+      const managedPath = path.join(reportsDir, safeFile);
       try {
         fs.copyFileSync(sourcePath, managedPath);
       } catch (e) {

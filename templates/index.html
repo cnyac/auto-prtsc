@@ -423,21 +423,32 @@ function switchTab(name) {
 
 // ========== 引擎状态（自动启动）==========
 let enginesStarted = false;
+let _enginesWereRunning = false;   // 曾经都运行过，用于崩溃检测
+let _restartCooldown = false;       // 防止重启请求刷屏
 
 async function refreshEngineStatus() {
   try {
     const r = await fetch('/api/status');
     const s = await r.json();
+    const aUp = s.A && s.A.running;
+    const usUp = s.US && s.US.running;
     document.getElementById('headerStatus').textContent =
-      'A: ' + (s.A && s.A.running ? '运行中' : '停止') +
-      ' | US: ' + (s.US && s.US.running ? '运行中' : '停止');
-    document.getElementById('bbA').innerHTML = '<span style="display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;background:' + (s.A && s.A.running ? '#22c55e' : '#555') + '"></span>A 股: ' + (s.A && s.A.running ? '运行中' : '停止');
-    document.getElementById('bbUS').innerHTML = '<span style="display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;background:' + (s.US && s.US.running ? '#22c55e' : '#555') + '"></span>美股: ' + (s.US && s.US.running ? '运行中' : '停止');
+      'A: ' + (aUp ? '运行中' : '停止') + ' | US: ' + (usUp ? '运行中' : '停止');
+    document.getElementById('bbA').innerHTML = '<span style="display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;background:' + (aUp ? '#22c55e' : '#555') + '"></span>A 股: ' + (aUp ? '运行中' : '停止');
+    document.getElementById('bbUS').innerHTML = '<span style="display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;background:' + (usUp ? '#22c55e' : '#555') + '"></span>美股: ' + (usUp ? '运行中' : '停止');
     // 客户模式（READONLY）：隐藏数据管理 Tab 与全市场更新按钮
     if (s.readonly) {
       document.body.classList.add('readonly-mode');
       const tabData = document.getElementById('tab-data');
       if (tabData) tabData.style.display = 'none';
+    }
+    // 崩溃自动重启：曾经都运行过 → 现在都停了 → 触发一次重启（带冷却避免刷屏）
+    if (aUp && usUp) _enginesWereRunning = true;
+    if (_enginesWereRunning && !aUp && !usUp && !_restartCooldown) {
+      _restartCooldown = true;
+      console.log('[autoRestart] engines stopped unexpectedly, restarting...');
+      fetch('/api/start/all', {method:'POST'}).catch(()=>{});
+      setTimeout(() => { _restartCooldown = false; }, 30000);  // 30s 冷却
     }
     return s;
   } catch(e) { return null; }
