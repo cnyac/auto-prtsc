@@ -913,7 +913,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
     <div id="dlg-pkg-import-info" style="color:#cbd5e1;font-size:13px;line-height:1.7;margin-bottom:14px;padding:12px;background:#0e1c33;border-radius:6px;border:1px solid #1e3a5f;"></div>
     <div style="color:#94a3b8;font-size:12px;line-height:1.7;">
       请选择导入方式：<br>
-      <span style="color:#4ade80;font-weight:600;">A. 新增分组</span>：所有内容合并到一个新建的分组，与本地完全独立。<br>
+      <span style="color:#4ade80;font-weight:600;">A. 新增导入</span>：保留包内原有分组结构，全新 ID 与本地完全独立。<br>
       <span style="color:#fbbf24;font-weight:600;">B. 增量导入</span>：仅添加本地不存在的栏目和报告（按 sourcePath / id 比对）。<br>
       <span style="color:#f87171;font-weight:600;">C. 覆盖导入</span>：清空本地所有栏目和报告，替换为包内内容。<strong>原 catalog 自动备份</strong>。
     </div>
@@ -921,7 +921,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
   <div class="dlg-footer" style="flex-wrap:wrap;gap:6px;">
     <button class="btn-secondary" onclick="document.getElementById('dlg-pkg-import').close()">取消</button>
     <div style="flex:1;"></div>
-    <button class="btn-primary" onclick="confirmPkgImport('newGroup')">A. 新增分组</button>
+    <button class="btn-primary" onclick="confirmPkgImport('newGroup')">A. 新增导入</button>
     <button class="btn-primary" onclick="confirmPkgImport('incremental')" style="background:#a16207;">B. 增量</button>
     <button class="btn-danger" onclick="confirmPkgImport('overwrite')">C. 覆盖</button>
   </div>
@@ -1702,17 +1702,32 @@ async function _planOverwriteImport(ctx) {
 function _planNewGroupImport(ctx) {
   const m = ctx.manifest;
   const fname = (ctx.sourcePath || '').split(/[/\\]/).pop().replace(/\.rpkg$/i, '');
-  const newGroupId = uid();
-  const maxOrder = (S.catalog.categoryGroups || []).reduce((mx, g) => Math.max(mx, g.order), -1);
-  const addCategoryGroups = [{ id: newGroupId, name: `📦 ${fname || '导入'}`, order: maxOrder + 1, collapsed: false }];
 
-  // id 重映射避免与本地冲突
+  // 为包内每个分组创建新分组（全新 ID，不与本地合并，名称原样保留）
+  const groupIdMap = {};
+  const addCategoryGroups = [];
+  let groupOrder = (S.catalog.categoryGroups || []).reduce((mx, g) => Math.max(mx, g.order), -1) + 1;
+  for (const g of ((m.catalog && m.catalog.categoryGroups) || [])) {
+    const newGid = uid();
+    groupIdMap[g.id] = newGid;
+    addCategoryGroups.push({ id: newGid, name: g.name, order: groupOrder++, collapsed: false });
+  }
+  // 如果包内有未归组的栏目，创建一个兜底分组（用包文件名命名）
+  const hasUngrouped = ((m.catalog && m.catalog.categories) || []).some(c => !c.groupId);
+  let fallbackGroupId = null;
+  if (hasUngrouped) {
+    fallbackGroupId = uid();
+    addCategoryGroups.push({ id: fallbackGroupId, name: `📦 ${fname || '导入'}`, order: groupOrder++, collapsed: false });
+  }
+
+  // 栏目：id 重映射，保留包内原分组归属
   const idMap = {}, catIdMap = {};
   const addCategories = [];
   let catOrder = (S.catalog.categories || []).reduce((mx, c) => Math.max(mx, c.order), -1) + 1;
   for (const c of ((m.catalog && m.catalog.categories) || [])) {
     const newCid = uid();
     catIdMap[c.id] = newCid;
+    const newGroupId = c.groupId ? (groupIdMap[c.groupId] || fallbackGroupId) : fallbackGroupId;
     addCategories.push({ id: newCid, name: c.name, order: catOrder++, groupId: newGroupId });
   }
   const newReports = {};
