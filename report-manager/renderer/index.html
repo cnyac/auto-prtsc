@@ -725,6 +725,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
       <div class="content-header">
         <h2 id="tl-cat-title">栏目名称</h2>
         <div class="header-actions">
+          <button class="btn-secondary" id="btn-save-all-unsaved" onclick="saveAllUnsaved()" style="display:none" title="一次性覆盖保存当前栏目所有有未保存修改的报告">⬆ 一键保存</button>
           <button class="btn-secondary" onclick="api.fs.openReportsDir()" title="在 Explorer 中打开报告库文件夹">📁 打开文件夹</button>
           <button class="btn-secondary" onclick="importFromFolders()" id="btn-import-folder">从来源文件夹导入</button>
           <button class="btn-primary" onclick="importFiles()">＋ 导入报告文件</button>
@@ -2605,6 +2606,14 @@ function renderTimeline(catId) {
     .filter(r => isOrphan ? getReportCats(r).length === 0 : getReportCats(r).includes(catId))
     .sort((a,b) => (b.date||'').localeCompare(a.date||''));
 
+  // 有未保存修改时显示"一键保存"按钮
+  const unsavedCount = reports.filter(r => r.edits && r.edits.deletedMatchIndices && r.edits.deletedMatchIndices.length > 0).length;
+  const saveAllBtn = document.getElementById('btn-save-all-unsaved');
+  if (saveAllBtn) {
+    saveAllBtn.style.display = unsavedCount > 0 ? 'inline-block' : 'none';
+    saveAllBtn.title = `一键保存：覆盖保存当前栏目 ${unsavedCount} 份有未保存修改的报告`;
+  }
+
   const body = document.getElementById('timeline-body');
 
   if (!reports.length) {
@@ -3506,6 +3515,61 @@ async function overwriteReport() {
   updateSaveBtn();
   renderSidebar();
   toast('已覆盖保存', 'ok');
+}
+
+// ── 一键保存：覆盖保存当前栏目所有有未保存修改的报告 ─────────────────────────
+async function saveAllUnsaved() {
+  if (!S.selectedCatId) return;
+  const isOrphan = S.selectedCatId === ORPHAN_CAT_ID;
+  const catReports = Object.values(S.catalog.reports || {})
+    .filter(r => isOrphan ? getReportCats(r).length === 0 : getReportCats(r).includes(S.selectedCatId));
+  const todo = catReports.filter(r => r.edits && r.edits.deletedMatchIndices && r.edits.deletedMatchIndices.length > 0);
+  if (todo.length === 0) { toast('当前栏目没有未保存的修改', 'info'); return; }
+
+  const ok = await confirm(
+    '一键保存',
+    `将对当前栏目 ${todo.length} 份有修改的报告执行覆盖保存。\n此操作不可通过磁盘还原，请确认。`,
+    '全部保存'
+  );
+  if (!ok) return;
+
+  snapshotCatalog();
+  let done = 0, failed = 0;
+  for (const r of todo) {
+    const writePath = getReportPath(r);
+    if (!writePath) { failed++; continue; }
+    const res = await api.fs.readFile(writePath);
+    if (!res.ok) { failed++; continue; }
+    const data = extractDataFromHtml(res.content);
+    if (!data) { failed++; continue; }
+    const deletedSet = new Set(r.edits.deletedMatchIndices);
+    const newData = buildModifiedData(data, deletedSet);
+    const newHtml = rebuildHtml(res.content, newData);
+    if (!newHtml) { failed++; continue; }
+    const writeRes = await api.fs.writeFile(writePath, newHtml);
+    if (!writeRes.ok) { failed++; continue; }
+
+    // 更新 catalog 条目（与 overwriteReport 保持一致）
+    const remap = buildIndexRemap(data.matches.length, deletedSet);
+    if (r.edits.matchClassifications) {
+      const newCls = {};
+      Object.entries(r.edits.matchClassifications).forEach(([k, c]) => {
+        const ni = remap[parseInt(k)];
+        if (ni !== undefined) newCls[ni] = c;
+      });
+      r.edits.matchClassifications = newCls;
+    }
+    if (Array.isArray(r.edits.matchOrder)) {
+      r.edits.matchOrder = r.edits.matchOrder.map(i => remap[i]).filter(i => i !== undefined);
+    }
+    r.edits.deletedMatchIndices = [];
+    r.syncStatus = 'synced';
+    done++;
+  }
+
+  await saveCatalog();
+  renderTimeline(S.selectedCatId);
+  toast(failed > 0 ? `已保存 ${done} 份，${failed} 份失败` : `已覆盖保存 ${done} 份报告`, failed > 0 ? 'err' : 'ok');
 }
 
 // ══════════════════════════════════════════════════════════════════════════

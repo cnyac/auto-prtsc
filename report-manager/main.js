@@ -395,7 +395,13 @@ function migrateLegacyUserDataIfNeeded() {
   try {
     const newDir = app.getPath('userData');
     const newCatalog = path.join(newDir, 'report_catalog.json');
-    if (fs.existsSync(newCatalog)) return;  // 新目录已有数据，幂等返回
+    // 幂等：新目录已有实质性报告数据则跳过（空 catalog 不算，可能是首次启动自动创建的）
+    if (fs.existsSync(newCatalog)) {
+      try {
+        const existing = JSON.parse(fs.readFileSync(newCatalog, 'utf8'));
+        if (Object.keys(existing.reports || {}).length > 0) return;
+      } catch (_) { return; }
+    }
 
     const appData = app.getPath('appData');
     for (const candidate of LEGACY_DIR_CANDIDATES) {
@@ -419,6 +425,27 @@ function migrateLegacyUserDataIfNeeded() {
           }
         }
       } catch (_) {}
+
+      // 迁移后：更新 catalog 内 managedPath，旧目录前缀 → 新目录（物理文件已复制）
+      const newReportsDir = path.join(newDir, 'reports');
+      if (fs.existsSync(newCatalog)) {
+        try {
+          const cat = JSON.parse(fs.readFileSync(newCatalog, 'utf8'));
+          let changed = false;
+          for (const r of Object.values(cat.reports || {})) {
+            if (r.managedPath) {
+              const updated = path.join(newReportsDir, path.basename(r.managedPath));
+              if (r.managedPath !== updated) { r.managedPath = updated; changed = true; }
+            }
+          }
+          if (changed) {
+            fs.writeFileSync(newCatalog, JSON.stringify(cat, null, 2), 'utf8');
+            console.log('[Sonetto] updated managedPath entries in migrated catalog');
+          }
+        } catch (e) {
+          console.error('[Sonetto] update managedPath failed:', e);
+        }
+      }
 
       console.log('[Sonetto] migrated user data from', legacyDir, '→', newDir);
 
