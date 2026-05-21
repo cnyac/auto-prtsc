@@ -65,9 +65,10 @@ contextBridge.exposeInMainWorld('api', {
   },
   // 首启向导
   setup: {
-    status:       ()        => ipcRenderer.invoke('setup:status'),
-    openDataDir:  ()        => ipcRenderer.invoke('setup:openDataDir'),
-    saveToken:    (payload) => ipcRenderer.invoke('setup:saveToken', payload),
-    complete:     ()        => ipcRenderer.invoke('setup:complete'),
+    status:        ()        => ipcRenderer.invoke('setup:status'),
+    openDataDir:   ()        => ipcRenderer.invoke('setup:openDataDir'),
+    chooseDataDir: ()        => ipcRenderer.invoke('setup:chooseDataDir'),
+    saveToken:     (payload) => ipcRenderer.invoke('setup:saveToken', payload),
+    complete:      ()        => ipcRenderer.invoke('setup:complete'),
   },
 });

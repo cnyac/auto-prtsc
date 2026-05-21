@@ -843,6 +843,18 @@ ipcMain.handle('setup:openDataDir', async () => {
   return dir;
 });
 
+ipcMain.handle('setup:chooseDataDir', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: '选择数据目录',
+    properties: ['openDirectory', 'createDirectory'],
+    defaultPath: pyBackend.getDataDir(),
+  });
+  if (result.canceled || !result.filePaths.length) return { canceled: true };
+  const chosen = result.filePaths[0];
+  pyBackend.setDataDir(chosen);
+  return { canceled: false, dataDir: chosen };
+});
+
 ipcMain.handle('setup:saveToken', async (_e, payload) => {
   // payload: { tushare, xfinlink?, fmp? }
   const envDir = app.getPath('userData');

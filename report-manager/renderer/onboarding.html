@@ -93,7 +93,8 @@
       <h3><span class="status" id="status-data">·</span>数据包</h3>
       <p id="data-desc">检查中…</p>
       <div class="row">
-        <button id="btn-open-data">打开 data 文件夹</button>
+        <button id="btn-choose-data">更改目录…</button>
+        <button id="btn-open-data">打开文件夹</button>
         <button id="btn-recheck-data">重新检测</button>
       </div>
     </div>
@@ -213,6 +214,14 @@
         sub.textContent = '两步均已完成，点击进入引擎。';
       }
     }
+
+    $('btn-choose-data').addEventListener('click', async () => {
+      const r = await window.api.setup.chooseDataDir();
+      if (!r.canceled) {
+        toast('数据目录已更改为：' + r.dataDir);
+        await refresh();
+      }
+    });
 
     $('btn-open-data').addEventListener('click', async () => {
       await window.api.setup.openDataDir();

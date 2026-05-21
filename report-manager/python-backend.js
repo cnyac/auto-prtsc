@@ -29,12 +29,32 @@ function getPyExe() {
   return 'python';
 }
 
+// 持久化配置文件：%APPDATA%\Sonetto\config.json
+function _getConfigPath() {
+  return path.join(app.getPath('userData'), 'config.json');
+}
+function _readConfig() {
+  try { return JSON.parse(fs.readFileSync(_getConfigPath(), 'utf8')); } catch (_) { return {}; }
+}
+
 function getDataDir() {
   // dev/测试 escape hatch：SONETTO_DATA_DIR_OVERRIDE 可指定任意目录
   if (process.env.SONETTO_DATA_DIR_OVERRIDE) return process.env.SONETTO_DATA_DIR_OVERRIDE;
-  // 封装态：%APPDATA%\Sonetto\data\（卸载/升级都不动；userData 默认保留）
-  // dev 态：项目根（DATA_DIR 在 dev 态 = INSTALL_DIR = 项目根）
-  return app.isPackaged ? path.join(app.getPath('userData'), 'data') : getPyRoot();
+  if (app.isPackaged) {
+    // 优先读用户保存的配置；否则默认跟随安装目录（不限 C 盘）
+    const cfg = _readConfig();
+    return cfg.dataDir || path.join(getPyRoot(), 'data');
+  }
+  return getPyRoot();   // dev 态不变
+}
+
+// 保存用户选择的数据目录到持久化配置
+function setDataDir(newPath) {
+  const cfgPath = _getConfigPath();
+  const cfg = _readConfig();
+  cfg.dataDir = newPath;
+  fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
+  fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2), 'utf8');
 }
 
 function getUserDataDir() {
@@ -193,5 +213,6 @@ module.exports = {
   isRunning,
   getPyRoot,
   getDataDir,
+  setDataDir,
   getLogPath,
 };
