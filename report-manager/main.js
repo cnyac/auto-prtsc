@@ -37,6 +37,7 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
+  mainWindow.maximize();
   // 先显示 loading 页，后台 spawn Python + waitForReady
   loadLoadingUI();
 }
