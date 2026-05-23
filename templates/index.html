@@ -88,58 +88,69 @@ input[type="range"]{accent-color:var(--primary)}
       <button class="tab-btn" onclick="switchTab('reports')" id="tab-reports">报告库</button>
     </div>
   </div>
-  <div class="flex items-center gap-4 text-sm" style="color:var(--on-surface-variant)" id="headerStatus">
-    检查中...
+  <div class="flex items-center gap-4 text-sm" style="color:var(--on-surface-variant)">
+    <button id="btnSwitchOnboarding" class="btn btn-outline" style="padding:6px 12px;display:none" title="凭证配置（Ctrl+,）">⚙ 凭证</button>
+    <button id="btnSwitchReports" class="btn btn-outline" style="padding:6px 12px;display:none" title="切换到报告管理（Ctrl+2）">📁 报告管理</button>
+    <span id="headerStatus">检查中...</span>
   </div>
 </nav>
 
+<!-- Sonetto 环境：未配 token 时的温和提示条 -->
+<div id="tokenMissingBar" style="display:none;position:fixed;top:64px;left:0;right:0;z-index:45;background:#fef3c7;color:#92400e;padding:8px 24px;border-bottom:1px solid #fde68a;font-size:13px;display:none;align-items:center;justify-content:center;gap:12px">
+  <span>⚠ 未配置 Tushare Token，匹配前的目标股票自动补齐会失败（匹配本身仍可用）。</span>
+  <button class="btn btn-outline" style="padding:4px 12px;border-color:#92400e;color:#92400e" onclick="window.api && window.api.mode && window.api.mode.switchToOnboarding()">立即配置</button>
+  <button class="btn btn-outline" style="padding:4px 8px;border-color:#92400e;color:#92400e" onclick="document.getElementById('tokenMissingBar').style.display='none'" title="本次会话不再提示">×</button>
+</div>
+
 <!-- Main Content -->
-<main class="max-w-5xl mx-auto px-6 py-8">
+<main class="max-w-7xl mx-auto px-6 py-8">
 <!-- ===== 选股建池 ===== -->
 <section class="panel active" id="panel-pool">
   <div class="mb-8">
     <h1 class="text-3xl mb-2" style="font-family:'STZhongsong','华文中宋',serif">选股建池</h1>
     <p class="text-base" style="color:var(--on-surface-variant)">管理自定义股票池，从 ETF 成分股快速提取目标标的。</p>
   </div>
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-    <!-- 左侧：股票池管理 -->
-    <div class="lg:col-span-1">
-      <div class="card">
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold" style="color:var(--on-surface)">股票池管理</h3>
-          <div class="market-seg">
-            <button class="active" onclick="setPoolMarket('A',this)">A 股</button>
-            <button onclick="setPoolMarket('US',this)">美股</button>
-          </div>
-        </div>
-        <!-- 搜索 -->
-        <div class="search-wrap mb-4">
-          <input type="text" id="poolSearch" placeholder="搜索并添加股票..." autocomplete="off" style="width:100%">
-          <div class="search-dropdown" id="poolSearchDropdown"></div>
-        </div>
-        <!-- 池 chip 列表 -->
-        <div class="mb-4">
-          <div class="text-xs mb-2" style="color:var(--on-surface-variant)">当前池内标的 (<span id="poolCount">0</span>)</div>
-          <div class="flex flex-wrap gap-2 max-h-48 overflow-y-auto p-2 rounded-lg border" style="background:var(--surface-container-low);border-color:var(--outline-variant)" id="poolChips">
-            <span style="color:var(--on-surface-variant);font-size:13px">加载中...</span>
-          </div>
-        </div>
-        <!-- 批量导入 -->
-        <div class="mb-4">
-          <div class="text-xs mb-2" style="color:var(--on-surface-variant)">批量导入（每行一个代码）</div>
-          <textarea id="batchAddInput" class="font-code" style="width:100%;height:80px;padding:10px;border:1px solid var(--outline-variant);border-radius:6px;font-size:13px;resize:vertical;font-family:inherit;background:#fff" placeholder="000001&#10;600519&#10;300750"></textarea>
-        </div>
-        <div class="flex gap-3">
-          <button class="btn btn-primary flex-1" onclick="batchAddToPool()">&#10003; 确认导入</button>
-          <button class="btn btn-outline" onclick="clearPool()" style="border-color:#ef4444;color:#ef4444">&#128465; 清空</button>
-        </div>
-
+  <!-- 股票池管理（全宽） -->
+  <div class="card mb-6">
+    <!-- 标题行 -->
+    <div class="flex flex-wrap items-center gap-4 mb-4">
+      <h3 class="text-lg font-bold" style="color:var(--on-surface)">股票池管理</h3>
+      <div class="market-seg">
+        <button class="active" onclick="setPoolMarket('A',this)">A 股</button>
+        <button onclick="setPoolMarket('US',this)">美股</button>
+      </div>
+      <span class="text-sm" style="color:var(--on-surface-variant)">共 <strong id="poolCount">0</strong> 只</span>
+    </div>
+    <!-- 搜索添加 -->
+    <div class="search-wrap mb-4">
+      <input type="text" id="poolSearch" placeholder="搜索并添加股票..." autocomplete="off" style="width:100%">
+      <div class="search-dropdown" id="poolSearchDropdown"></div>
+    </div>
+    <!-- 过滤 + 批量操作栏 -->
+    <div class="flex flex-wrap items-center gap-3 mb-3">
+      <input type="text" id="poolFilterInput" placeholder="🔍 过滤池内标的（代码 / 名称）..." autocomplete="off" oninput="renderPoolGrid()" style="flex:1;min-width:180px">
+      <span class="text-sm" style="color:var(--on-surface-variant)">已选 <strong id="poolSelectedCount">0</strong> 只</span>
+      <button id="poolDeleteBtn" class="btn btn-danger" onclick="deleteSelectedPoolStocks()" style="display:none;font-size:13px;padding:6px 14px">&#128465; 删除选中</button>
+      <button class="btn btn-outline" onclick="clearPool()" style="border-color:#ef4444;color:#ef4444;font-size:13px;padding:6px 14px">清空全部</button>
+    </div>
+    <!-- 三列网格 -->
+    <div id="poolGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;max-height:360px;overflow-y:auto;border:1px solid var(--outline-variant);border-radius:8px;padding:8px;background:var(--surface-container-low)">
+      <span style="color:var(--on-surface-variant);font-size:13px;grid-column:span 3">加载中...</span>
+    </div>
+    <div id="poolOverflow" style="display:none;font-size:12px;color:var(--on-surface-variant);margin-top:6px;padding-left:4px"></div>
+    <!-- 批量导入 -->
+    <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--outline-variant)">
+      <div class="text-xs mb-2" style="color:var(--on-surface-variant)">批量导入（每行一个代码）</div>
+      <div class="flex gap-3 items-start">
+        <textarea id="batchAddInput" class="font-code" style="flex:1;height:60px;padding:8px 10px;border:1px solid var(--outline-variant);border-radius:6px;font-size:13px;resize:vertical;font-family:inherit;background:#fff" placeholder="000001&#10;600519&#10;300750"></textarea>
+        <button class="btn btn-primary" onclick="batchAddToPool()" style="white-space:nowrap">&#10003; 确认导入</button>
       </div>
     </div>
-    <!-- 右侧：ETF 成分股提取 -->
-    <div class="lg:col-span-2">
-      <div class="card">
-        <h3 class="text-lg font-bold mb-4" style="color:var(--on-surface)">ETF 成分股提取</h3>
+  </div>
+
+  <!-- ETF 成分股提取（全宽，在下方） -->
+  <div class="card mb-6">
+    <h3 class="text-lg font-bold mb-4" style="color:var(--on-surface)">ETF 成分股提取</h3>
         <div class="flex flex-col md:flex-row gap-3 mb-4">
           <div class="search-wrap flex-1">
             <input type="text" id="etfSearch" placeholder="输入 ETF 代码或名称..." autocomplete="off" style="width:100%">
@@ -182,9 +193,6 @@ input[type="range"]{accent-color:var(--primary)}
           <div class="text-xs mb-3 uppercase tracking-wider" style="color:var(--on-surface-variant)">导入记录</div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" id="etfSourcesList"></div>
         </div>
-
-      </div>
-    </div>
   </div>
 </section>
 
@@ -210,15 +218,15 @@ input[type="range"]{accent-color:var(--primary)}
   <!-- 参数 -->
   <div class="card mb-6">
     <label class="block text-sm mb-4" style="color:var(--on-surface-variant)">匹配长度范围（交易日）</label>
-    <div class="slider-group mb-4">
-      <label>Min</label>
-      <input type="range" id="lenMin" min="5" max="150" value="9" style="flex:1">
-      <span class="val" id="lenMinVal">9</span>
-    </div>
-    <div class="slider-group mb-6">
-      <label>Max</label>
-      <input type="range" id="lenMax" min="5" max="150" value="12" style="flex:1">
-      <span class="val" id="lenMaxVal">12</span>
+    <div class="grid grid-cols-2 gap-4 mb-6">
+      <div>
+        <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">最小长度</label>
+        <input type="number" id="lenMin" min="5" max="150" value="9" style="width:100%">
+      </div>
+      <div>
+        <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">最大长度</label>
+        <input type="number" id="lenMax" min="5" max="150" value="12" style="width:100%">
+      </div>
     </div>
     <div style="display:flex;gap:20px;align-items:center;margin-bottom:16px;font-size:14px">
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
@@ -247,6 +255,11 @@ input[type="range"]{accent-color:var(--primary)}
   <div class="card" id="runResult" style="display:none">
     <div id="runMsg" class="mb-3 text-sm"></div>
     <a id="runLink" target="_blank" class="btn btn-primary" style="display:none">&#128202; 查看报告</a>
+  </div>
+  <!-- 日志 -->
+  <div style="margin-top:10px">
+    <button class="btn btn-outline" id="matchLogBtn" onclick="toggleMatchLog()" style="font-size:12px;padding:6px 12px;display:none">▶ 运行日志</button>
+    <div class="log-viewer" id="matchLog" style="margin-top:6px;max-height:180px"></div>
   </div>
 </section>
 
@@ -316,6 +329,11 @@ input[type="range"]{accent-color:var(--primary)}
   <div class="card" id="semiResult" style="display:none">
     <div id="semiMsg" class="mb-3 text-sm"></div>
     <a id="semiLink" target="_blank" class="btn btn-primary" style="display:none">&#128202; 查看报告</a>
+  </div>
+  <!-- 日志 -->
+  <div style="margin-top:10px">
+    <button class="btn btn-outline" id="semiLogBtn" onclick="toggleSemiLog()" style="font-size:12px;padding:6px 12px;display:none">▶ 运行日志</button>
+    <div class="log-viewer" id="semiLog" style="margin-top:6px;max-height:180px"></div>
   </div>
 </section>
 
@@ -414,19 +432,70 @@ function switchTab(name) {
 
 // ========== 引擎状态（自动启动）==========
 let enginesStarted = false;
+let _enginesWereRunning = false;   // 曾经都运行过，用于崩溃检测
+let _restartCooldown = false;       // 防止重启请求刷屏
 
 async function refreshEngineStatus() {
   try {
     const r = await fetch('/api/status');
     const s = await r.json();
+    const aUp = s.A && s.A.running;
+    const usUp = s.US && s.US.running;
     document.getElementById('headerStatus').textContent =
-      'A: ' + (s.A && s.A.running ? '运行中' : '停止') +
-      ' | US: ' + (s.US && s.US.running ? '运行中' : '停止');
-    document.getElementById('bbA').innerHTML = '<span style="display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;background:' + (s.A && s.A.running ? '#22c55e' : '#555') + '"></span>A 股: ' + (s.A && s.A.running ? '运行中' : '停止');
-    document.getElementById('bbUS').innerHTML = '<span style="display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;background:' + (s.US && s.US.running ? '#22c55e' : '#555') + '"></span>美股: ' + (s.US && s.US.running ? '运行中' : '停止');
+      'A: ' + (aUp ? '运行中' : '停止') + ' | US: ' + (usUp ? '运行中' : '停止');
+    document.getElementById('bbA').innerHTML = '<span style="display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;background:' + (aUp ? '#22c55e' : '#555') + '"></span>A 股: ' + (aUp ? '运行中' : '停止');
+    document.getElementById('bbUS').innerHTML = '<span style="display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;background:' + (usUp ? '#22c55e' : '#555') + '"></span>美股: ' + (usUp ? '运行中' : '停止');
+    // 客户模式（READONLY）：隐藏数据管理 Tab 与全市场更新按钮
+    if (s.readonly) {
+      document.body.classList.add('readonly-mode');
+      const tabData = document.getElementById('tab-data');
+      if (tabData) tabData.style.display = 'none';
+    }
+    // 崩溃自动重启：曾经都运行过 → 现在都停了 → 触发一次重启（带冷却避免刷屏）
+    if (aUp && usUp) _enginesWereRunning = true;
+    if (_enginesWereRunning && !aUp && !usUp && !_restartCooldown) {
+      _restartCooldown = true;
+      console.log('[autoRestart] engines stopped unexpectedly, restarting...');
+      fetch('/api/start/all', {method:'POST'}).catch(()=>{});
+      setTimeout(() => { _restartCooldown = false; }, 30000);  // 30s 冷却
+    }
     return s;
   } catch(e) { return null; }
 }
+
+// Sonetto Electron 环境检测：显示模式切换按钮 + 检查 token 状态
+(function setupSonettoBridge() {
+  if (typeof window === 'undefined' || !window.api || !window.api.mode) return;
+  const btnReports = document.getElementById('btnSwitchReports');
+  if (btnReports) {
+    btnReports.style.display = 'inline-block';
+    btnReports.addEventListener('click', () => window.api.mode.switchToReports());
+  }
+  const btnObd = document.getElementById('btnSwitchOnboarding');
+  if (btnObd) {
+    btnObd.style.display = 'inline-block';
+    btnObd.addEventListener('click', () => window.api.mode.switchToOnboarding());
+  }
+  // 封装态：隐藏引擎端的"查看报告"链接，引导用户去报告管理查看
+  ['runLink', 'semiLink'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  });
+  // 封装态：隐藏报告库 Tab（由 Sonetto 报告管理替代）
+  const tabReports = document.getElementById('tab-reports');
+  if (tabReports) tabReports.style.display = 'none';
+  const panelReports = document.getElementById('panel-reports');
+  if (panelReports) panelReports.style.display = 'none';
+  // 检查 token 未配置时显示提示条
+  if (window.api.setup && window.api.setup.status) {
+    window.api.setup.status().then(s => {
+      if (s && !s.hasToken) {
+        const bar = document.getElementById('tokenMissingBar');
+        if (bar) bar.style.display = 'flex';
+      }
+    }).catch(() => {});
+  }
+})();
 
 async function autoStart() {
   if (enginesStarted) return;
@@ -460,29 +529,85 @@ function setPoolMarket(mkt, btn) {
   document.getElementById('etfResult').style.display = 'none';
   document.getElementById('etfNotice').style.display = 'none';
   etfStocks = [];
+  poolSelectedCodes.clear();
+  document.getElementById('poolSelectedCount').textContent = '0';
+  document.getElementById('poolDeleteBtn').style.display = 'none';
+  document.getElementById('poolFilterInput').value = '';
   loadPoolData();
 }
 
 // ---- 股票池管理 ----
+let poolAllStocks = [];
+let poolSelectedCodes = new Set();
+
 async function loadPoolData() {
   try {
     const r = await fetch('/api/proxy/' + poolMarket + '/api/pool');
     const pool = await r.json();
-    const stocks = pool.stocks || [];
-    document.getElementById('poolCount').textContent = stocks.length;
-    const chips = document.getElementById('poolChips');
-    if (stocks.length === 0) {
-      chips.innerHTML = '<span style="color:var(--on-surface-variant);font-size:13px">暂无标的，请搜索添加</span>';
-    } else {
-      chips.innerHTML = stocks.map(s =>
-        '<span style="display:inline-flex;align-items:center;gap:4px;background:#e6e2de;color:#1c1b19;padding:4px 10px;border-radius:20px;font-size:13px">' +
-          '<span class="font-num">' + s.code + '</span>' +
-          (s.name ? ' <span style="color:#484644;font-size:12px">' + s.name + '</span>' : '') +
-          '<span style="cursor:pointer;color:#ba1a1a;font-size:16px;line-height:1" onclick="removeFromPool(\'' + s.code + '\')">&times;</span>' +
-        '</span>'
-      ).join('');
-    }
+    poolAllStocks = pool.stocks || [];
+    renderPoolGrid();
   } catch(e) {}
+}
+
+function renderPoolGrid() {
+  const filter = (document.getElementById('poolFilterInput').value || '').trim().toLowerCase();
+  const filtered = filter
+    ? poolAllStocks.filter(s => s.code.toLowerCase().includes(filter) || (s.name||'').toLowerCase().includes(filter))
+    : poolAllStocks;
+
+  document.getElementById('poolCount').textContent = poolAllStocks.length;
+
+  const shown = filtered.slice(0, 300);
+  const overflow = filtered.length - 300;
+  const grid = document.getElementById('poolGrid');
+
+  if (shown.length === 0) {
+    grid.innerHTML = '<span style="color:var(--on-surface-variant);font-size:13px;grid-column:span 3;padding:12px 4px">' +
+      (poolAllStocks.length === 0 ? '暂无标的，请搜索添加' : '无匹配标的') + '</span>';
+    document.getElementById('poolOverflow').style.display = 'none';
+    return;
+  }
+
+  grid.innerHTML = shown.map(s => {
+    const sel = poolSelectedCodes.has(s.code);
+    const safeName = (s.name || '').replace(/'/g, '&#39;');
+    return '<label style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:5px;cursor:pointer;' +
+      (sel ? 'background:var(--surface-container);outline:1px solid var(--outline-variant);' : '') +
+      'transition:background .1s" title="' + safeName + '">' +
+      '<input type="checkbox" ' + (sel ? 'checked' : '') + ' onchange="togglePoolSelect(\'' + s.code + '\',this.checked)" style="flex-shrink:0">' +
+      '<span class="font-num" style="font-size:12px;font-weight:700;color:var(--primary);flex-shrink:0">' + s.code + '</span>' +
+      '<span style="font-size:12px;color:var(--on-surface-variant);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (s.name || '') + '</span>' +
+    '</label>';
+  }).join('');
+
+  const overflowEl = document.getElementById('poolOverflow');
+  if (overflow > 0) {
+    overflowEl.textContent = '仍有 ' + overflow + ' 只未显示，请精确过滤';
+    overflowEl.style.display = 'block';
+  } else {
+    overflowEl.style.display = 'none';
+  }
+}
+
+function togglePoolSelect(code, checked) {
+  if (checked) poolSelectedCodes.add(code);
+  else poolSelectedCodes.delete(code);
+  const cnt = poolSelectedCodes.size;
+  document.getElementById('poolSelectedCount').textContent = cnt;
+  document.getElementById('poolDeleteBtn').style.display = cnt > 0 ? '' : 'none';
+}
+
+async function deleteSelectedPoolStocks() {
+  if (poolSelectedCodes.size === 0) return;
+  if (!confirm('确定删除选中的 ' + poolSelectedCodes.size + ' 只股票？')) return;
+  await fetch('/api/proxy/' + poolMarket + '/api/pool/remove', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({codes: [...poolSelectedCodes]})
+  });
+  poolSelectedCodes.clear();
+  document.getElementById('poolSelectedCount').textContent = '0';
+  document.getElementById('poolDeleteBtn').style.display = 'none';
+  await loadPoolData();
 }
 
 // 搜索添加
@@ -528,14 +653,6 @@ poolSearch.addEventListener('focus', function() {
   if (this.value.trim().length >= 1) poolSearchDropdown.style.display = 'block';
 });
 
-async function removeFromPool(code) {
-  await fetch('/api/proxy/' + poolMarket + '/api/pool/remove', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({codes: [code]})
-  });
-  loadPoolData();
-}
-
 async function batchAddToPool() {
   const text = document.getElementById('batchAddInput').value.trim();
   if (!text) return;
@@ -554,14 +671,15 @@ async function batchAddToPool() {
 
 async function clearPool() {
   if (!confirm('确定清空整个股票池？')) return;
-  const r = await fetch('/api/proxy/' + poolMarket + '/api/pool');
-  const pool = await r.json();
-  const codes = (pool.stocks || []).map(s => s.code);
+  const codes = poolAllStocks.map(s => s.code);
   if (codes.length === 0) return;
   await fetch('/api/proxy/' + poolMarket + '/api/pool/remove', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({codes})
   });
+  poolSelectedCodes.clear();
+  document.getElementById('poolSelectedCount').textContent = '0';
+  document.getElementById('poolDeleteBtn').style.display = 'none';
   loadPoolData();
 }
 
@@ -737,17 +855,8 @@ function setMatchMarket(mkt, btn) {
   document.getElementById('runResult').style.display = 'none';
 }
 
-// 滑块联动
 const lenMin = document.getElementById('lenMin');
 const lenMax = document.getElementById('lenMax');
-lenMin.addEventListener('input', () => {
-  document.getElementById('lenMinVal').textContent = lenMin.value;
-  if (+lenMin.value > +lenMax.value) { lenMax.value = lenMin.value; document.getElementById('lenMaxVal').textContent = lenMax.value; }
-});
-lenMax.addEventListener('input', () => {
-  document.getElementById('lenMaxVal').textContent = lenMax.value;
-  if (+lenMax.value < +lenMin.value) { lenMin.value = lenMax.value; document.getElementById('lenMinVal').textContent = lenMin.value; }
-});
 
 // 股票搜索
 const runCodeInput = document.getElementById('runCode');
@@ -788,8 +897,40 @@ runCodeInput.addEventListener('focus', function() {
   if (this.value.trim().length >= 1) runDropdown.style.display = 'block';
 });
 
+// ========== 运行日志工具 ==========
+function _logTs() {
+  const d = new Date();
+  return '[' + d.getHours().toString().padStart(2,'0') + ':' + d.getMinutes().toString().padStart(2,'0') + ':' + d.getSeconds().toString().padStart(2,'0') + ']';
+}
+function appendLog(panelId, btnId, text) {
+  const el = document.getElementById(panelId);
+  const btn = document.getElementById(btnId);
+  if (!el) return;
+  el.textContent += _logTs() + ' ' + text + '\n';
+  el.scrollTop = el.scrollHeight;
+  if (btn && btn.style.display === 'none') btn.style.display = '';
+}
+function toggleMatchLog() {
+  const el = document.getElementById('matchLog');
+  const btn = document.getElementById('matchLogBtn');
+  const open = el.style.display !== 'none' && el.style.display !== '';
+  el.style.display = open ? 'none' : 'block';
+  btn.textContent = (open ? '▶' : '▼') + ' 运行日志';
+}
+function toggleSemiLog() {
+  const el = document.getElementById('semiLog');
+  const btn = document.getElementById('semiLogBtn');
+  const open = el.style.display !== 'none' && el.style.display !== '';
+  el.style.display = open ? 'none' : 'block';
+  btn.textContent = (open ? '▶' : '▼') + ' 运行日志';
+}
+
 async function runMatch() {
   if (!selectedRunCode) { alert('请先搜索并选择股票代码'); return; }
+  const minLenVal = +lenMin.value, maxLenVal = +lenMax.value;
+  if (minLenVal < 5 || maxLenVal > 150 || minLenVal > maxLenVal) {
+    showToast('匹配长度须在 5–150 之间，且最小长度 ≤ 最大长度', 'warning'); return;
+  }
   const resultDiv = document.getElementById('runResult');
   const msg = document.getElementById('runMsg');
   const link = document.getElementById('runLink');
@@ -805,12 +946,21 @@ async function runMatch() {
   loadingText.style.display = 'inline';
   btn.disabled = true;
 
+  // 日志
+  const freq = (document.querySelector('input[name="freqToggle"]:checked') || {value:'D'}).value;
+  appendLog('matchLog', 'matchLogBtn', '发起匹配请求：' + selectedRunCode + ' (' + matchMarket + '股) 长度=' + minLenVal + '–' + maxLenVal + ' 频率=' + freq);
+  const t0 = Date.now();
+  let waitTimer = setInterval(() => {
+    appendLog('matchLog', 'matchLogBtn', '服务端处理中... (已等待 ' + ((Date.now()-t0)/1000).toFixed(1) + 's)');
+  }, 5000);
+
   try {
     const r = await fetch('/api/proxy/' + matchMarket + '/api/run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: selectedRunCode, min_len: +lenMin.value, max_len: +lenMax.value, use_volume: document.getElementById('useVolume').checked, use_ma: document.getElementById('useMa').checked, frequency: (document.querySelector('input[name="freqToggle"]:checked') || {value:'D'}).value })
+      body: JSON.stringify({ code: selectedRunCode, min_len: minLenVal, max_len: maxLenVal, use_volume: document.getElementById('useVolume').checked, use_ma: document.getElementById('useMa').checked, frequency: freq })
     });
     const result = await r.json();
+    clearInterval(waitTimer);
     loading.style.display = 'none';
     loadingText.style.display = 'none';
     btn.disabled = false;
@@ -818,20 +968,25 @@ async function runMatch() {
     if (result.status === 'ok') {
       msg.textContent = result.message;
       msg.style.color = '#22c55e';
+      appendLog('matchLog', 'matchLogBtn', '✓ 完成（耗时 ' + ((Date.now()-t0)/1000).toFixed(1) + 's）' + (result.message ? ' — ' + result.message : ''));
       if (result.report && result.report.file_name) {
         link.href = '/api/proxy/report/' + matchMarket + '/' + encodeURIComponent(result.report.file_name);
         link.style.display = 'inline-block';
+        appendLog('matchLog', 'matchLogBtn', '报告文件：' + result.report.file_name);
       }
     } else {
       msg.textContent = '✗ ' + (result.message || '运行失败');
       msg.style.color = '#ef4444';
+      appendLog('matchLog', 'matchLogBtn', '✗ 失败：' + (result.message || '运行失败'));
     }
   } catch(e) {
+    clearInterval(waitTimer);
     loading.style.display = 'none';
     loadingText.style.display = 'none';
     btn.disabled = false;
     msg.textContent = '✗ 请求失败: ' + e.message;
     msg.style.color = '#ef4444';
+    appendLog('matchLog', 'matchLogBtn', '✗ 请求失败：' + e.message);
   }
 }
 
@@ -1089,6 +1244,13 @@ async function runSemiDailyMatch() {
   loadingText.style.display = 'inline';
   btn.disabled = true;
 
+  // 日志
+  appendLog('semiLog', 'semiLogBtn', '发起日内匹配：' + codeInput + (nameInput?' '+nameInput:'') + ' (' + selectedSemiMarket + '股) 长度=' + minLen + '–' + maxLen + ' 频率=' + semiFreq + ' 文件=' + fileInput.files[0].name);
+  const t0semi = Date.now();
+  let semiWaitTimer = setInterval(() => {
+    appendLog('semiLog', 'semiLogBtn', '服务端处理中... (已等待 ' + ((Date.now()-t0semi)/1000).toFixed(1) + 's)');
+  }, 5000);
+
   // 构建 FormData
   const formData = new FormData();
   formData.append('file', fileInput.files[0]);
@@ -1107,27 +1269,34 @@ async function runSemiDailyMatch() {
       body: formData
     });
     const result = await r.json();
+    clearInterval(semiWaitTimer);
     loading.style.display = 'none';
     loadingText.style.display = 'none';
     btn.disabled = false;
 
     if (result.status === 'ok') {
-      msg.textContent = result.message + (result.match_count ? `（共 ${result.match_count} 条匹配）` : '');
+      const matchInfo = result.match_count ? `（共 ${result.match_count} 条匹配）` : '';
+      msg.textContent = result.message + matchInfo;
       msg.style.color = '#22c55e';
+      appendLog('semiLog', 'semiLogBtn', '✓ 完成（耗时 ' + ((Date.now()-t0semi)/1000).toFixed(1) + 's）' + (result.message ? ' — ' + result.message : '') + matchInfo);
       if (result.report_url) {
         link.href = result.report_url;
         link.style.display = 'inline-block';
+        appendLog('semiLog', 'semiLogBtn', '报告 URL：' + result.report_url);
       }
     } else {
       msg.textContent = '✗ ' + (result.error || '运行失败');
       msg.style.color = '#ef4444';
+      appendLog('semiLog', 'semiLogBtn', '✗ 失败：' + (result.error || '运行失败'));
     }
   } catch(e) {
+    clearInterval(semiWaitTimer);
     loading.style.display = 'none';
     loadingText.style.display = 'none';
     btn.disabled = false;
     msg.textContent = '✗ 请求失败：' + e.message;
     msg.style.color = '#ef4444';
+    appendLog('semiLog', 'semiLogBtn', '✗ 请求失败：' + e.message);
   }
 }
 </script>

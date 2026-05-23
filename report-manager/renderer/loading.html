@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Sonetto</title>
+  <style>
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: #000;
+      color: #e8e8e8;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      display: flex; align-items: center; justify-content: center;
+      flex-direction: column;
+      user-select: none;
+      -webkit-app-region: drag;
+    }
+    .brand { font-size: 28px; letter-spacing: 6px; font-weight: 300; margin-bottom: 24px; }
+    .msg { font-size: 14px; color: #888; margin-top: 12px; min-height: 1.4em; }
+    .spinner {
+      width: 32px; height: 32px;
+      border: 2px solid #333;
+      border-top-color: #b8a679;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .err { color: #d97766; margin-top: 16px; max-width: 480px; text-align: center; font-size: 13px; line-height: 1.6; -webkit-app-region: no-drag; }
+    .err code { background: #1a1a1a; padding: 2px 6px; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <div class="brand">SONETTO</div>
+  <div class="spinner"></div>
+  <div class="msg" id="msg">正在启动形态匹配引擎…</div>
+  <div class="err" id="err" style="display:none"></div>
+
+  <script>
+    // 主进程通过 webContents.send('loading:msg', ...) / ('loading:err', ...) 更新文案
+    if (window.api && window.api.loading) {
+      window.api.loading.onUpdate((kind, text) => {
+        if (kind === 'msg') {
+          document.getElementById('msg').textContent = text || '';
+          document.getElementById('err').style.display = 'none';
+        } else if (kind === 'err') {
+          document.getElementById('err').innerHTML = text || '';
+          document.getElementById('err').style.display = 'block';
+        }
+      });
+    }
+  </script>
+</body>
+</html>

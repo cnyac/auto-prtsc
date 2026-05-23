@@ -437,14 +437,32 @@ def generate_html_report(matches, target_info, target_code, target_name, output_
         'matches': matches
     }, ensure_ascii=False, cls=NpEncoder)
 
+    # ECharts 离线内嵌：客户机器若无 CDN 网络访问时仍能渲染 K 线。
+    # 找 INSTALL_DIR/static/lib/echarts.min.js（dev=项目根；封装=python-backend/）
+    _echarts_js = ""
+    try:
+        import config as _cfg_for_echarts
+        _ec_path = os.path.join(_cfg_for_echarts.INSTALL_DIR, "static", "lib", "echarts.min.js")
+        if os.path.exists(_ec_path):
+            with open(_ec_path, "r", encoding="utf-8") as _f:
+                _echarts_js = _f.read()
+    except Exception:
+        pass
+    _echarts_script = (
+        f"<script>{_echarts_js}</script>"
+        if _echarts_js
+        else '<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>'
+    )
+
     html = f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>形态匹配报告 - {target_code} {target_name}</title>
-    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+    {_echarts_script}
+    <!-- jszip 用于导出 K 线 .zip（可选功能）；加 async 避免阻塞主 script 渲染 K 线 -->
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" async></script>
 <style>
 * {{ margin: 0; padding: 0; box-sizing: border-box; }}
 body {{ background: #000; color: #e2e8f0; font-family: 'Segoe UI','Microsoft YaHei',sans-serif; }}

@@ -75,9 +75,23 @@
 
 !macro customInstall
   ; 写入升级所需的注册信息由 electron-builder 自动处理
+  ; v1.5.0+：Python 后端 + 数据分离架构
+  ;   - Python embed + 代码 → $INSTDIR\resources\python-backend\
+  ;     （随软件版本更新；卸载/升级时整目录由 electron-builder 默认清理）
+  ;   - 数据快照 → %APPDATA%\Sonetto\data\
+  ;     （客户解压数据包到这里；卸载默认不删 userData → 数据保留）
+  ;   - 凭证 .env → %APPDATA%\Sonetto\.env
+  ;     （onboarding 写入；同样卸载默认保留）
 !macroend
 
 !macro customUnInit
   ; 卸载时不删除 userData（除非用户从控制面板执行卸载并选择清理）
   ; deleteAppDataOnUninstall = false（默认），保留 %APPDATA%\Sonetto 目录
+  ; 这意味着：data/ 数据快照 + .env 凭证 + report_catalog.json 报告库
+  ; 跨版本升级 / 卸载重装 都自动保留
+!macroend
+
+!macro customUnInstall
+  ; 卸载时显式不动 %APPDATA%\Sonetto\data\（防御性 — 默认行为也是不删）
+  ; 如未来需要"完全清理"选项再扩展
 !macroend

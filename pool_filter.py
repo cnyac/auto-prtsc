@@ -138,17 +138,18 @@ if __name__ == '__main__':
     p.add_argument('--market',choices=['A','US'],default='A')
     p.add_argument('--universe')
     args = p.parse_args()
+    import config as _cfg
     if args.market == 'A':
         u = args.universe
         if not u:
-            u = os.path.join(ROOT, 'quant_data', 'A_Share_Universe.parquet')
+            u = os.path.join(_cfg.QUANT_DATA, 'A_Share_Universe.parquet')
         if not u or not os.path.exists(u):
             print('Universe not found. Run a/build_universe.py first.')
             sys.exit(1)
-        build_a_share_filtered_pool(u, os.path.join(ROOT,'a','stock_pool_filtered.json'))
+        build_a_share_filtered_pool(u, os.path.join(_cfg.A_DATA_DIR, 'stock_pool_filtered.json'))
     else:
-        u = os.path.join(ROOT, 'quant_data', 'us', 'US_Universe.parquet')
+        u = os.path.join(_cfg.QUANT_DATA, 'us', 'US_Universe.parquet')
         if not os.path.exists(u):
             print('US Universe not found. Run us/build_universe.py first.')
             sys.exit(1)
-        build_us_filtered_pool(u, os.path.join(ROOT,'us','stock_pool_filtered.json'))
+        build_us_filtered_pool(u, os.path.join(_cfg.US_DATA_DIR, 'stock_pool_filtered.json'))

@@ -1,6 +1,7 @@
 """美股形态复盘引擎 — 启动器 (port 5001)"""
 import os, sys, threading, webbrowser
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import config as _cfg
 from app_base import create_app, AppConfig
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -116,7 +117,7 @@ def search_us_stocks():
     seen = set()
 
     # Layer 1: 本地 Names JSON
-    names_path = os.path.join(BASE_DIR, "US_Daily_Close_Wide_Names.json")
+    names_path = os.path.join(_cfg.US_DATA_DIR, "US_Daily_Close_Wide_Names.json")
     if os.path.exists(names_path):
         import json
         with open(names_path, "r", encoding="utf-8") as f:
@@ -134,13 +135,13 @@ def search_us_stocks():
     return results
 
 def us_builder(parquet_path):
-    pool_path = os.path.join(BASE_DIR, "stock_pool_filtered.json")
+    pool_path = os.path.join(_cfg.US_DATA_DIR, "stock_pool_filtered.json")
     from us.build import build_from_universe
     build_from_universe(pool_path=pool_path, save_path=parquet_path)
 
 def us_updater(parquet_path):
     """美股季度全量回填：按区间补齐每只切片 + 重建宽表"""
-    pool_path = os.path.join(BASE_DIR, "stock_pool_filtered.json")
+    pool_path = os.path.join(_cfg.US_DATA_DIR, "stock_pool_filtered.json")
     from us.update import quarterly_backfill_update_us
     quarterly_backfill_update_us(pool_path=pool_path)
 
@@ -152,20 +153,20 @@ def us_single_updater(ticker):
 config = AppConfig(
     market="US",
     port=5001,
-    parquet_file=os.path.join(BASE_DIR, "US_Daily_Close_Wide.parquet"),
-    detail_file=os.path.join(BASE_DIR, "US_Daily_Close_Wide_Detail.parquet"),
-    names_file=os.path.join(BASE_DIR, "US_Daily_Close_Wide_Names.json"),
-    pool_file=os.path.join(BASE_DIR, "stock_pool_filtered.json"),
-    etf_sources_file=os.path.join(BASE_DIR, "etf_sources.json"),
+    parquet_file=os.path.join(_cfg.US_DATA_DIR, "US_Daily_Close_Wide.parquet"),
+    detail_file=os.path.join(_cfg.US_DATA_DIR, "US_Daily_Close_Wide_Detail.parquet"),
+    names_file=os.path.join(_cfg.US_DATA_DIR, "US_Daily_Close_Wide_Names.json"),
+    pool_file=os.path.join(_cfg.US_DATA_DIR, "stock_pool_filtered.json"),
+    etf_sources_file=os.path.join(_cfg.US_DATA_DIR, "etf_sources.json"),
     report_dir=os.path.join(BASE_DIR, "报告"),
-    slices_dir=os.path.join(os.path.dirname(BASE_DIR), "quant_data", "us", "slices"),
+    slices_dir=os.path.join(_cfg.QUANT_DATA, "us", "slices"),
     normalize_code=normalize_us_code,
     search_all_stocks=search_us_stocks,
     builder_func=us_builder,
     updater_func=us_updater,
     single_updater_func=us_single_updater,
-    slice_manifest_file=os.path.join(os.path.dirname(BASE_DIR), "quant_data", "us", "slice_manifest.json"),
-    weekly_parquet_file=os.path.join(BASE_DIR, "US_Weekly_Close_Wide.parquet"),
+    slice_manifest_file=os.path.join(_cfg.QUANT_DATA, "us", "slice_manifest.json"),
+    weekly_parquet_file=os.path.join(_cfg.US_DATA_DIR, "US_Weekly_Close_Wide.parquet"),
 )
 
 app = create_app(config)
