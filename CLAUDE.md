@@ -326,3 +326,97 @@ run_semi_daily_match(xls_path, target_code, target_name="",
 ### 注意
 - 美股 XLS 列名映射沿用同花顺中文列名（`日期 / 开盘 / 最高 / 最低 / 收盘 / 成交量 / 成交额`），如果从 TradingView / yfinance 导出，需保证导出时列名一致或先手动改名
 - 周线模式下，若 XLS 行数不足 `min_len` 个周，会直接返回错误（例如 XLS 只有 30 行日线 ≈ 6 周，min_len=9 时无法匹配）
+
+## 13. A 股 ETF 数据管道（外部项目 etf_cc 所需）
+
+**背景**：姊妹项目 `D:\git\etf_cc`（量价分析自动化）需要 A 股 ETF 池的日线数据。本项目原生只覆盖个股 (`quant_data/slices/`) 与指数 (`quant_data/index_slices/`)，**不含任何 ETF 切片**。2026-05-20 新增本管道，与现有股票/指数管道**完全隔离**。
+
+### 隔离边界（重要：不要在其它流程中混用）
+
+- **数据目录**：`quant_data/etf_slices/`（独立，不进 `slices/` 也不进 `index_slices/`）
+- **manifest**：`quant_data/etf_slice_manifest.json`（独立）
+- **失败明细**：`quant_data/etf_dlq.jsonl`
+- **单次汇总**：`quant_data/etf_update_summary_<ts>.json`
+- **宽表输出**：`a/A_Share_ETF_Daily_Close_Wide.parquet` + `_Detail.parquet` + `_Names.json`
+- **池配置**：`D:\git\etf_cc\config\pool_a.yaml`（**单一来源**，本项目不维护副本）
+
+**不要**：
+- 不要把 ETF 切片合并到 `A_Share_Universe.parquet` 或 `A_Share_Daily_Close_Wide.parquet`（那是个股宽表）
+- 不要在 `update_all.py` 里调 `etf_update.update_pool`（ETF 更新由 etf_cc 项目自行触发；除非用户明确要求合并到统一调度）
+- 不要修改 `etf_update.py` / `etf_fetchers.py` / `etf_build.py` 的单位约定 — 已与 `DATA_SOURCE_UNITS.md` 对齐
+- 不要把 ETF 池加进 `stock_pool_filtered.json`
+
+### 文件清单
+
+| 路径 | 职责 |
+|---|---|
+| `a/etf_fetchers.py` | 三源取数（Tushare `fund_daily` 主 / 腾讯快照 备 / akshare 兜底）|
+| `a/etf_update.py` | 池更新（缺口+尾部补齐 / 单只 / 全量回填）|
+| `a/etf_build.py` | 从切片重建 ETF 宽表 |
+| `etf_data_api.py` | etf_cc 项目的唯一外部 API |
+
+### 数据源单位（已转换为统一标准：成交量=股，成交额=元）
+
+| 接口 | vol 原单位 | amount 原单位 | 转换 |
+|---|---|---|---|
+| Tushare `pro.fund_daily` | 手 | 千元 | vol×100, amount×1000 |
+| 腾讯 `qt.gtimg.cn` | 手 | 万元 | vol×100, amount×10000 |
+| akshare `fund_etf_hist_em` | 手 | 元 | vol×100, amount 不变 |
+
+### 入口命令
+
+```bash
+# 标准日常增量（pool_a.yaml 全 39 只）
+python a/etf_update.py
+
+# 单只
+python a/etf_update.py --single SH510050
+
+# 首次/补缺：从 2010-01-01 全量回填
+python a/etf_update.py --full-backfill
+
+# 切片完成后重建宽表
+python a/etf_build.py
+```
+
+### 与 etf_cc 项目的契约
+
+etf_cc 通过 `import etf_data_api as api` 调用，提供 5 个函数：
+- `get_a_etf_ohlcv(codes, start, end) -> DataFrame`
+- `get_a_etf_realtime(codes) -> dict`（腾讯快照，用于盘中 11:35 / 盘后 15:05）
+- `run_a_etf_daily_update() -> summary_dict`
+- `get_us_ohlcv(codes, start, end) -> DataFrame`（复用现有美股切片）
+- `get_a_etf_pool_names() / get_us_names()`
+
+**改这些函数签名前**，先确认 etf_cc 侧的调用方是否仍能跑（参见 `D:\git\etf_cc\src\` 下的 ingest/factors 模块）。
+
+### 美股侧用法（无新增管道）
+
+美股已有的 `quant_data/us/slices/` 切片含完整 OHLCV，`us/US_Daily_Close_Wide_Detail.parquet` 也是 long-format OHLCV，可直接满足 etf_cc 对 high/low/volume 的需求。**不需要为美股新建 high/low wide pivot**。
+## 14. 前端设计系统：鉴往 / The Mirror（观潮系列）
+
+前端使用从 etf_cc「观潮」项目抽出的**观潮设计系统**（详见 Obsidian `Projects/观潮设计系统/`）。本项目的品牌 wordmark 是「鉴往 / The Mirror.」，与「观潮 / The Tide.」是姊妹（一个向前观，一个向后鉴），共用同一套暗色 zinc 主题 + 红强调 + DotField 鼠标交互背景。
+
+### 关键文件
+
+- `templates/index.html` 单文件嵌入所有 CSS+JS+HTML
+- `static/lib/dot-field.js` DotField 点阵背景（215 行原生 JS，零依赖）
+- 字体：Geist + JetBrains Mono + ZCOOL XiaoWei（中文 wordmark）+ Cormorant Garamond Italic（英文 tagline）
+
+### 改前端的护栏（违反必出 bug）
+
+1. **绝不引入 Tailwind `forms` 插件** —— 它会用 `!important` 给所有原生表单控件强制白底，覆盖 `color-scheme:dark` 与本项目的自绘 checkbox/radio/date/select 样式
+2. **绝不引入纯绿色** —— 色盲禁区。涨跌染色已经约定红涨蓝跌；UI 成功状态用白（`var(--foreground)`），不用绿
+3. **`#toast-container` / `#brand-sig` 永远 `position:fixed`** —— 不要被批量 `position:relative; z-index:1` 规则拉进文档流（踩坑 #2，会导致 toast 弹出时 nav 下沉 40px）
+4. **CSS 写 `@media(...){#id{...}}` 时务必加空格** —— `{#` 会被 Jinja 误判为注释起始符，整页 500（[[feedback-jinja-css-id-selector]]）
+5. **DotField 持续 RAF 会让无头浏览器截图永远超时** —— 验证 UI 用 `preview_eval` 读 DOM 状态，不要硬截图
+
+### 移植到新项目时
+
+直接抄 Obsidian `Projects/观潮设计系统/` 的 7 篇文档，标准三步：抄令牌（01）→ 抄组件（02）→ 抄装饰（03 DotField + 04 品牌签名）。本项目（`templates/index.html` 整个 head + body 顶部 + body 末尾的 init 脚本）就是一个完整的"复制粘贴示例"。
+
+### Sonetto 打包同步
+
+前端改动后，`dist/sonetto-software/` 不会自动跟随（gitignored）。两种同步方式：
+- 临时验证：`Copy-Item templates/index.html, static/lib/dot-field.js -Destination dist/sonetto-software/... -Force`
+- 正式打包：`python build_package.py`（会 copytree templates + static）
