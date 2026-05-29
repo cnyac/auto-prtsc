@@ -1,6 +1,6 @@
 {
   "name": "sonetto",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "Sonetto — 形态复盘引擎 + 报告管理",
   "author": "Sonetto",
   "main": "main.js",
