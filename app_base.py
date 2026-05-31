@@ -25,7 +25,7 @@ class AppConfig:
                  pool_file, etf_sources_file, report_dir, slices_dir,
                  normalize_code, search_all_stocks, builder_func, updater_func,
                  volume_file=None, single_updater_func=None, slice_manifest_file=None,
-                 weekly_parquet_file=None):
+                 weekly_parquet_file=None, alt_sources=None):
         self.market = market
         self.port = port
         self.parquet_file = parquet_file
@@ -43,6 +43,9 @@ class AppConfig:
         self.single_updater_func = single_updater_func
         self.slice_manifest_file = slice_manifest_file
         self.weekly_parquet_file = weekly_parquet_file
+        # 双库切换：alt_sources = {"tdx": {parquet_file/detail_file/names_file/
+        #   slices_dir/weekly_parquet_file/volume_file ...}}；缺省键回落到默认源
+        self.alt_sources = alt_sources or {}
 
 
 def create_app(config):
@@ -56,7 +59,7 @@ def create_app(config):
     # 使用LRU缓存限制内存占用
     _detail_cache = LRUCache(maxsize=1)  # 只缓存1个detail_by_code
     _name_cache = LRUCache(maxsize=10)   # 缓存10个name_map
-    _volume_cache = {"matrix": None}
+    _volume_cache = {}  # 按 volume_file 路径键缓存成交额矩阵（支持多数据源）
 
     def _read_pool():
         with _pool_lock:
@@ -94,28 +97,45 @@ def create_app(config):
         except Exception:
             return []
 
-    def _load_cache():
-        """加载缓存，使用LRU限制大小"""
-        cache_key = config.detail_file
+    def _resolve_source(src_name):
+        """按 data_source 名解析数据文件路径包；未知/缺省→默认源。"""
+        b = config.alt_sources.get(src_name) if src_name else None
+        b = b or {}
+        return {
+            "parquet": b.get("parquet_file", config.parquet_file),
+            "detail":  b.get("detail_file", config.detail_file),
+            "names":   b.get("names_file", config.names_file),
+            "slices":  b.get("slices_dir", config.slices_dir),
+            "weekly":  b.get("weekly_parquet_file", config.weekly_parquet_file),
+            "volume":  b.get("volume_file", config.volume_file),
+            "is_default": not bool(b),
+        }
+
+    def _load_cache(detail_file=None, names_file=None, volume_file=None):
+        """加载缓存，使用LRU限制大小（按文件路径键，支持多数据源）"""
+        detail_file = detail_file or config.detail_file
+        names_file = names_file or config.names_file
+        volume_file = volume_file if volume_file is not None else config.volume_file
+        cache_key = detail_file
 
         if cache_key not in _detail_cache:
-            size_mb = _estimate_cache_size(config.detail_file)
+            size_mb = _estimate_cache_size(detail_file)
             print(f"[缓存] 加载 detail_by_code，预计占用 {size_mb} MB")
-            _detail_cache[cache_key] = load_ohlcv_detail(config.detail_file)
+            _detail_cache[cache_key] = load_ohlcv_detail(detail_file)
 
-        name_key = config.names_file
-        if name_key not in _name_cache and os.path.exists(config.names_file):
-            with open(config.names_file, 'r', encoding='utf-8') as f:
+        name_key = names_file
+        if name_key not in _name_cache and os.path.exists(names_file):
+            with open(names_file, 'r', encoding='utf-8') as f:
                 _name_cache[name_key] = json.load(f)
 
         name_map = _name_cache.get(name_key, {})
 
-        if _volume_cache["matrix"] is None and config.volume_file and os.path.exists(config.volume_file):
+        if volume_file and volume_file not in _volume_cache and os.path.exists(volume_file):
             import pandas as pd
-            print(f"[缓存] 加载成交额宽表: {config.volume_file}")
-            _volume_cache["matrix"] = pd.read_parquet(config.volume_file).values.T
+            print(f"[缓存] 加载成交额宽表: {volume_file}")
+            _volume_cache[volume_file] = pd.read_parquet(volume_file).values.T
 
-        return _detail_cache[cache_key], name_map, _volume_cache["matrix"]
+        return _detail_cache[cache_key], name_map, _volume_cache.get(volume_file)
 
     def _estimate_cache_size(file_path):
         """估算缓存大小（MB）"""
@@ -128,7 +148,7 @@ def create_app(config):
         """清空缓存"""
         _detail_cache.clear()
         _name_cache.clear()
-        _volume_cache["matrix"] = None
+        _volume_cache.clear()
         with _all_stocks_cache["lock"]:
             _all_stocks_cache["data"] = None
         print("[缓存] 已清空所有缓存")
@@ -461,13 +481,16 @@ def create_app(config):
                 "length_range", f"{min_len}-{max_len}", "2 ≤ min_len ≤ max_len ≤ 150"
             )), 400
 
-        if not os.path.exists(config.parquet_file) or not os.path.exists(config.detail_file):
+        # 数据源切换（默认=现有库；"tdx"=通达信库）。未知源回落默认，向后兼容。
+        src = _resolve_source(data.get("data_source"))
+
+        if not os.path.exists(src["parquet"]) or not os.path.exists(src["detail"]):
             return jsonify(ErrorMessage.universe_not_found()), 400
 
-        target_name = get_stock_name(target_code, config.names_file)
+        target_name = get_stock_name(target_code, src["names"])
         if not target_name:
             # 尝试从指数 manifest 获取中文名称（如 中证1000、国证芯片）
-            index_manifest_path = os.path.join(os.path.dirname(config.slices_dir),
+            index_manifest_path = os.path.join(os.path.dirname(src["slices"]),
                                                "index_slice_manifest.json")
             try:
                 with open(index_manifest_path, 'r', encoding='utf-8') as f:
@@ -488,12 +511,14 @@ def create_app(config):
         frequency  = data.get("frequency", "D")
         if frequency not in ("D", "W"):
             frequency = "D"
-        active_parquet = (config.weekly_parquet_file
-                          if frequency == "W" and config.weekly_parquet_file
-                          and os.path.exists(config.weekly_parquet_file)
-                          else config.parquet_file)
+        active_parquet = (src["weekly"]
+                          if frequency == "W" and src["weekly"]
+                          and os.path.exists(src["weekly"])
+                          else src["parquet"])
 
-        if config.single_updater_func is not None:
+        # 单只前置更新(§9)仅对默认源(现有库,Tushare/yfinance 管道)启用；
+        # 通达信库为快照(建库日为准)，且不应用现有管道写入 tdx_db。
+        if config.single_updater_func is not None and src["is_default"]:
             try:
                 ok = config.single_updater_func(target_code)
             except Exception as e:
@@ -509,11 +534,12 @@ def create_app(config):
                     "hint": "请检查网络或 .env 中的 TUSHARE_TOKEN，然后重试"
                 }), 503
 
-        detail_by_code, name_map, volume_matrix = _load_cache()
+        detail_by_code, name_map, volume_matrix = _load_cache(
+            src["detail"], src["names"], src["volume"])
 
-        index_slices_dir = os.path.join(os.path.dirname(config.slices_dir), "index_slices")
+        index_slices_dir = os.path.join(os.path.dirname(src["slices"]), "index_slices")
         target_close, target_dates, target_ohlcv = load_ohlcv_from_slice(
-            target_code, config.slices_dir, index_slices_dir)
+            target_code, src["slices"], index_slices_dir)
         if target_close is None:
             return jsonify(ErrorMessage.data_not_found(target_code)), 400
 
@@ -530,7 +556,7 @@ def create_app(config):
                 length_range=(min_len, max_len), name_map=name_map,
                 target_close=target_close, target_dates=target_dates,
                 target_ohlcv_display=target_ohlcv,
-                slices_dir=config.slices_dir, index_slices_dir=index_slices_dir,
+                slices_dir=src["slices"], index_slices_dir=index_slices_dir,
                 volume_matrix=volume_matrix, use_volume=use_volume, use_ma=use_ma,
             )
         except ValueError as e:

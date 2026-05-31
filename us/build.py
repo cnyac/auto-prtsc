@@ -59,17 +59,19 @@ def build_us_database(save_path):
     print(f"Names: {len(name_map)}")
     print("Build complete.")
 
-def build_from_universe(pool_path=None, save_path=None):
+def build_from_universe(pool_path=None, save_path=None, slices_dir=None):
     """从 universe 切片切割宽表，不调 yfinance"""
     if pool_path is None:
         pool_path = POOL_FILE
     if save_path is None:
         save_path = SAVE_PATH
+    if slices_dir is None:
+        slices_dir = SLICES_DIR
     if not os.path.exists(pool_path):
         print(f"错误：未找到股票池文件 {pool_path}")
         return
-    if not os.path.isdir(SLICES_DIR):
-        print(f"错误：未找到切片目录 {SLICES_DIR}，请先运行 build_universe.py")
+    if not os.path.isdir(slices_dir):
+        print(f"错误：未找到切片目录 {slices_dir}，请先运行 build_universe.py")
         return
 
     with open(pool_path, 'r', encoding='utf-8') as f:
@@ -82,7 +84,7 @@ def build_from_universe(pool_path=None, save_path=None):
     missing = 0
     for item in stock_list:
         code = item['code']
-        fp = os.path.join(SLICES_DIR, f"{code}.parquet")
+        fp = os.path.join(slices_dir, f"{code}.parquet")
         if os.path.exists(fp):
             slice_files.append(fp.replace("\\", "/"))
         else:
@@ -147,7 +149,7 @@ def build_weekly_from_daily(daily_path=None, save_path=None):
     if daily_path is None:
         daily_path = SAVE_PATH
     if save_path is None:
-        save_path = SAVE_PATH.replace("Daily", "Weekly")
+        save_path = daily_path.replace("Daily", "Weekly")
     if not os.path.exists(daily_path):
         print(f"错误：日线宽表不存在 {daily_path}")
         return

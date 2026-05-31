@@ -61,6 +61,17 @@ config = AppConfig(
     single_updater_func=a_single_updater,
     slice_manifest_file=os.path.join(_cfg.QUANT_DATA, "slice_manifest.json"),
     volume_file=os.path.join(_cfg.A_DATA_DIR, "A_Share_Daily_Amount_Wide.parquet"),
+    # 双库切换：通达信库（隔离于 tdx_db/，前复权 A股 5768 + 指数/ETF）
+    alt_sources={
+        "tdx": {
+            "parquet_file": os.path.join(_cfg.DATA_DIR, "tdx_db", "a", "A_Share_Daily_Close_Wide.parquet"),
+            "detail_file": os.path.join(_cfg.DATA_DIR, "tdx_db", "a", "A_Share_Daily_Close_Wide_Detail.parquet"),
+            "names_file": os.path.join(_cfg.DATA_DIR, "tdx_db", "a", "A_Share_Daily_Close_Wide_Names.json"),
+            "slices_dir": os.path.join(_cfg.DATA_DIR, "tdx_db", "quant_data", "slices"),
+            "weekly_parquet_file": os.path.join(_cfg.DATA_DIR, "tdx_db", "a", "A_Share_Weekly_Close_Wide.parquet"),
+            "volume_file": os.path.join(_cfg.DATA_DIR, "tdx_db", "a", "A_Share_Daily_Amount_Wide.parquet"),
+        }
+    },
 )
 
 app = create_app(config)

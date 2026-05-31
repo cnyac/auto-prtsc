@@ -420,6 +420,15 @@ body>nav,body>main,body>footer{position:relative;z-index:1}
         <input type="radio" name="freqToggle" id="freqW" value="W"> 周线
       </label>
     </div>
+    <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px;font-size:14px">
+      <span style="color:var(--on-surface-variant)">数据源：</span>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="radio" name="dsToggle" id="dsDefault" value="default" checked> 现有库
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="radio" name="dsToggle" id="dsTdx" value="tdx"> 通达信库
+      </label>
+    </div>
     <div class="flex items-center gap-4">
       <button class="btn btn-primary" onclick="runMatch()" id="btnRun">&#9654; 运行匹配</button>
       <span class="spinner" id="runLoading" style="display:none"></span>
@@ -1123,7 +1132,8 @@ async function runMatch() {
 
   // 日志
   const freq = (document.querySelector('input[name="freqToggle"]:checked') || {value:'D'}).value;
-  appendLog('matchLog', 'matchLogBtn', '发起匹配请求：' + selectedRunCode + ' (' + matchMarket + '股) 长度=' + minLenVal + '–' + maxLenVal + ' 频率=' + freq);
+  const dataSource = (document.querySelector('input[name="dsToggle"]:checked') || {value:'default'}).value;
+  appendLog('matchLog', 'matchLogBtn', '发起匹配请求：' + selectedRunCode + ' (' + matchMarket + '股) 长度=' + minLenVal + '–' + maxLenVal + ' 频率=' + freq + ' 数据源=' + (dataSource==='tdx'?'通达信':'现有'));
   const t0 = Date.now();
   let waitTimer = setInterval(() => {
     appendLog('matchLog', 'matchLogBtn', '服务端处理中... (已等待 ' + ((Date.now()-t0)/1000).toFixed(1) + 's)');
@@ -1132,7 +1142,7 @@ async function runMatch() {
   try {
     const r = await fetch('/api/proxy/' + matchMarket + '/api/run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: selectedRunCode, min_len: minLenVal, max_len: maxLenVal, use_volume: document.getElementById('useVolume').checked, use_ma: document.getElementById('useMa').checked, frequency: freq })
+      body: JSON.stringify({ code: selectedRunCode, min_len: minLenVal, max_len: maxLenVal, use_volume: document.getElementById('useVolume').checked, use_ma: document.getElementById('useMa').checked, frequency: freq, data_source: dataSource })
     });
     const result = await r.json();
     clearInterval(waitTimer);

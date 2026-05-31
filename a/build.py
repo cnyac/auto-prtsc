@@ -130,7 +130,7 @@ def build_sina_foundation_database(save_path=None):
 
     print(f"\n✅ 恭喜！建库成功。文件已保存至: {save_path}")
 
-def build_from_universe(pool_path=None, slices_dir=None, save_path=None):
+def build_from_universe(pool_path=None, slices_dir=None, save_path=None, index_slices_dir=None):
     """从 universe 切片直接切割池内股票，不调 akshare"""
     if pool_path is None:
         pool_path = os.path.join(BASE_DIR, "stock_pool.json")
@@ -160,7 +160,8 @@ def build_from_universe(pool_path=None, slices_dir=None, save_path=None):
     all_detail = []
     missing = 0
 
-    index_slices_dir = os.path.join(ROOT, "quant_data", "index_slices")
+    if index_slices_dir is None:
+        index_slices_dir = os.path.join(ROOT, "quant_data", "index_slices")
     slice_files = []
     for item in stock_list:
         code = item["code"]

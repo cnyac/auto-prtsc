@@ -420,3 +420,34 @@ etf_cc 通过 `import etf_data_api as api` 调用，提供 5 个函数：
 前端改动后，`dist/sonetto-software/` 不会自动跟随（gitignored）。两种同步方式：
 - 临时验证：`Copy-Item templates/index.html, static/lib/dot-field.js -Destination dist/sonetto-software/... -Force`
 - 正式打包：`python build_package.py`（会 copytree templates + static）
+
+## 15. 通达信(TdxQuant)双库 — `tdx_db/`
+
+在现有库（Tushare/akshare/FMP）之外，新增一套**完全由通达信 TdxQuant 重铸**的隔离数据库 `tdx_db/`（gitignored，约 917MB，结构镜像现有库），前端可在「现有库 / 通达信库」间切换。**现有库零改动**。
+
+### 取数与适配层
+- SDK：`D:\tdx\PYPlugins\user\tqcenter.py`，跨目录 import 可用；**取数前必须启动并登录通达信客户端**（`TdxW.exe`），否则 `tq.initialize` 报"请确认是否打开通达信客户端"。
+- `tdx_fetchers.py`：`fetch_daily(name,start,end,market,kind)`。**A股/指数/ETF 用前复权 `dividend_type='front'`**（与现有 akshare qfq 口径一致，已验证逐年精确复现）；**必须 end=今天**（前复权锚点漂移）。单位：成交量=股(直接用)、成交额=万元×10000→元。代码映射 `to_tdx_code`：个股 6→.SH/0·3→.SZ/4·8·9→.BJ；指数 sh000001→000001.SH、国证 980016.CNI 原样；ETF SH510050→510050.SH。三种输出 schema：A股13列 / 指数·ETF 8列 / 美股英文7列。
+- **TDX 数据深度 ~2010 起**；pre-2010 历史 TDX 没有（现有库有，这是双库取舍：现有库历史更长，TDX 库单位更干净/复权更准）。
+
+### 关键约束（踩过的坑）
+- **美股不用 TDX**：通达信对美股 `none/front/back` 完全相同=**原始未复权**（有拆股跳空），不可用于形态匹配。故 `tdx_db` 美股=**现有源(FMP已复权)副本**（`provenance=existing_source`），切换对美股为 no-op。
+- **退市股回退**：A股 TDX 取空（退市股）→ 用现有源切片归一回退（`legacy_fallback`），保覆盖面。
+- **A股复权分歧**：用户已决定**采信通达信前复权**。注：TDX front 与现有 akshare qfq 约 22% 个股存在真实形态分歧（除分红季锚点缩放外），通达信(专业终端)通常更准。
+
+### 脚本（`scripts/`）
+- `tdx_backfill.py --market A/US --kind stock/index/etf [--force]`：全量回填（续传/DLQ/provenance/退市回退）。US 恒走现有源拷贝。
+- `tdx_build.py`：重建 tdx_db 宽表（复用 a/build.py、us/build.py、a/etf_build.py，参数化/monkeypatch 指向 tdx_db）。
+- `tdx_validate_db.py` / `tdx_validate_full.py` / `tdx_verify_slice.py`：双库交叉验证。
+- `tdx_probe.py` / `tdx_probe_sameday.py`：可行性探针（留档）。
+- `tdx_db/provenance.json`：每只标的来源（tdx / legacy_fallback / existing_source）。
+
+### 前端双库切换实现
+- `AppConfig` 新增 `alt_sources` dict（`{"tdx": {parquet_file/detail_file/names_file/slices_dir/weekly_parquet_file/volume_file}}`），缺省键回落默认源。`a/app.py`、`us/app.py` 已配置 tdx 源路径。
+- `app_base.py` `/api/run` 读请求体 `data_source`（`default`/`tdx`），经 `_resolve_source()` 选路径；缓存按文件路径键（支持多源）。**单只前置更新(§9)仅默认源启用**（TDX 库为建库日快照，不应用现有管道写入）。
+- 前端「数据源：现有库 / 通达信库」单选（`templates/index.html`，遵守 §14 观潮护栏），请求体带 `data_source`。
+- `a/build.py`、`us/build.py` 的 `build_from_universe` 加可选 `index_slices_dir`/`slices_dir` 参数（向后兼容）；修复 `us/build.py build_weekly_from_daily` 用模块常量推导路径的 bug（改为按 daily_path 推导）。
+
+### 日常更新（双库长期并行）
+- 现有库：照旧 `python update_all.py` 等。
+- TDX 库：`python scripts/tdx_backfill.py --market A --kind stock`（增量靠 --force 或续传）+ `python scripts/tdx_build.py` 重建宽表。**前提：通达信客户端开着并登录**。
