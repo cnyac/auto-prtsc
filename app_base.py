@@ -596,6 +596,59 @@ def create_app(config):
             }
         })
 
+    @app.route("/api/mirror", methods=["POST"])
+    def api_mirror():
+        """瘦膜端点：供「鉴往」报告层使用。只出 top-2 匹配结果 + Fit Score + 后续走势，
+        不返回 HTML、不返回全部 15 条、不暴露匹配方法与历史标的身份。
+        与 /api/run 不同：不联网做单只前置更新（数据新鲜度是独立职责），保持纯函数式出结果。"""
+        from mirror_membrane import build_mirror_payload
+
+        data = request.get_json() or {}
+        target_code = data.get("code", "").strip()
+        if not target_code:
+            return jsonify(ErrorMessage.invalid_parameters("code", "", "非空股票代码")), 400
+
+        min_len = int(data.get("min_len", 9))
+        max_len = int(data.get("max_len", 12))
+        if min_len < 2 or max_len > 150 or min_len > max_len:
+            return jsonify(ErrorMessage.invalid_parameters(
+                "length_range", f"{min_len}-{max_len}", "2 ≤ min_len ≤ max_len ≤ 150")), 400
+
+        src = _resolve_source(data.get("data_source"))
+        if not os.path.exists(src["parquet"]) or not os.path.exists(src["detail"]):
+            return jsonify(ErrorMessage.universe_not_found()), 400
+
+        target_name = get_stock_name(target_code, src["names"]) or target_code
+        detail_by_code, name_map, volume_matrix = _load_cache(
+            src["detail"], src["names"], src["volume"])
+        index_slices_dir = os.path.join(os.path.dirname(src["slices"]), "index_slices")
+        target_close, target_dates, target_ohlcv = load_ohlcv_from_slice(
+            target_code, src["slices"], index_slices_dir)
+        if target_close is None:
+            return jsonify(ErrorMessage.data_not_found(target_code)), 400
+
+        try:
+            results, target_info = run_pattern_search(
+                src["parquet"], detail_by_code, target_code,
+                length_range=(min_len, max_len), name_map=name_map,
+                target_close=target_close, target_dates=target_dates,
+                target_ohlcv_display=target_ohlcv,
+                slices_dir=src["slices"], index_slices_dir=index_slices_dir,
+                volume_matrix=volume_matrix, use_volume=False, use_ma=False,
+            )
+        except ValueError as e:
+            return jsonify(ErrorMessage.pattern_validation_failed(str(e))), 400
+        except Exception as e:
+            return jsonify({"status": "error", "message": f"搜索失败：{str(e)}"}), 500
+
+        if not results or target_info is None:
+            return jsonify({"status": "ok", "message": "未发现匹配信号。", "payload": None})
+
+        payload = build_mirror_payload(
+            results, target_info, target_name, config.market,
+            target_ohlcv_full=target_ohlcv, target_dates=target_dates)
+        return jsonify({"status": "ok", "payload": payload})
+
     @app.route("/reports/<path:filename>")
     def serve_report(filename):
         return send_from_directory(config.report_dir, filename)
