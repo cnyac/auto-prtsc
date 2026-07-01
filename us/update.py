@@ -136,33 +136,44 @@ def _download_via_tushare(tickers):
 
 
 def _download_via_akshare(tickers):
-    """AKShare 新浪源美股日线 — 逐只下载，无需 VPN"""
+    """AKShare 新浪源美股日线 — 并发下载，无需 VPN。
+
+    2026-07-01 性能优化：原为串行 for 循环，单只 stock_us_daily 内部含 2 次
+    HTTP（原始行情 + 复权因子）+ JS 引擎(py_mini_racer)重算复权，纯 I/O bound，
+    45 只累计 ~236s。改线程池并发（每次调用各自创建 MiniRacer 实例，互不共享，
+    线程安全）。max_workers=8 留够余量，避免对 Sina 接口打太猛。
+    """
     try:
         import akshare as ak
     except ImportError:
         logger.warning("akshare 未安装，跳过")
         return None
-    import time as _time
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    def _fetch_one(tkr):
+        raw = ak.stock_us_daily(symbol=tkr, adjust="qfq")
+        if raw is None or raw.empty:
+            return None
+        return pd.DataFrame({
+            "date": pd.to_datetime(raw["date"].values),
+            "open": raw["open"].values.astype(float),
+            "high": raw["high"].values.astype(float),
+            "low": raw["low"].values.astype(float),
+            "close": raw["close"].values.astype(float),
+            "volume": raw["volume"].values.astype(float),
+            "ticker": tkr,
+        })
+
     all_frames = []
-    for i, tkr in enumerate(tickers):
-        try:
-            raw = ak.stock_us_daily(symbol=tkr, adjust="qfq")
-            if raw is None or raw.empty:
-                continue
-            df = pd.DataFrame({
-                "date": pd.to_datetime(raw["date"].values),
-                "open": raw["open"].values.astype(float),
-                "high": raw["high"].values.astype(float),
-                "low": raw["low"].values.astype(float),
-                "close": raw["close"].values.astype(float),
-                "volume": raw["volume"].values.astype(float),
-                "ticker": tkr,
-            })
-            all_frames.append(df)
-            if (i + 1) % 10 == 0:
-                _time.sleep(0.5)
-        except Exception:
-            pass
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = {pool.submit(_fetch_one, tkr): tkr for tkr in tickers}
+        for fut in as_completed(futures):
+            try:
+                df = fut.result()
+                if df is not None:
+                    all_frames.append(df)
+            except Exception:
+                pass
     if not all_frames:
         return None
     combined = pd.concat(all_frames, ignore_index=True)
