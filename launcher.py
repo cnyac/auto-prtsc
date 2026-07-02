@@ -593,6 +593,67 @@ def api_data_stop():
         f.write("\n--- 已手动停止 ---\n")
     return jsonify({"status": "stopped"})
 
+# ========== 通达信库更新 ==========
+TDX_UPDATE_SCRIPT = os.path.join(BASE_DIR, "scripts", "tdx_update.py")
+_tdx_lock = threading.Lock()
+_tdx_state = {"running": False, "exit_code": None, "started_at": None, "tail": []}
+_TDX_TAIL_MAX = 200
+
+def _run_tdx_update():
+    """后台线程：跑 scripts/tdx_update.py，捕获输出尾部与退出码。锁在 finally 释放。"""
+    global _tdx_state
+    try:
+        env = os.environ.copy()
+        env["PYTHONUTF8"] = "1"  # 子进程按 UTF-8 输出中文，避免 GBK 控制台编码下的乱码/解码异常
+        proc = subprocess.Popen(
+            [sys.executable, TDX_UPDATE_SCRIPT],
+            cwd=BASE_DIR,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env=env,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0,
+        )
+        for raw_line in proc.stdout:
+            line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
+            with _tdx_lock:
+                _tdx_state["tail"].append(line)
+                if len(_tdx_state["tail"]) > _TDX_TAIL_MAX:
+                    _tdx_state["tail"] = _tdx_state["tail"][-_TDX_TAIL_MAX:]
+        proc.wait()
+        with _tdx_lock:
+            _tdx_state["exit_code"] = proc.returncode
+    except Exception as e:
+        with _tdx_lock:
+            _tdx_state["tail"].append(f"[launcher] 启动异常：{e}")
+            _tdx_state["exit_code"] = -1
+    finally:
+        with _tdx_lock:
+            _tdx_state["running"] = False
+
+@app.route("/api/tdx/update", methods=["POST"])
+def api_tdx_update():
+    if not os.path.exists(TDX_UPDATE_SCRIPT):
+        return jsonify({"status": "error", "message": "更新脚本不存在：scripts/tdx_update.py 尚未就绪"}), 404
+    with _tdx_lock:
+        if _tdx_state["running"]:
+            return jsonify({"status": "error", "message": "通达信库更新任务进行中，请等待完成后再试"}), 409
+        _tdx_state["running"] = True
+        _tdx_state["exit_code"] = None
+        _tdx_state["started_at"] = time.time()
+        _tdx_state["tail"] = []
+    threading.Thread(target=_run_tdx_update, daemon=True).start()
+    return jsonify({"status": "started", "message": "通达信库更新已启动", "estimated_time": "5-20分钟"})
+
+@app.route("/api/tdx/update/status")
+def api_tdx_update_status():
+    with _tdx_lock:
+        return jsonify({
+            "running": _tdx_state["running"],
+            "exit_code": _tdx_state["exit_code"],
+            "started_at": _tdx_state["started_at"],
+            "tail": list(_tdx_state["tail"][-50:]),
+        })
+
 
 # ========== 日内数据匹配 ==========
 SEMI_DAILY_DIR = os.path.join(BASE_DIR, "semi_daily_data")

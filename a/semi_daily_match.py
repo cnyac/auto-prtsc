@@ -358,13 +358,14 @@ def run_semi_daily_match(xls_path: str,
         print(f"[{datetime.now()}] 未发现匹配结果")
         return {"status": "ok", "message": "未发现匹配结果", "report_path": None, "match_count": 0}
 
-    # 确定模式标签
+    # 确定模式标签 —— 日内路径固定 volume_matrix=None，成交额加权实际恒不生效，
+    # 标签不得声称"成交额加权"（即使 use_volume=True），如实反映。
     freq_label = "周线" if frequency == "W" else "日线"
     market_label = "美股" if market == "US" else "A 股"
     if use_volume and use_ma:
-        mode_label = f"{market_label}/{freq_label} | 成交额 + 均线偏离率加权"
+        mode_label = f"{market_label}/{freq_label} | 均线偏离率加权（成交额加权日内数据不支持，已忽略）"
     elif use_volume:
-        mode_label = f"{market_label}/{freq_label} | 成交额加权"
+        mode_label = f"{market_label}/{freq_label} | 纯价格匹配（成交额加权日内数据不支持，已忽略）"
     elif use_ma:
         mode_label = f"{market_label}/{freq_label} | 均线偏离率加权"
     else:

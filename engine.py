@@ -218,15 +218,34 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
 
     # 权重
     use_vol_eff = use_volume and volume_matrix is not None and target_code in stock_list
+
+    # 成交额目标序列 —— 按日期对齐取尾窗，而非按数组位置。
+    # target_dates（切片）可能比宽表 date_list 新 N 天（单只前置更新只写切片不重建宽表），
+    # 此时按位置切片会与价格序列错位，需要显式按日期在 date_list 中查位置。
+    # 任何日期在宽表中缺失 → 响亮降级：本次禁用成交额加权。
+    target_vol_series = None
+    vol_align_degraded = False
+    if use_vol_eff:
+        full_vol_row = volume_matrix[stock_list.index(target_code)]
+        if target_dates is not None and list(target_dates) != list(date_list[-len(target_dates):] if len(target_dates) <= len(date_list) else []):
+            # 切片日期与宽表尾部不完全齐平（长度不同或内容不同）→ 按日期查位置
+            date_pos = {d: i for i, d in enumerate(date_list)}
+            missing = [d for d in target_dates if d not in date_pos]
+            if missing:
+                use_vol_eff = False
+                vol_align_degraded = True
+                print(f"[成交额加权] 目标日期在宽表中缺失 {len(missing)} 个（如 {missing[-1]}），"
+                      f"本次禁用成交额加权（响亮降级）。")
+            else:
+                target_vol_series = np.array([full_vol_row[date_pos[d]] for d in target_dates], dtype=float)
+        else:
+            # 切片与宽表齐平（正常情况）：保留原有按位置取值行为，分数不变
+            target_vol_series = full_vol_row
+
     vol_weight = 0.3 if use_vol_eff else 0.0
     ma_weight  = 0.2 if use_ma else 0.0
     if use_vol_eff and use_ma:
         vol_weight, ma_weight = 0.25, 0.15
-
-    # 成交额目标序列
-    target_vol_series = None
-    if use_vol_eff:
-        target_vol_series = volume_matrix[stock_list.index(target_code)]
 
     # MA偏离率矩阵（全量，按需计算）
     ma_dev_matrix = None
@@ -340,7 +359,8 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
         'highlight_start': ref_dates[target_match_start],
         'highlight_end': ref_dates[target_end - 1],
         'dates': t_disp_dates,
-        'ohlcv': target_ohlcv_display
+        'ohlcv': target_ohlcv_display,
+        'vol_weight_degraded': vol_align_degraded,
     }
 
     # ----- 构建匹配结果数据 -----

@@ -5,13 +5,14 @@ Flask app factory — 为 A股和美股提供共用的 Web 服务。
 import os
 import json
 import threading
+import numpy as np
 import pandas as pd
 from flask import Flask, request, jsonify, send_from_directory
 from cachetools import LRUCache
 
 from engine import (
     load_local_market_data, load_ohlcv_detail, get_stock_name,
-    load_ohlcv_from_slice, run_pattern_search, generate_html_report
+    load_ohlcv_from_slice, run_pattern_search, generate_html_report, calc_ma_dict
 )
 from etf_extractor import (
     search_a_share_etfs, fetch_a_share_etf_constituents,
@@ -56,8 +57,28 @@ def create_app(config):
     _etf_sources_lock = threading.Lock()
     _all_stocks_cache = {"data": None, "lock": threading.Lock()}
 
+    # 进程内任务锁：防止 /api/update、/api/build 连点并行踩踏
+    _job_lock = threading.Lock()
+    _job_state = {"running": False, "job": None, "started_at": None}
+
+    def _try_start_job(job_name):
+        """尝试占用任务锁；成功返回 True，已有任务在跑返回 False。"""
+        with _job_lock:
+            if _job_state["running"]:
+                return False
+            _job_state["running"] = True
+            _job_state["job"] = job_name
+            _job_state["started_at"] = pd.Timestamp.now().isoformat()
+            return True
+
+    def _finish_job():
+        with _job_lock:
+            _job_state["running"] = False
+            _job_state["job"] = None
+            _job_state["started_at"] = None
+
     # 使用LRU缓存限制内存占用
-    _detail_cache = LRUCache(maxsize=1)  # 只缓存1个detail_by_code
+    _detail_cache = LRUCache(maxsize=2)  # 缓存2个detail_by_code（双库切换免重载）
     _name_cache = LRUCache(maxsize=10)   # 缓存10个name_map
     _volume_cache = {}  # 按 volume_file 路径键缓存成交额矩阵（支持多数据源）
 
@@ -167,6 +188,64 @@ def create_app(config):
         if code in sources:
             return sources[code].get("name", code)
         return code
+
+    def _splice_intraday_bar(target_code, target_close, target_dates, target_ohlcv):
+        """盘中模式：把腾讯快照的当日未完成 bar 拼接到目标序列末尾（仅内存，不写盘）。
+        返回 (new_close, new_dates, new_ohlcv, intraday_time_hhmm)。
+        失败/护栏未通过时抛 ValueError(message)，调用方原样返回给前端。
+        """
+        from a.etf_fetchers import fetch_snapshot_tencent_raw
+        from trade_cal import missing_sessions
+
+        is_index = target_code.startswith(("sh", "sz")) or "." in target_code
+        snap = fetch_snapshot_tencent_raw(target_code, kind="index" if is_index else "stock")
+        if snap is None:
+            raise ValueError("无法获取盘中快照，如需仅用截至昨日的数据匹配请关闭盘中模式")
+
+        snap_date = snap["date_str"]
+        snap_date_fmt = f"{snap_date[:4]}-{snap_date[4:6]}-{snap_date[6:8]}"
+
+        if snap_date_fmt in target_dates:
+            # 快照日期已存在于序列中（周末/节假日/盘后已更新等）→ 无需拼接，静默跳过
+            return target_close, target_dates, target_ohlcv, None
+
+        last_date = target_dates[-1]
+        if snap_date_fmt <= last_date:
+            raise ValueError("目标疑似今日除权或数据异常，盘中拼接价格不可比")
+
+        # 连续性护栏：快照日期必须紧接库内末根日期的下一个交易日，
+        # 否则拼接会在库内造成日期断裂（如库停更多日后直接接今日快照）。
+        gap = missing_sessions(last_date, snap_date_fmt, "XSHG")
+        if gap:
+            raise ValueError(
+                f"数据库未更新到最新（末根 {last_date}），盘中拼接会产生日期断裂；请先更新数据库"
+            )
+
+        last_close = float(target_close[-1])
+        prev_close_snap = snap["昨收"]
+        if last_close > 0 and prev_close_snap > 0:
+            deviation = abs(prev_close_snap - last_close) / last_close
+            if deviation > 0.005:
+                raise ValueError("目标疑似今日除权或数据异常，盘中拼接价格不可比")
+
+        new_close = list(target_close) + [snap["收盘"]]
+        new_dates = list(target_dates) + [snap_date_fmt]
+        new_ohlcv = dict(target_ohlcv)
+
+        ma_data = calc_ma_dict(new_close)
+        entry = {
+            "open": snap["开盘"], "close": snap["收盘"],
+            "high": snap["最高"], "low": snap["最低"],
+            "volume": snap["成交量"], "amount": snap["成交额"],
+        }
+        for n in [5, 10, 20, 30, 60]:
+            entry[f"ma{n}"] = ma_data[f"ma{n}"][-1]
+        new_ohlcv[snap_date_fmt] = entry
+
+        raw_ts = snap.get("timestamp", "")
+        intraday_time = f"{raw_ts[8:10]}:{raw_ts[10:12]}" if len(raw_ts) >= 12 else ""
+
+        return (np.array(new_close, dtype=float), new_dates, new_ohlcv, intraday_time)
 
     @app.route("/")
     def index():
@@ -423,9 +502,16 @@ def create_app(config):
 
     @app.route("/api/update", methods=["POST"])
     def api_update():
+        if not _try_start_job("update"):
+            return jsonify({"status": "error", "message": "任务进行中，请等待当前任务完成后再试",
+                            "job": _job_state["job"]}), 409
+
         def task():
-            config.updater_func(config.parquet_file)
-            _invalidate_cache()
+            try:
+                config.updater_func(config.parquet_file)
+                _invalidate_cache()
+            finally:
+                _finish_job()
         thread = threading.Thread(target=task, daemon=True)
         thread.start()
         return jsonify({
@@ -438,9 +524,16 @@ def create_app(config):
 
     @app.route("/api/build", methods=["POST"])
     def api_build():
+        if not _try_start_job("build"):
+            return jsonify({"status": "error", "message": "任务进行中，请等待当前任务完成后再试",
+                            "job": _job_state["job"]}), 409
+
         def task():
-            config.builder_func(config.parquet_file)
-            _invalidate_cache()
+            try:
+                config.builder_func(config.parquet_file)
+                _invalidate_cache()
+            finally:
+                _finish_job()
         thread = threading.Thread(target=task, daemon=True)
         thread.start()
         return jsonify({
@@ -449,6 +542,14 @@ def create_app(config):
             "estimated_time": "15-20分钟",
             "estimated_time_seconds": 1200,
             "tips": "建库期间可以关闭浏览器，稍后回来查看结果"
+        })
+
+    @app.route("/api/job_status")
+    def api_job_status():
+        return jsonify({
+            "running": _job_state["running"],
+            "job": _job_state["job"],
+            "started_at": _job_state["started_at"],
         })
 
     @app.route("/api/cache/clear", methods=["POST"])
@@ -511,6 +612,11 @@ def create_app(config):
         frequency  = data.get("frequency", "D")
         if frequency not in ("D", "W"):
             frequency = "D"
+        include_intraday = bool(data.get("include_intraday", False))
+        # 盘中模式仅对 A 股启用：腾讯快照只有 A 股行情（美股实例直接不启用，
+        # 静默忽略而非报错）。默认源与 TDX 库均可用——连续性护栏
+        # （_splice_intraday_bar 内）会在库未更新到位时响亮拦下，而不是静默放行。
+        include_intraday = include_intraday and config.market == "A"
         active_parquet = (src["weekly"]
                           if frequency == "W" and src["weekly"]
                           and os.path.exists(src["weekly"])
@@ -543,6 +649,28 @@ def create_app(config):
         if target_close is None:
             return jsonify(ErrorMessage.data_not_found(target_code)), 400
 
+        # TDX 源新鲜度提示（非盘中场景）：末根落后「上一完整交易日」超过 1 个交易日则告警，
+        # 不阻断匹配——TDX 库无单只前置更新兜底，新鲜度由每日增量+盘中护栏负责。
+        staleness_warning = None
+        if not src["is_default"] and config.market == "A" and not include_intraday:
+            from trade_cal import missing_sessions
+            last_date = target_dates[-1]
+            today = pd.Timestamp.now().normalize()
+            gap = missing_sessions(last_date, today.strftime("%Y-%m-%d"), "XSHG")
+            if len(gap) > 1:
+                staleness_warning = f"通达信库数据落后，末根日期为 {last_date}，请及时更新数据库"
+
+        intraday_time = None
+        if include_intraday:
+            try:
+                target_close, target_dates, target_ohlcv, intraday_time = _splice_intraday_bar(
+                    target_code, target_close, target_dates, target_ohlcv)
+            except ValueError as e:
+                return jsonify({"status": "error", "message": str(e)}), 400
+            if intraday_time is not None:
+                # 拼接生效：宽表没有今天这一列，强制关闭成交额加权
+                use_volume = False
+
         if frequency == "W":
             s = pd.Series(target_close, index=pd.to_datetime(target_dates))
             weekly_s = s.resample("W-FRI").last().dropna()
@@ -574,18 +702,29 @@ def create_app(config):
         if not results:
             return jsonify({"status": "ok", "message": "未发现匹配信号。", "report": None})
 
-        if use_volume and use_ma:
+        # 成交额加权是否实际生效：请求要求 + 引擎未因日期缺失而响亮降级
+        vol_degraded = bool(target_info.get('vol_weight_degraded'))
+        vol_effective = use_volume and not vol_degraded
+
+        if vol_effective and use_ma:
             mode_label = "成交额 + 均线偏离率加权"
-        elif use_volume:
+        elif vol_effective:
             mode_label = "成交额加权"
         elif use_ma:
             mode_label = "均线偏离率加权"
         else:
             mode_label = "纯价格匹配"
+        if use_volume and vol_degraded:
+            mode_label += "（成交额加权因日期缺失已禁用）"
+        if intraday_time:
+            mode_label += f" | 盘中数据截至 {intraday_time}"
+        if staleness_warning:
+            mode_label += f" | {staleness_warning}"
+
         file_path = generate_html_report(results, target_info, target_code, target_name, output_dir=config.report_dir, mode_label=mode_label)
         file_name = os.path.basename(file_path)
 
-        return jsonify({
+        response = {
             "status": "ok",
             "message": f"报告生成完毕，共 {len(results)} 条匹配。",
             "report": {
@@ -594,7 +733,12 @@ def create_app(config):
                 "match_count": len(results),
                 "target_name": target_name
             }
-        })
+        }
+        if intraday_time:
+            response["intraday"] = {"included": True, "as_of": intraday_time}
+        if staleness_warning:
+            response["staleness_warning"] = staleness_warning
+        return jsonify(response)
 
     @app.route("/api/mirror", methods=["POST"])
     def api_mirror():

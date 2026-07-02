@@ -420,14 +420,23 @@ body>nav,body>main,body>footer{position:relative;z-index:1}
         <input type="radio" name="freqToggle" id="freqW" value="W"> 周线
       </label>
     </div>
-    <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px;font-size:14px">
+    <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px;font-size:14px;flex-wrap:wrap">
       <span style="color:var(--on-surface-variant)">数据源：</span>
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="radio" name="dsToggle" id="dsDefault" value="default" checked> 现有库
+        <input type="radio" name="dsToggle" id="dsDefault" value="default" checked onchange="onDsToggleChange()"> 现有库
       </label>
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="radio" name="dsToggle" id="dsTdx" value="tdx"> 通达信库
+        <input type="radio" name="dsToggle" id="dsTdx" value="tdx" onchange="onDsToggleChange()"> 通达信库
       </label>
+      <button class="btn btn-outline" id="btnTdxUpdate" onclick="startTdxUpdate()" style="font-size:12px;padding:6px 12px">&#8635; 更新通达信库</button>
+      <span class="spinner" id="tdxUpdateLoading" style="display:none"></span>
+      <span id="tdxUpdateStatus" style="display:none;color:var(--on-surface-variant);font-size:12px"></span>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:16px;font-size:14px">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer" id="intradayLabel">
+        <input type="checkbox" id="includeIntraday"> 包含盘中数据
+      </label>
+      <span id="intradayHint" style="display:none;color:var(--on-surface-variant);font-size:12px">（仅 A 股支持）</span>
     </div>
     <div class="flex items-center gap-4">
       <button class="btn btn-primary" onclick="runMatch()" id="btnRun">&#9654; 运行匹配</button>
@@ -1037,6 +1046,82 @@ function setMatchMarket(mkt, btn) {
   selectedRunCode = '';
   document.getElementById('runDropdown').style.display = 'none';
   document.getElementById('runResult').style.display = 'none';
+  updateIntradayToggle();
+}
+
+// 盘中开关可用性：仅 A 股支持（腾讯快照只有 A 股行情）；现有库/TDX 库均可用，
+// 连续性护栏由后端在库未更新到位时响亮拦下
+function updateIntradayToggle() {
+  const isUs = matchMarket === 'US';
+  const disabled = isUs;
+  const cb = document.getElementById('includeIntraday');
+  const hint = document.getElementById('intradayHint');
+  cb.disabled = disabled;
+  if (disabled) cb.checked = false;
+  hint.style.display = disabled ? 'inline' : 'none';
+}
+
+function onDsToggleChange() {
+  updateIntradayToggle();
+}
+
+// ========== 通达信库更新 ==========
+let tdxPollTimer = null;
+
+async function startTdxUpdate() {
+  const btn = document.getElementById('btnTdxUpdate');
+  const loading = document.getElementById('tdxUpdateLoading');
+  const statusEl = document.getElementById('tdxUpdateStatus');
+  try {
+    const r = await fetch('/api/tdx/update', { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok || d.status === 'error') {
+      showToast(d.message || '启动失败', 'error');
+      return;
+    }
+    showToast(d.message || '通达信库更新已启动', 'info');
+    btn.disabled = true;
+    loading.style.display = 'inline-block';
+    statusEl.style.display = 'inline';
+    statusEl.textContent = '运行中...';
+    if (tdxPollTimer) clearInterval(tdxPollTimer);
+    tdxPollTimer = setInterval(pollTdxUpdateStatus, 3000);
+    pollTdxUpdateStatus();
+  } catch(e) {
+    showToast('请求失败: ' + e.message, 'error');
+  }
+}
+
+async function pollTdxUpdateStatus() {
+  const btn = document.getElementById('btnTdxUpdate');
+  const loading = document.getElementById('tdxUpdateLoading');
+  const statusEl = document.getElementById('tdxUpdateStatus');
+  try {
+    const r = await fetch('/api/tdx/update/status');
+    const d = await r.json();
+    if (d.running) {
+      statusEl.textContent = '运行中...';
+      return;
+    }
+    // 已结束
+    if (tdxPollTimer) { clearInterval(tdxPollTimer); tdxPollTimer = null; }
+    btn.disabled = false;
+    loading.style.display = 'none';
+    if (d.exit_code === 0) {
+      statusEl.textContent = '✓ 更新完成';
+      showToast('通达信库更新完成', 'success');
+    } else if (d.exit_code === null) {
+      statusEl.style.display = 'none';
+    } else {
+      const lastLine = (d.tail && d.tail.length) ? d.tail[d.tail.length - 1] : '';
+      statusEl.textContent = '✗ 更新失败 (exit ' + d.exit_code + ')';
+      showToast('通达信库更新失败：' + (lastLine || ('exit code ' + d.exit_code)), 'error');
+    }
+  } catch(e) {
+    if (tdxPollTimer) { clearInterval(tdxPollTimer); tdxPollTimer = null; }
+    btn.disabled = false;
+    loading.style.display = 'none';
+  }
 }
 
 const lenMin = document.getElementById('lenMin');
@@ -1133,7 +1218,8 @@ async function runMatch() {
   // 日志
   const freq = (document.querySelector('input[name="freqToggle"]:checked') || {value:'D'}).value;
   const dataSource = (document.querySelector('input[name="dsToggle"]:checked') || {value:'default'}).value;
-  appendLog('matchLog', 'matchLogBtn', '发起匹配请求：' + selectedRunCode + ' (' + matchMarket + '股) 长度=' + minLenVal + '–' + maxLenVal + ' 频率=' + freq + ' 数据源=' + (dataSource==='tdx'?'通达信':'现有'));
+  const includeIntraday = document.getElementById('includeIntraday').checked && matchMarket !== 'US';
+  appendLog('matchLog', 'matchLogBtn', '发起匹配请求：' + selectedRunCode + ' (' + matchMarket + '股) 长度=' + minLenVal + '–' + maxLenVal + ' 频率=' + freq + ' 数据源=' + (dataSource==='tdx'?'通达信':'现有') + (includeIntraday ? ' 盘中=开' : ''));
   const t0 = Date.now();
   let waitTimer = setInterval(() => {
     appendLog('matchLog', 'matchLogBtn', '服务端处理中... (已等待 ' + ((Date.now()-t0)/1000).toFixed(1) + 's)');
@@ -1142,7 +1228,7 @@ async function runMatch() {
   try {
     const r = await fetch('/api/proxy/' + matchMarket + '/api/run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: selectedRunCode, min_len: minLenVal, max_len: maxLenVal, use_volume: document.getElementById('useVolume').checked, use_ma: document.getElementById('useMa').checked, frequency: freq, data_source: dataSource })
+      body: JSON.stringify({ code: selectedRunCode, min_len: minLenVal, max_len: maxLenVal, use_volume: document.getElementById('useVolume').checked, use_ma: document.getElementById('useMa').checked, frequency: freq, data_source: dataSource, include_intraday: includeIntraday })
     });
     const result = await r.json();
     clearInterval(waitTimer);
@@ -1158,6 +1244,10 @@ async function runMatch() {
         link.href = '/api/proxy/report/' + matchMarket + '/' + encodeURIComponent(result.report.file_name);
         link.style.display = 'inline-block';
         appendLog('matchLog', 'matchLogBtn', '报告文件：' + result.report.file_name);
+      }
+      if (result.staleness_warning) {
+        appendLog('matchLog', 'matchLogBtn', '⚠ ' + result.staleness_warning);
+        showToast(result.staleness_warning, 'warning');
       }
     } else {
       msg.textContent = '✗ ' + (result.message || '运行失败');

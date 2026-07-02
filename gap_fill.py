@@ -264,7 +264,9 @@ def _append_to_slice(code, new_df, slices_dir, date_col="日期"):
         combined = pd.concat([existing, new_df], ignore_index=True)
         combined[date_col] = pd.to_datetime(combined[date_col])
         combined = combined.drop_duplicates(subset=[date_col]).sort_values(date_col)
-        combined.to_parquet(fp, engine="pyarrow", compression="snappy")
+        tmp = fp + ".tmp"
+        combined.to_parquet(tmp, engine="pyarrow", compression="snappy")
+        os.replace(tmp, fp)
         return True
     except Exception as e:
         logger.warning("%s 写入失败: %s", code, str(e)[:60])

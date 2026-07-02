@@ -41,15 +41,25 @@ def _normalize_date(df):
     return df
 
 
-def _download_via_yfinance(tickers, period="5d"):
-    """yfinance 批量下载 + 重试保护"""
+def _download_via_yfinance(tickers, period="5d", start=None):
+    """yfinance 批量下载 + 重试保护。
+
+    传入 start 时改用 start/end 区间下载（覆盖 period），用于库落后较多、
+    period="5d" 窗口不足以覆盖缺口的场景。
+    """
     import yfinance as yf
     clean = [t.replace(".", "-") for t in tickers]
+    end = (datetime.date.today() + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
     for attempt in range(MAX_RETRIES):
         try:
-            logger.info("yfinance 批量下载 %d 只 (period=%s)...", len(tickers), period)
-            data = yf.download(clean, period=period, auto_adjust=True,
-                              progress=False, group_by="ticker")
+            if start:
+                logger.info("yfinance 批量下载 %d 只 (start=%s, end=%s)...", len(tickers), start, end)
+                data = yf.download(clean, start=start, end=end, auto_adjust=True,
+                                  progress=False, group_by="ticker")
+            else:
+                logger.info("yfinance 批量下载 %d 只 (period=%s)...", len(tickers), period)
+                data = yf.download(clean, period=period, auto_adjust=True,
+                                  progress=False, group_by="ticker")
             if not data.empty:
                 return data
             logger.warning("yfinance 返回空数据 (尝试 %d/%d)", attempt + 1, MAX_RETRIES)
@@ -181,9 +191,46 @@ def _download_via_akshare(tickers):
     return combined
 
 
+def _scan_oldest_slice_tail(pool_codes):
+    """扫描池内切片的 latest_date，返回最老的一个 (pd.Timestamp) 或 None（无任何切片时）。
+
+    直接读切片尾部而非 manifest，因为 manifest 可能滞后于切片实际内容。
+    """
+    oldest = None
+    for sym in pool_codes:
+        fp = os.path.join(SLICES_DIR, f"{sym}.parquet")
+        if not os.path.exists(fp):
+            continue
+        try:
+            df = pd.read_parquet(fp, columns=["date"])
+            if df.empty:
+                continue
+            latest = pd.Timestamp(_normalize_date(df)["date"].max()).normalize()
+            if oldest is None or latest < oldest:
+                oldest = latest
+        except Exception:
+            continue
+    return oldest
+
+
+def _is_continuous_or_overlapping(existing, new_df, market="XNYS"):
+    """写盘前连续性护栏：新数据首日必须 <= 库内末日的下一个交易日，否则视为断档。
+
+    完全重叠/覆盖（新数据首日 <= 库内末日）视为正常，走 dedupe。
+    """
+    existing_last = existing["date"].max()
+    new_first = new_df["date"].min()
+    if new_first <= existing_last:
+        return True  # 重叠，交给 dedupe 处理
+    from trade_cal import missing_sessions
+    missed = missing_sessions(existing_last, new_first, market)
+    return len(missed) == 0
+
+
 def _merge_to_slices(data, pool_codes, clean_codes):
     """将下载数据按股票逐只合并到切片文件，并同步更新 slice_manifest.json"""
     updated = 0
+    skipped_gap = 0
 
     # 加载现有 manifest
     manifest = {}
@@ -220,6 +267,14 @@ def _merge_to_slices(data, pool_codes, clean_codes):
             if os.path.exists(fp):
                 existing = pd.read_parquet(fp)
                 existing = _normalize_date(existing)
+                if not _is_continuous_or_overlapping(existing, sd, market="XNYS"):
+                    existing_last = existing["date"].max()
+                    new_first = sd["date"].min()
+                    logger.warning(
+                        "⚠ %s 新数据与库内断档，跳过写入 (库内末日=%s, 新数据首日=%s)",
+                        sym, existing_last.strftime("%Y-%m-%d"), new_first.strftime("%Y-%m-%d"))
+                    skipped_gap += 1
+                    continue
                 sd = pd.concat([existing, sd], ignore_index=True)
             sd = sd.drop_duplicates(subset=["date"]).sort_values("date")
         except Exception as e:
@@ -238,7 +293,9 @@ def _merge_to_slices(data, pool_codes, clean_codes):
         except Exception as e:
             logger.warning("%s 写入切片失败: %s", sym, str(e)[:60])
 
-    logger.info("切片写入: %d/%d 只更新", updated, len(pool_codes))
+    logger.info("切片写入: %d/%d 只更新，%d 只因断档跳过", updated, len(pool_codes), skipped_gap)
+    if skipped_gap > 0:
+        logger.warning("⚠ 共 %d 只因数据断档被跳过，未写入切片（避免产生内部缺口）", skipped_gap)
 
     # 保存更新后的 manifest
     if updated > 0:
@@ -324,6 +381,17 @@ def us_daily_update(pool_path=None):
 
     logger.info("数据源: %s | 股票池: %d 只", DATA_SOURCE, len(pool_codes))
 
+    # 下载窗口自适应：扫描池内切片最老尾部，落后 >5 天则改用 start= 区间下载
+    # （period="5d" 覆盖不到，会在 _merge_to_slices 里被断档护栏拦截）
+    yf_start = None
+    oldest_tail = _scan_oldest_slice_tail(pool_codes)
+    if oldest_tail is not None:
+        lag_days = (pd.Timestamp.today().normalize() - oldest_tail).days
+        if lag_days > 5:
+            yf_start = oldest_tail.strftime("%Y-%m-%d")
+            logger.info("检测到最老切片落后 %d 天 (尾部=%s)，改用 start=%s 区间下载",
+                        lag_days, oldest_tail.strftime("%Y-%m-%d"), yf_start)
+
     # 多源链：yfinance → akshare (Sina, 无需VPN)；tushare/xfinlink 可通过环境变量 US_DATA_SOURCE 指定
     data = None
     if DATA_SOURCE == "tushare":
@@ -333,7 +401,7 @@ def us_daily_update(pool_path=None):
             data = _download_via_xfinlink(clean_codes)
         if data is None or (isinstance(data, pd.DataFrame) and data.empty):
             logger.warning("xfinlink 失败，降级到 yfinance")
-            data = _download_via_yfinance(clean_codes)
+            data = _download_via_yfinance(clean_codes, start=yf_start)
         if data is None or (isinstance(data, pd.DataFrame) and data.empty):
             logger.warning("yfinance 失败，降级到 akshare (Sina)")
             data = _download_via_akshare(clean_codes)
@@ -341,12 +409,12 @@ def us_daily_update(pool_path=None):
         data = _download_via_xfinlink(clean_codes)
         if data is None or (isinstance(data, pd.DataFrame) and data.empty):
             logger.warning("xfinlink 失败，降级到 yfinance")
-            data = _download_via_yfinance(clean_codes)
+            data = _download_via_yfinance(clean_codes, start=yf_start)
         if data is None or (isinstance(data, pd.DataFrame) and data.empty):
             logger.warning("yfinance 失败，降级到 akshare (Sina)")
             data = _download_via_akshare(clean_codes)
     else:
-        data = _download_via_yfinance(clean_codes)
+        data = _download_via_yfinance(clean_codes, start=yf_start)
         if data is None or (isinstance(data, pd.DataFrame) and data.empty):
             logger.warning("yfinance 失败，降级到 akshare (Sina)")
             data = _download_via_akshare(clean_codes)

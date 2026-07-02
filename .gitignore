@@ -18,7 +18,11 @@ semi_daily_data/
 
 # 运行时生成产物：build_from_universe() 等流程会同步生成
 a/A_Share_Daily_Close_Wide_Names.json
+a/A_Share_ETF_Daily_Close_Wide_Names.json
 us/US_Daily_Close_Wide_Names.json
+
+# 通达信隔离数据库（本地数据，不入库）
+tdx_db/
 
 # 打包产物
 dist/
