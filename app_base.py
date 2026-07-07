@@ -12,13 +12,15 @@ from cachetools import LRUCache
 
 from engine import (
     load_local_market_data, load_ohlcv_detail, get_stock_name,
-    load_ohlcv_from_slice, run_pattern_search, generate_html_report, calc_ma_dict
+    load_ohlcv_from_slice, run_pattern_search, generate_html_report, calc_ma_dict,
+    resample_ohlcv_weekly
 )
 from etf_extractor import (
     search_a_share_etfs, fetch_a_share_etf_constituents,
     search_us_etfs, fetch_us_etf_constituents
 )
 from error_messages import ErrorMessage
+import config as _cfg
 
 
 class AppConfig:
@@ -188,6 +190,98 @@ def create_app(config):
         if code in sources:
             return sources[code].get("name", code)
         return code
+
+    def _load_native_weekly_slice(target_code, slices_dir):
+        """尝试从通达信周K原生切片契约路径读取目标周K序列。
+        契约：tdx_db/quant_data/slices_weekly/<code>.parquet（个股）、
+              tdx_db/quant_data/index_slices_weekly/<code>.parquet（指数，
+              文件名规则同日线，如 sz399006.parquet）。
+        schema 8 列：日期, 开盘, 收盘, 最高, 最低, 成交量, 成交额, symbol。
+        找不到切片返回 (None, None, None)；调用方据此判断是否回退 resample。
+        """
+        base_dir = os.path.dirname(slices_dir)  # .../tdx_db/quant_data
+        weekly_stock_dir = os.path.join(base_dir, "slices_weekly")
+        weekly_index_dir = os.path.join(base_dir, "index_slices_weekly")
+
+        fp = os.path.join(weekly_stock_dir, f"{target_code}.parquet")
+        if not os.path.exists(fp):
+            for candidate in (target_code, f"sz{target_code}", f"sh{target_code}"):
+                cand_fp = os.path.join(weekly_index_dir, f"{candidate}.parquet")
+                if os.path.exists(cand_fp):
+                    fp = cand_fp
+                    break
+            else:
+                return None, None, None
+
+        try:
+            df = pd.read_parquet(fp)
+        except Exception:
+            return None, None, None
+
+        col_rename = {}
+        for cn, en in [('日期', 'date'), ('开盘', 'open'), ('收盘', 'close'), ('最高', 'high'),
+                       ('最低', 'low'), ('成交量', 'volume'), ('成交额', 'amount')]:
+            if cn in df.columns:
+                col_rename[cn] = en
+        df = df.rename(columns=col_rename)
+        if 'date' not in df.columns:
+            return None, None, None
+        df['date'] = pd.to_datetime(df['date'])
+        df = df.dropna(subset=['date']).sort_values('date')
+
+        closes = df['close'].ffill().values.astype(float)
+        dates = df['date'].dt.strftime('%Y-%m-%d').tolist()
+        ma_data = calc_ma_dict(closes)
+        ohlcv = {}
+        for i, (_, row) in enumerate(df.iterrows()):
+            entry = {}
+            for c in ['open', 'close', 'high', 'low', 'volume', 'amount']:
+                entry[c] = float(row.get(c, 0)) if c in df.columns and pd.notna(row[c]) else 0
+            for n in [5, 10, 20, 30, 60]:
+                entry[f'ma{n}'] = ma_data[f'ma{n}'][i]
+            ohlcv[dates[i]] = entry
+        return closes, dates, ohlcv
+
+    def _drop_incomplete_last_week(target_close, target_dates, target_ohlcv, market):
+        """若目标周K序列最后一根所属周尚未走完（本周最后一个交易时段未收盘），
+        剔除最后一根。返回 (close, dates, ohlcv, dropped: bool)。
+        market: 'A' -> XSHG 日历；'US' -> XNYS 日历。
+        """
+        if len(target_dates) == 0:
+            return target_close, target_dates, target_ohlcv, False
+
+        import exchange_calendars as ec
+        cal_name = "XSHG" if market == "A" else "XNYS"
+        cal = ec.get_calendar(cal_name)
+
+        last_date = pd.Timestamp(target_dates[-1]).normalize()
+        period = last_date.to_period("W-FRI")
+        week_end = period.end_time.normalize()  # 该周自然周五（或更早，若跨月/年边界仍是周五）
+
+        # 该周最后一个交易日（可能因假期早于自然周五）
+        week_start = period.start_time.normalize()
+        week_sessions = cal.sessions_in_range(week_start, week_end)
+        if len(week_sessions) == 0:
+            # 当周无交易日（理论上不会发生），视为已完成，不剔除
+            return target_close, target_dates, target_ohlcv, False
+        last_session_of_week = week_sessions[-1]
+
+        now_utc = pd.Timestamp.now(tz="UTC")
+        if cal.is_session(last_session_of_week):
+            session_close = cal.session_close(last_session_of_week)
+            week_completed = now_utc >= session_close
+        else:
+            week_completed = True
+
+        if week_completed:
+            return target_close, target_dates, target_ohlcv, False
+
+        # 未走完：剔除最后一根
+        new_close = target_close[:-1]
+        new_dates = target_dates[:-1]
+        dropped_date = target_dates[-1]
+        new_ohlcv = {d: v for d, v in target_ohlcv.items() if d != dropped_date}
+        return new_close, new_dates, new_ohlcv, True
 
     def _splice_intraday_bar(target_code, target_close, target_dates, target_ohlcv):
         """盘中模式：把腾讯快照的当日未完成 bar 拼接到目标序列末尾（仅内存，不写盘）。
@@ -610,13 +704,21 @@ def create_app(config):
         use_volume = bool(data.get("use_volume", False))
         use_ma     = bool(data.get("use_ma", False))
         frequency  = data.get("frequency", "D")
-        if frequency not in ("D", "W"):
+        if frequency not in ("D", "W", "W2D"):
             frequency = "D"
+        include_partial_week = bool(data.get("include_partial_week", False))
         include_intraday = bool(data.get("include_intraday", False))
         # 盘中模式仅对 A 股启用：腾讯快照只有 A 股行情（美股实例直接不启用，
         # 静默忽略而非报错）。默认源与 TDX 库均可用——连续性护栏
         # （_splice_intraday_bar 内）会在库未更新到位时响亮拦下，而不是静默放行。
         include_intraday = include_intraday and config.market == "A"
+        # W2D 强制禁用成交额加权：目标成交量是周总量，与日线宽表窗口的日成交量
+        # 量纲不一致，加权比对无意义。无论请求怎么传都关掉，并响亮告知。
+        w2d_volume_note = None
+        if frequency == "W2D" and use_volume:
+            use_volume = False
+            w2d_volume_note = "周K→日K模式下已自动关闭量价加权（周期量纲不一致）"
+        # W2D（周K→日K库）：池子固定用日线宽表，与 'D' 相同——只有目标序列降为周K。
         active_parquet = (src["weekly"]
                           if frequency == "W" and src["weekly"]
                           and os.path.exists(src["weekly"])
@@ -624,21 +726,32 @@ def create_app(config):
 
         # 单只前置更新(§9)仅对默认源(现有库,Tushare/yfinance 管道)启用；
         # 通达信库为快照(建库日为准)，且不应用现有管道写入 tdx_db。
+        us_data_warning = None
         if config.single_updater_func is not None and src["is_default"]:
             try:
                 ok = config.single_updater_func(target_code)
             except Exception as e:
-                return jsonify({
-                    "status": "error",
-                    "message": f"单只更新异常：{str(e)[:200]}",
-                    "hint": "请检查网络或 .env 中的 TUSHARE_TOKEN，然后重试"
-                }), 500
-            if not ok:
-                return jsonify({
-                    "status": "error",
-                    "message": f"单只更新失败：所有数据源均无法获取 {target_code} 的最新日线",
-                    "hint": "请检查网络或 .env 中的 TUSHARE_TOKEN，然后重试"
-                }), 503
+                # 端用户版美股：yfinance 连接失败（常见于无代理环境）不应阻断匹配，
+                # 降级为警告并继续用本地库数据。非 TDX_ONLY 保持现状（500 阻断）。
+                if _cfg.TDX_ONLY and config.market == "US":
+                    ok = None  # 触发下方"用本地数据继续"分支
+                    us_data_warning = f"美股数据源连接失败，使用本地数据：{str(e)[:150]}"
+                else:
+                    return jsonify({
+                        "status": "error",
+                        "message": f"单只更新异常：{str(e)[:200]}",
+                        "hint": "请检查网络或 .env 中的 TUSHARE_TOKEN，然后重试"
+                    }), 500
+            else:
+                if not ok:
+                    if _cfg.TDX_ONLY and config.market == "US":
+                        us_data_warning = "美股数据源连接失败，使用本地数据"
+                    else:
+                        return jsonify({
+                            "status": "error",
+                            "message": f"单只更新失败：所有数据源均无法获取 {target_code} 的最新日线",
+                            "hint": "请检查网络或 .env 中的 TUSHARE_TOKEN，然后重试"
+                        }), 503
 
         detail_by_code, name_map, volume_matrix = _load_cache(
             src["detail"], src["names"], src["volume"])
@@ -649,6 +762,9 @@ def create_app(config):
         if target_close is None:
             return jsonify(ErrorMessage.data_not_found(target_code)), 400
 
+        if us_data_warning and target_dates:
+            us_data_warning += f"（截至 {target_dates[-1]}）"
+
         # TDX 源新鲜度提示（非盘中场景）：末根落后「上一完整交易日」超过 1 个交易日则告警，
         # 不阻断匹配——TDX 库无单只前置更新兜底，新鲜度由每日增量+盘中护栏负责。
         staleness_warning = None
@@ -656,6 +772,30 @@ def create_app(config):
             from trade_cal import missing_sessions
             last_date = target_dates[-1]
             today = pd.Timestamp.now().normalize()
+
+            # 端用户版硬门槛：库末根落后「最近一个已收盘交易日」→ 直接拒绝匹配，
+            # 而非仅告警（用户无 Tushare 兜底，必须先点「更新通达信库」）。
+            if _cfg.TDX_ONLY:
+                import exchange_calendars as ec
+                cal = ec.get_calendar("XSHG")
+                now_utc = pd.Timestamp.now(tz="UTC")
+                today_naive = now_utc.tz_localize(None).normalize()
+                if cal.is_session(today_naive) and now_utc < cal.session_close(today_naive):
+                    last_closed_session = cal.previous_session(today_naive)
+                elif cal.is_session(today_naive):
+                    last_closed_session = today_naive
+                else:
+                    last_closed_session = cal.previous_session(today_naive + pd.Timedelta(days=1))
+                last_closed_str = last_closed_session.strftime("%Y-%m-%d")
+                if last_date < last_closed_str:
+                    behind = missing_sessions(last_date, last_closed_str, "XSHG")
+                    n_behind = len(behind) + 1  # 含 last_closed_str 本身
+                    return jsonify(ErrorMessage.format_error(
+                        error_type="tdx_stale",
+                        details=f"通达信库落后 {n_behind} 个交易日（末根 {last_date}，最新应为 {last_closed_str}），请先更新通达信库",
+                        suggestion="请点击「更新通达信库」按钮完成更新后重试",
+                    )), 400
+
             gap = missing_sessions(last_date, today.strftime("%Y-%m-%d"), "XSHG")
             if len(gap) > 1:
                 staleness_warning = f"通达信库数据落后，末根日期为 {last_date}，请及时更新数据库"
@@ -671,12 +811,40 @@ def create_app(config):
                 # 拼接生效：宽表没有今天这一列，强制关闭成交额加权
                 use_volume = False
 
+        weekly_source_warning = None
+        partial_week_note = None
         if frequency == "W":
-            s = pd.Series(target_close, index=pd.to_datetime(target_dates))
-            weekly_s = s.resample("W-FRI").last().dropna()
-            target_close = weekly_s.values
-            target_dates = [d.strftime("%Y-%m-%d") for d in weekly_s.index]
-            target_ohlcv = {d: target_ohlcv[d] for d in target_dates if d in target_ohlcv}
+            target_close, target_dates, target_ohlcv = resample_ohlcv_weekly(
+                target_close, target_dates, target_ohlcv)
+        elif frequency == "W2D":
+            # W2D（周K→日K库）：目标序列改周K，池子仍是日线宽表（active_parquet 已在上面固定为 src["parquet"]）。
+            # 长度语义：length_range(min_len,max_len) 在 W2D 下表示「周K根数」——
+            # engine 匹配是纯点序列，目标每点=1根周K，滑窗在日线宽表上按同样点数滑动。
+            # A 股 + TDX 源优先读原生周K切片契约路径；不存在则回退为日线 resample 聚合，并告警说明。
+            native_close, native_dates, native_ohlcv = (None, None, None)
+            if config.market == "A" and not src["is_default"]:
+                native_close, native_dates, native_ohlcv = _load_native_weekly_slice(
+                    target_code, src["slices"])
+            if native_close is not None:
+                target_close, target_dates, target_ohlcv = native_close, native_dates, native_ohlcv
+            else:
+                target_close, target_dates, target_ohlcv = resample_ohlcv_weekly(
+                    target_close, target_dates, target_ohlcv)
+                if config.market == "A" and not src["is_default"]:
+                    # 仅 TDX 源缺原生周K切片时才告警；default 源/美股走 resample 是预期行为，不告警。
+                    weekly_source_warning = "周K为日线拼接（通达信周线库未就绪）"
+
+        if frequency in ("W", "W2D") and not include_partial_week:
+            target_close, target_dates, target_ohlcv, dropped = _drop_incomplete_last_week(
+                target_close, target_dates, target_ohlcv, config.market)
+            if dropped:
+                partial_week_note = "已剔除未完成的最新一根周K"
+        elif frequency in ("W", "W2D") and include_partial_week:
+            # 勾选保留：若末根确实是未完成周，提示一次（不剔除）。
+            _, _, _, would_drop = _drop_incomplete_last_week(
+                target_close, target_dates, target_ohlcv, config.market)
+            if would_drop:
+                partial_week_note = "已保留未完成的最新一根周K（数据可能在本周内继续变化）"
 
         try:
             results, target_info = run_pattern_search(
@@ -716,10 +884,20 @@ def create_app(config):
             mode_label = "纯价格匹配"
         if use_volume and vol_degraded:
             mode_label += "（成交额加权因日期缺失已禁用）"
+        if frequency == "W2D":
+            mode_label += " | 周K→日K"
+        if w2d_volume_note:
+            mode_label += f" | {w2d_volume_note}"
         if intraday_time:
             mode_label += f" | 盘中数据截至 {intraday_time}"
         if staleness_warning:
             mode_label += f" | {staleness_warning}"
+        if us_data_warning:
+            mode_label += f" | {us_data_warning}"
+        if weekly_source_warning:
+            mode_label += f" | {weekly_source_warning}"
+        if partial_week_note:
+            mode_label += f" | {partial_week_note}"
 
         file_path = generate_html_report(results, target_info, target_code, target_name, output_dir=config.report_dir, mode_label=mode_label)
         file_name = os.path.basename(file_path)
@@ -738,6 +916,14 @@ def create_app(config):
             response["intraday"] = {"included": True, "as_of": intraday_time}
         if staleness_warning:
             response["staleness_warning"] = staleness_warning
+        if us_data_warning:
+            response["us_data_warning"] = us_data_warning
+        if weekly_source_warning:
+            response["weekly_source_warning"] = weekly_source_warning
+        if partial_week_note:
+            response["partial_week_note"] = partial_week_note
+        if w2d_volume_note:
+            response["w2d_volume_note"] = w2d_volume_note
         return jsonify(response)
 
     @app.route("/api/mirror", methods=["POST"])

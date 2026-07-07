@@ -441,19 +441,30 @@ US_DLQ_PATH = os.path.join(_cfg.QUANT_DATA, "us", "quarterly_backfill_dlq.jsonl"
 
 
 def _us_target_trading_day():
-    """美股盘中保护：美东 16:00 前返回上一交易日 (YYYY-MM-DD，UTC-5 保守估计)"""
+    """美股盘中保护：美东 16:00（收盘）前返回上一交易日，之后返回当日(若为交易日)。
+    使用 exchange-calendars 的 XNYS 精确日历（覆盖节假日），不做土法 weekday 判断。
+    """
     import pytz
+    from trade_cal import is_trading_day
     try:
         et = pytz.timezone("America/New_York")
         now_et = datetime.datetime.now(et)
-    except Exception:
-        now_et = datetime.datetime.utcnow() - datetime.timedelta(hours=5)
-        now_et = now_et.replace(tzinfo=None)
+    except Exception as e:
+        raise RuntimeError(
+            f"时区数据不可用，无法确定美股目标交易日：{e}。"
+            f"请执行 pip install -U pytz 后重试。"
+        ) from e
 
     cutoff_hour = 16
     t = now_et.date() if now_et.hour >= cutoff_hour else now_et.date() - datetime.timedelta(days=1)
-    while t.weekday() >= 5:
-        t -= datetime.timedelta(days=1)
+    try:
+        while not is_trading_day(t, "XNYS"):
+            t -= datetime.timedelta(days=1)
+    except Exception as e:
+        raise RuntimeError(
+            f"交易日历不可用，无法确定美股目标交易日：{e}。"
+            f"请执行 pip install -U exchange-calendars 后重试。"
+        ) from e
     return t.strftime("%Y-%m-%d")
 
 

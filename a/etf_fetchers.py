@@ -143,6 +143,7 @@ def fetch_snapshot_tencent(code):
         "开盘": snap["开盘"], "收盘": snap["收盘"],
         "最高": snap["最高"], "最低": snap["最低"],
         "成交量": snap["成交量"], "成交额": snap["成交额"],
+        "昨收": snap["昨收"],
         "symbol": snap["symbol"],
     }
 

@@ -185,6 +185,53 @@ def load_ohlcv_from_slice(code, slices_dir, index_slices_dir=None):
         ohlcv[df.iloc[i]['date'].strftime('%Y-%m-%d')] = entry
     return closes, dates, ohlcv
 
+
+def resample_ohlcv_weekly(target_close, target_dates, target_ohlcv):
+    """把日级目标序列（close/dates/ohlcv）正确聚合为周K：
+    open=当周首日开盘, high=当周最高, low=当周最低, close=当周末日收盘,
+    volume/amount=当周求和，日期标签取当周最后一个交易日（非自然周五）。
+    返回 (new_close, new_dates, new_ohlcv)，new_ohlcv 含重算的 MA。
+    """
+    dates_dt = pd.to_datetime(target_dates)
+    df = pd.DataFrame({
+        'close': target_close,
+        'open': [target_ohlcv.get(d, {}).get('open', 0) for d in target_dates],
+        'high': [target_ohlcv.get(d, {}).get('high', 0) for d in target_dates],
+        'low': [target_ohlcv.get(d, {}).get('low', 0) for d in target_dates],
+        'volume': [target_ohlcv.get(d, {}).get('volume', 0) for d in target_dates],
+        'amount': [target_ohlcv.get(d, {}).get('amount', 0) for d in target_dates],
+    }, index=dates_dt)
+
+    period = dates_dt.to_period("W-FRI")
+    grp = df.groupby(period)
+
+    new_dates = []
+    new_close, new_open, new_high, new_low, new_volume, new_amount = [], [], [], [], [], []
+    for _, week_df in grp:
+        last_date = week_df.index.max()
+        new_dates.append(last_date.strftime('%Y-%m-%d'))
+        new_open.append(float(week_df['open'].iloc[0]))
+        new_high.append(float(week_df['high'].max()))
+        new_low.append(float(week_df['low'].min()))
+        new_close.append(float(week_df['close'].iloc[-1]))
+        new_volume.append(float(week_df['volume'].sum()))
+        new_amount.append(float(week_df['amount'].sum()))
+
+    new_close_arr = np.array(new_close, dtype=float)
+    ma_data = calc_ma_dict(new_close_arr)
+    new_ohlcv = {}
+    for i, d in enumerate(new_dates):
+        entry = {
+            'open': new_open[i], 'close': new_close[i],
+            'high': new_high[i], 'low': new_low[i],
+            'volume': new_volume[i], 'amount': new_amount[i],
+        }
+        for n in [5, 10, 20, 30, 60]:
+            entry[f'ma{n}'] = ma_data[f'ma{n}'][i]
+        new_ohlcv[d] = entry
+
+    return new_close_arr, new_dates, new_ohlcv
+
 # ==========================================
 # 3. 主流程引擎
 # ==========================================
@@ -474,6 +521,23 @@ def generate_html_report(matches, target_info, target_code, target_name, output_
         else '<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>'
     )
 
+    # jszip 离线内嵌：客户机器若无 CDN 网络访问时仍能导出 K 线 .zip。
+    # 找 INSTALL_DIR/static/lib/jszip.min.js（dev=项目根；封装=python-backend/）
+    _jszip_js = ""
+    try:
+        import config as _cfg_for_jszip
+        _jszip_path = os.path.join(_cfg_for_jszip.INSTALL_DIR, "static", "lib", "jszip.min.js")
+        if os.path.exists(_jszip_path):
+            with open(_jszip_path, "r", encoding="utf-8") as _f:
+                _jszip_js = _f.read()
+    except Exception:
+        pass
+    _jszip_script = (
+        f"<script>{_jszip_js}</script>"
+        if _jszip_js
+        else '<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" async></script>'
+    )
+
     html = f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -481,8 +545,8 @@ def generate_html_report(matches, target_info, target_code, target_name, output_
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>形态匹配报告 - {target_code} {target_name}</title>
     {_echarts_script}
-    <!-- jszip 用于导出 K 线 .zip（可选功能）；加 async 避免阻塞主 script 渲染 K 线 -->
-    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" async></script>
+    <!-- jszip 用于导出 K 线 .zip（可选功能） -->
+    {_jszip_script}
 <style>
 * {{ margin: 0; padding: 0; box-sizing: border-box; }}
 body {{ background: #000; color: #e2e8f0; font-family: 'Segoe UI','Microsoft YaHei',sans-serif; }}

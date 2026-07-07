@@ -1,17 +1,19 @@
 """美股数据库构建 — 支持从 universe 切片或 yfinance 直接拉取"""
-import yfinance as yf
 import pandas as pd
 import duckdb
 import datetime, json, os, sys
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(BASE_DIR, ".."))
+sys.path.insert(0, ROOT)
+import config as _cfg  # 封装态下 QUANT_DATA 指向 SONETTO_DATA_DIR；dev 态回落项目根
 POOL_FILE = os.path.join(BASE_DIR, "stock_pool.json")
-SLICES_DIR = os.path.join(ROOT, "quant_data", "us", "slices")
+SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "us", "slices")
 SAVE_PATH = os.path.join(BASE_DIR, "US_Daily_Close_Wide.parquet")
 
 def build_us_database(save_path):
     """从 yfinance 直接拉取（仅1年历史，兼容旧模式）"""
+    import yfinance as yf
     if save_path is None:
         save_path = SAVE_PATH
     if not os.path.exists(POOL_FILE):

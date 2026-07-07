@@ -41,63 +41,12 @@ APPS = {
 
 procs = {}
 proc_lock = threading.Lock()
-last_heartbeat = time.time()
-heartbeat_lock = threading.Lock()
-HEARTBEAT_TIMEOUT = 12
-monitor_event = threading.Event()  # set时停止monitor
-monitor_thread = None
-monitor_lock = threading.Lock()
 
-# 前端心跳 — 页面关闭后自动停止服务器
-_frontend_last_seen = time.time()
-_frontend_lock = threading.Lock()
-FRONTEND_TIMEOUT = 600  # 前端每3秒ping一次，600秒(10分钟)无响应视为页面已关闭
-
-def _frontend_monitor():
-    while True:
-        time.sleep(30)
-        with _frontend_lock:
-            elapsed = time.time() - _frontend_last_seen
-        if elapsed > FRONTEND_TIMEOUT:
-            print("\n[自动关闭] 前端页面已关闭超过10分钟，正在停止服务...")
-            print("如需继续使用，请重新打开浏览器访问 http://127.0.0.1:5002")
-            stop_app("A")
-            stop_app("US")
-            time.sleep(1)  # 给用户1秒看到提示
-            os._exit(0)
-
-# 封装态（SONETTO_NO_BROWSER=1）由 Sonetto 主进程的 before-quit 接管 graceful stop，
-# launcher 不需要自杀逻辑——Sonetto 切到"报告管理"Tab 时引擎页面 webContents 卸载，
-# 心跳停止，10 分钟后 launcher 自杀会导致切回 engine 时 loadURL 失败黑屏。
-if not os.environ.get("SONETTO_NO_BROWSER"):
-    _frontend_monitor_thread = threading.Thread(target=_frontend_monitor, daemon=True)
-    _frontend_monitor_thread.start()
-
-def _heartbeat_monitor():
-    while not monitor_event.wait(timeout=5):
-        with heartbeat_lock:
-            elapsed = time.time() - last_heartbeat
-        if elapsed > HEARTBEAT_TIMEOUT:
-            stop_app("A")
-            stop_app("US")
-            os._exit(0)
-
-def _ensure_monitor():
-    global monitor_thread
-    with monitor_lock:
-        if monitor_thread is None or not monitor_thread.is_alive():
-            monitor_event.clear()
-            with heartbeat_lock:
-                global last_heartbeat
-                last_heartbeat = time.time()
-            monitor_thread = threading.Thread(target=_heartbeat_monitor, daemon=True)
-            monitor_thread.start()
-
-def _stop_monitor_if_idle():
-    with proc_lock:
-        any_running = any(p is not None and p.poll() is None for p in procs.values())
-    if not any_running:
-        monitor_event.set()
+# 看门狗自动退出逻辑已移除（2026-07）：曾经的前端 10 分钟无心跳自杀 +
+# /api/status 12 秒无心跳自杀，会在长耗时任务（如通达信库全量更新，可能
+# 超过 10 分钟且未必持续轮询 /api/status）运行期间把 launcher 误杀，
+# 导致子进程更新中断。现在 launcher 只在 Ctrl+C 或关闭控制台窗口时退出。
+# /api/ping、/api/status 端点保留（前端仍按原节奏轮询，仅不再驱动自杀）。
 
 def start_app(market):
     info = APPS[market]
@@ -113,7 +62,6 @@ def start_app(market):
             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0,
         )
         procs[market] = p
-    _ensure_monitor()
     return "started"
 
 def stop_app(market):
@@ -132,11 +80,10 @@ def stop_app(market):
                 p.kill()
         except Exception:
             p.kill()
-    _stop_monitor_if_idle()
     return "stopped"
 
 def app_status():
-    result = {"readonly": _cfg.READONLY}
+    result = {"readonly": _cfg.READONLY, "tdx_only": _cfg.TDX_ONLY}
     for mkt, info in APPS.items():
         p = procs.get(mkt)
         running = p is not None and p.poll() is None
@@ -438,20 +385,14 @@ app = Flask(__name__)
 
 @app.route("/")
 def index():
-    return render_template('index.html')
+    return render_template('index.html', tdx_only=_cfg.TDX_ONLY)
 
 @app.route("/api/ping")
 def api_ping():
-    with _frontend_lock:
-        global _frontend_last_seen
-        _frontend_last_seen = time.time()
     return jsonify({"pong": True})
 
 @app.route("/api/status")
 def api_status():
-    with heartbeat_lock:
-        global last_heartbeat
-        last_heartbeat = time.time()
     return jsonify(app_status())
 
 @app.route("/api/start/<market>", methods=["GET", "POST"])
@@ -527,9 +468,11 @@ def api_data_extend():
 
 @app.route("/api/data/update", methods=["POST"])
 def api_data_update():
-    if _cfg.READONLY:
-        return jsonify({"error": "客户版数据为静态快照，不支持全市场更新"}), 403
     market = request.args.get("market", "A")
+    # 端用户版（TDX_ONLY）豁免：美股增量更新走 yfinance，与 A 股 Tushare 全市场爬虫无关，
+    # 应保持可用；A 股在 TDX_ONLY 下走通达信库，Tushare 链路必须封死。
+    if _cfg.READONLY and not (_cfg.TDX_ONLY and market == "US"):
+        return jsonify({"error": "客户版数据为静态快照，不支持全市场更新"}), 403
     with _crawl_lock:
         if _crawl_proc and _crawl_proc.poll() is None:
             return jsonify({"error": "已有爬虫在运行"}), 409
@@ -754,4 +697,11 @@ if __name__ == "__main__":
     # 封装态由 Sonetto 加载 BrowserWindow；dev 态自动开浏览器
     if not os.environ.get("SONETTO_NO_BROWSER"):
         threading.Timer(1.5, lambda: webbrowser.open("http://127.0.0.1:5002")).start()
-    app.run(host="127.0.0.1", port=5002, debug=False, threaded=True)
+    try:
+        app.run(host="127.0.0.1", port=5002, debug=False, threaded=True)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        # Ctrl+C 或服务退出：清理子进程（a/app.py、us/app.py），避免孤儿进程
+        stop_app("A")
+        stop_app("US")

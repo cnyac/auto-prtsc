@@ -14,7 +14,7 @@ from datetime import datetime
 
 # 添加父目录到路径，以便导入 engine 模块
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from engine import run_pattern_search, generate_html_report, calc_ma_dict
+from engine import run_pattern_search, generate_html_report, calc_ma_dict, resample_ohlcv_weekly
 
 # ============================================================
 # 配置
@@ -230,31 +230,10 @@ def parse_tonghuashun_xls(xls_path: str, volume_unit_factor: int = 100) -> tuple
 
 
 def _resample_weekly(target_close, target_dates, target_ohlcv):
-    """把日级目标序列降采样到周线（W-FRI），用每周最后一个交易日。"""
-    import pandas as pd
-    s = pd.Series(target_close, index=pd.to_datetime(target_dates))
-    weekly_close = s.resample("W-FRI").last().dropna()
-    new_dates = [d.strftime("%Y-%m-%d") for d in weekly_close.index]
-    new_close = weekly_close.values.astype(float)
-
-    new_ohlcv = {}
-    # 在每个周末上回找当周最后一根日线作为代表
-    grp = pd.Series(target_dates).groupby(pd.to_datetime(target_dates).to_period("W-FRI"))
-    period_to_last_date = {period: dates.iloc[-1] for period, dates in grp}
-    for d in new_dates:
-        period = pd.Timestamp(d).to_period("W-FRI")
-        src = period_to_last_date.get(period)
-        if src and src in target_ohlcv:
-            new_ohlcv[d] = dict(target_ohlcv[src])
-        else:
-            new_ohlcv[d] = {"open": 0, "close": 0, "high": 0, "low": 0,
-                            "volume": 0, "amount": 0}
-    # 在周线序列上重算 MA
-    ma_data = calc_ma_dict(new_close)
-    for i, d in enumerate(new_dates):
-        for n in [5, 10, 20, 30, 60]:
-            new_ohlcv[d][f"ma{n}"] = ma_data[f"ma{n}"][i]
-    return new_close, new_dates, new_ohlcv
+    """把日级目标序列降采样到周线：真聚合（open=当周首日开盘/high=max/low=min/
+    close=末日收盘/量额=sum），日期标签=当周最后一个交易日（非自然周五）。
+    委托 engine.resample_ohlcv_weekly，与 /api/run 周线路径同一实现。"""
+    return resample_ohlcv_weekly(target_close, target_dates, target_ohlcv)
 
 
 def run_semi_daily_match(xls_path: str,

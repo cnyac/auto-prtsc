@@ -10,7 +10,6 @@ from tqdm import tqdm
 import random
 import re
 import glob
-import akshare as ak
 
 # ==========================================
 # 1. 禁用幽灵代理
@@ -39,6 +38,7 @@ def get_sina_symbol(raw_code):
     return 'sz' + pure_code, pure_code
 
 def build_sina_foundation_database(save_path=None):
+    import akshare as ak
     if save_path is None:
         save_path = os.path.join(BASE_DIR, "A_Share_Daily_Close_Wide.parquet")
     print(f"[{datetime.datetime.now()}] 启动自定义股票池建库程序...")

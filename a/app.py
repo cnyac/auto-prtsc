@@ -14,7 +14,22 @@ def normalize_a_code(code):
         return code
     return re.sub(r'\D', '', code).zfill(6)
 
+_tdx_names_cache = None
+
+def _search_a_stocks_tdx():
+    """端用户版（TDX_ONLY）：不依赖 akshare，从本地 TDX 名称表搜索。"""
+    global _tdx_names_cache
+    import json as _json
+    if _tdx_names_cache is None:
+        names_path = config.alt_sources["tdx"]["names_file"]
+        with open(names_path, "r", encoding="utf-8") as f:
+            name_map = _json.load(f)
+        _tdx_names_cache = [{"code": code, "name": name} for code, name in name_map.items()]
+    return _tdx_names_cache
+
 def search_a_stocks():
+    if _cfg.TDX_ONLY:
+        return _search_a_stocks_tdx()
     import akshare as ak
     import json as _json
     spot = ak.stock_zh_a_spot_em()

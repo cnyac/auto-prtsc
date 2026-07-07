@@ -22,6 +22,7 @@ QUANT_DATA = os.path.join(DATA_DIR, "quant_data")
 A_DATA_DIR = os.path.join(DATA_DIR, "a")    # A 股数据子目录（宽表、Names、stock_pool、etf_cache 等）
 US_DATA_DIR = os.path.join(DATA_DIR, "us")  # 美股数据子目录
 READONLY = os.environ.get("SONETTO_READONLY", "0") == "1"
+TDX_ONLY = os.environ.get("SONETTO_TDX_ONLY", "").strip() == "1"
 
 
 def _load_dotenv_file(env_path):
