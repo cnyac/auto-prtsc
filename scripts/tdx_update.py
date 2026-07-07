@@ -9,8 +9,9 @@
 隔离边界：不 import a/update.py，自行用 trade_cal.py 判定目标交易日。
 
 用法（前台 PowerShell，主项目目录）：
-    python scripts/tdx_update.py                       # 全部 kind
+    python scripts/tdx_update.py                       # 全部 kind（含 A 股周K）
     python scripts/tdx_update.py --kinds stock index    # 只跑指定 kind
+    python scripts/tdx_update.py --kinds stock_weekly index_weekly  # 只跑 A 股周K
     python scripts/tdx_update.py --codes 000001 600519  # 调试单只
     python scripts/tdx_update.py --limit 20 --db-root <sandbox>  # 沙箱验证
 
@@ -31,14 +32,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import tdx_fetchers as tf
 import trade_cal
+import config as _cfg  # 封装态下 QUANT_DATA/DATA_DIR 指向 SONETTO_DATA_DIR；dev 态回落 ROOT
 
-REL_CLOSE_TOL = 1e-3  # 重叠校验收盘价相对容差
+REL_CLOSE_TOL = 1e-3    # 重叠校验收盘价相对容差（日线）
+REL_CLOSE_TOL_W = 5e-3  # 周线容差放宽（周K数据量小，全量重拉成本低，宁可多重拉）
 
 SRC_SLICES = {
-    ("A", "stock"): os.path.join(ROOT, "quant_data", "slices"),
-    ("A", "index"): os.path.join(ROOT, "quant_data", "index_slices"),
-    ("A", "etf"):   os.path.join(ROOT, "quant_data", "etf_slices"),
-    ("US", "stock"): os.path.join(ROOT, "quant_data", "us", "slices"),
+    ("A", "stock"): os.path.join(_cfg.QUANT_DATA, "slices"),
+    ("A", "index"): os.path.join(_cfg.QUANT_DATA, "index_slices"),
+    ("A", "etf"):   os.path.join(_cfg.QUANT_DATA, "etf_slices"),
+    ("US", "stock"): os.path.join(_cfg.QUANT_DATA, "us", "slices"),
 }
 OUT_SUBDIR = {
     ("A", "stock"): os.path.join("quant_data", "slices"),
@@ -51,6 +54,14 @@ KIND_KEYS = {
     "index": ("A", "index"),
     "etf":   ("A", "etf"),
     "us":    ("US", "stock"),
+    # A 股周K（TDX 原生 period='1w'）——契约路径，供「周K目标→日K库」跨周期匹配
+    "stock_weekly": ("A", "stock"),
+    "index_weekly": ("A", "index"),
+}
+WEEKLY_KINDS = {"stock_weekly", "index_weekly"}
+WEEKLY_OUT_SUBDIR = {
+    "stock_weekly": os.path.join("quant_data", "slices_weekly"),
+    "index_weekly": os.path.join("quant_data", "index_slices_weekly"),
 }
 
 
@@ -75,9 +86,7 @@ def list_codes(market, kind):
 
 
 def atomic_write(df, path):
-    tmp = path + ".tmp"
-    df.to_parquet(tmp, index=False)
-    os.replace(tmp, path)
+    tf.atomic_write_parquet(df, path, index=False)
 
 
 def _date_col(market):
@@ -166,6 +175,99 @@ def update_one(code, market, kind, out_path, target_day, args):
     return "refetch", "tdx"
 
 
+def weekly_overlap_merge(existing, fresh):
+    """周K版重叠校验 + 合并（A 股 8 列 schema，日期列=「日期」）。
+
+    与日线的差异：
+    - 库内最后一根不参与比对——上次落盘时可能是未完成周，收盘价合法变动；
+    - 合并时 fresh 窗口内的旧行整段替换（未完成周补全后 bar 日期可能后移，
+      按日期 drop_duplicates 去不掉旧的半根 bar，必须整段换）。
+    返回 (merged_df_or_None, matched_bool)；matched=False → 调用方全量重拉。
+    """
+    dc = "日期"
+    ex_dates = pd.to_datetime(existing[dc])
+    last_ex = ex_dates.max()
+    ex = existing.set_index(ex_dates)
+    fr = fresh.set_index(pd.to_datetime(fresh[dc]))
+    common = ex.index.intersection(fr.index)
+    common = common[common < last_ex]  # 排除库内最后一根（可能是未完成周）
+    if len(common) > 0:
+        ex_close = pd.to_numeric(ex.loc[common, "收盘"], errors="coerce")
+        fr_close = pd.to_numeric(fr.loc[common, "收盘"], errors="coerce")
+        rel_diff = (ex_close - fr_close).abs() / ex_close.abs().replace(0, pd.NA)
+        if rel_diff.isna().any() or (rel_diff > REL_CLOSE_TOL_W).any():
+            return None, False
+    kept = existing[ex_dates < fr.index.min()]  # fresh 窗口内旧行整段替换
+    merged = pd.concat([kept, fresh], ignore_index=True)
+    merged[dc] = pd.to_datetime(merged[dc])
+    merged = merged.drop_duplicates(subset=[dc], keep="last").sort_values(dc).reset_index(drop=True)
+    return merged, True
+
+
+def update_one_weekly(code, kind, out_path, target_day, args):
+    """周K增量（仅 A 股 stock/index）。返回状态同 update_one。
+
+    要点：最后一根周K可能是未完成周 → 只要目标交易日比库内最后 bar 新，
+    就带 ~8 周重叠窗口重取，fresh 整段覆盖尾部（含重取最后一根）。
+    未完成周照常落盘，排除由匹配层负责（契约）。
+    """
+    tf_kind = "stock" if kind == "stock_weekly" else "index"
+    if os.path.exists(out_path):
+        try:
+            existing = pd.read_parquet(out_path)
+        except Exception as e:
+            print(f"  [警告] {code} 周K切片损坏({type(e).__name__})，全量重拉")
+            existing = None
+    else:
+        existing = None
+
+    end = target_day.strftime("%Y%m%d")
+    if existing is None or existing.empty:
+        df = tf.fetch_weekly(code, start="20100101", end=end, market="A", kind=tf_kind)
+        if df is None or df.empty:
+            return "skip_empty", None
+        atomic_write(df, out_path)
+        return "ok_new", "tdx"
+
+    last_date = pd.to_datetime(existing["日期"]).max().normalize()
+    today = pd.Timestamp.today().normalize()
+    # last_date<=today 防御 TDX 把未完成周 bar 标为未来的周末日：
+    # 若 bar 日期在未来，说明标签不含「数据截至日」信息，保守起见照常重取。
+    if last_date >= target_day and last_date <= today:
+        return "skip_uptodate", None
+
+    start = (last_date - pd.Timedelta(weeks=8)).strftime("%Y%m%d")
+    fresh = tf.fetch_weekly(code, start=start, end=end, market="A", kind=tf_kind)
+    if fresh is None or fresh.empty:
+        return "skip_empty", None
+
+    merged, matched = weekly_overlap_merge(existing, fresh)
+    if matched:
+        atomic_write(merged, out_path)
+        return "append", "tdx"
+
+    # 重叠校验不通过 → 除权/数据修正 → 全量重拉整体原子覆盖
+    full = tf.fetch_weekly(code, start="20100101", end=end, market="A", kind=tf_kind)
+    if full is None or full.empty:
+        return "fail", None
+    atomic_write(full, out_path)
+    return "refetch", "tdx"
+
+
+def sync_index_manifest(db_root):
+    """同步指数中文名 manifest 到 tdx_db（仅供名称映射用，日期字段不准确，忽略即可）。
+
+    开发机：quant_data/index_slice_manifest.json 存在 → 复制覆盖 tdx_db 内的副本。
+    端用户机：源不存在（数据包未含此文件）→ 保留 tdx_db 内已有副本，不报错。
+    """
+    src = os.path.join(_cfg.QUANT_DATA, "index_slice_manifest.json")
+    if not os.path.exists(src):
+        return
+    dst_dir = os.path.join(db_root, "quant_data")
+    os.makedirs(dst_dir, exist_ok=True)
+    shutil.copy2(src, os.path.join(dst_dir, "index_slice_manifest.json"))
+
+
 def sync_us_one(code, src_dir, out_dir):
     """美股：不调 TDX，现有源副本比 tdx_db 副本新则覆盖。"""
     src_path = os.path.join(src_dir, f"{code}.parquet")
@@ -181,7 +283,9 @@ def sync_us_one(code, src_dir, out_dir):
 def run_kind(kind, args, db_root, target_day, provenance, dlq_path):
     market, k = KIND_KEYS[kind]
     src_dir = SRC_SLICES[(market, k)]
-    out_dir = os.path.join(db_root, OUT_SUBDIR[(market, k)])
+    weekly = kind in WEEKLY_KINDS
+    sub = WEEKLY_OUT_SUBDIR[kind] if weekly else OUT_SUBDIR[(market, k)]
+    out_dir = os.path.join(db_root, sub)
     os.makedirs(out_dir, exist_ok=True)
 
     codes = args.codes or list_codes(market, k)
@@ -214,9 +318,14 @@ def run_kind(kind, args, db_root, target_day, provenance, dlq_path):
             continue
 
         try:
-            status, new_prov = update_one(code, market, k, out_path, target_day, args)
+            if weekly:
+                status, new_prov = update_one_weekly(code, kind, out_path, target_day, args)
+            else:
+                status, new_prov = update_one(code, market, k, out_path, target_day, args)
             if new_prov:
-                provenance[code] = new_prov
+                # 周K provenance 用独立键（code@w），不污染日线键（tdx_update 的
+                # skip_provenance 与回退判定都依赖日线键语义）
+                provenance[f"{code}@w" if weekly else code] = new_prov
         except Exception as e:
             status = "fail"
             failed.append({"code": code, "kind": kind, "reason": f"{type(e).__name__}: {e}"})
@@ -241,16 +350,25 @@ def run_kind(kind, args, db_root, target_day, provenance, dlq_path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--kinds", nargs="*", default=["stock", "index", "etf", "us"],
-                     choices=["stock", "index", "etf", "us"])
+    # 周K（stock_weekly/index_weekly）跟日线一起默认执行，TDX_ONLY 端用户同样需要
+    ap.add_argument("--kinds", nargs="*",
+                     default=["stock", "index", "etf", "us", "stock_weekly", "index_weekly"],
+                     choices=["stock", "index", "etf", "us", "stock_weekly", "index_weekly"])
     ap.add_argument("--codes", nargs="*", help="指定裸代码（调试用）；缺省=按 kind 全量")
     ap.add_argument("--limit", type=int, default=0, help=">0 时每个 kind 只处理前 N 只（验证用）")
-    ap.add_argument("--db-root", default=None, help="默认项目根下 tdx_db；测试时指向沙箱目录")
+    ap.add_argument("--db-root", default=None, help="默认 DATA_DIR 下 tdx_db（dev 态=项目根）；测试时指向沙箱目录")
     ap.add_argument("--no-build", action="store_true", help="跳过宽表重建")
     args = ap.parse_args()
 
-    db_root = args.db_root or os.path.join(ROOT, "tdx_db")
-    is_default_root = (os.path.abspath(db_root) == os.path.join(ROOT, "tdx_db"))
+    # 端用户版（TDX_ONLY）：美股走 default 源，tdx_db 不维护美股镜像副本
+    # （客户数据包已排除 tdx_db/us 与 tdx_db/quant_data/us，同步只会白白复制 ~440MB）
+    if _cfg.TDX_ONLY and "us" in args.kinds:
+        args.kinds = [k for k in args.kinds if k != "us"]
+        print("[TDX增量] TDX_ONLY 模式：跳过美股镜像同步（美股走默认源）")
+
+    default_db_root = os.path.join(_cfg.DATA_DIR, "tdx_db")
+    db_root = args.db_root or default_db_root
+    is_default_root = (os.path.abspath(db_root) == default_db_root)
     if not is_default_root and not args.no_build:
         print(f"[提示] --db-root 非默认({db_root})，强制 --no-build（tdx_build.py 硬编码写生产 tdx_db，不安全）")
         args.no_build = True
@@ -259,7 +377,11 @@ def main():
     try:
         tf._ensure_tq()
     except Exception as e:
-        print(f"[错误] 通达信客户端未启动或未登录，请先启动并登录通达信客户端。({type(e).__name__}: {e})",
+        print(f"[错误] 无法连接通达信客户端，可能原因：\n"
+              f"  1) 通达信客户端未启动或未登录，请先启动并登录客户端；\n"
+              f"  2) 通达信安装路径非默认 D:\\tdx，请设置环境变量 TDX_PYPLUGINS_USER "
+              f"指向通达信安装目录下的 PYPlugins\\user 子目录后重试。\n"
+              f"({type(e).__name__}: {e})",
               file=sys.stderr)
         sys.exit(1)
 
@@ -273,6 +395,8 @@ def main():
         except Exception:
             provenance = {}
 
+    sync_index_manifest(db_root)
+
     target_day = target_trading_day()
     print(f"[TDX增量] 目标交易日={target_day.strftime('%Y-%m-%d')} db_root={db_root}")
 
@@ -281,13 +405,15 @@ def main():
     for kind in args.kinds:
         results.append(run_kind(kind, args, db_root, target_day, provenance, dlq_path))
 
-    with open(prov_path, "w", encoding="utf-8") as f:
-        json.dump(provenance, f, ensure_ascii=False, indent=0)
+    tf.atomic_write_json(provenance, prov_path, ensure_ascii=False, indent=0)
 
     if not args.no_build:
         print("\n===== 重建宽表 =====")
         import tdx_build
-        for name, fn in [("A", tdx_build.build_a), ("US", tdx_build.build_us), ("ETF", tdx_build.build_etf)]:
+        build_targets = [("A", tdx_build.build_a), ("US", tdx_build.build_us), ("ETF", tdx_build.build_etf)]
+        if _cfg.TDX_ONLY:
+            build_targets = [t for t in build_targets if t[0] != "US"]  # 客户无 tdx_db 美股镜像
+        for name, fn in build_targets:
             try:
                 fn()
             except Exception as e:
@@ -302,8 +428,7 @@ def main():
         "total_elapsed_sec": total_elapsed,
     }
     sp = os.path.join(db_root, f"update_summary_{dt.datetime.now():%Y%m%d_%H%M%S}.json")
-    with open(sp, "w", encoding="utf-8") as f:
-        json.dump(summary, f, ensure_ascii=False, indent=2)
+    tf.atomic_write_json(summary, sp, ensure_ascii=False, indent=2)
     print(f"\n[全部完成] 耗时={total_elapsed}s  汇总={sp}")
 
 

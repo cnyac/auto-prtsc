@@ -10,11 +10,13 @@ import pandas as pd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-TDX_DB = os.path.join(ROOT, "tdx_db")
+import config as _cfg  # 封装态下 DATA_DIR 指向 SONETTO_DATA_DIR；dev 态回落 ROOT，零行为变化
+import tdx_fetchers as tf
+TDX_DB = os.path.join(_cfg.DATA_DIR, "tdx_db")
 
 # 池/配置文件沿用现有（pool 定义包含哪些标的，两库共用）
-A_POOL = os.path.join(ROOT, "a", "stock_pool.json")              # A 宽表用 stock_pool.json（817列）
-US_POOL = os.path.join(ROOT, "us", "stock_pool_filtered.json")   # US 宽表用 filtered（915列）
+A_POOL = os.path.join(_cfg.A_DATA_DIR, "stock_pool.json")              # A 宽表用 stock_pool.json（817列）
+US_POOL = os.path.join(_cfg.US_DATA_DIR, "stock_pool_filtered.json")   # US 宽表用 filtered（915列）
 
 os.makedirs(os.path.join(TDX_DB, "a"), exist_ok=True)
 os.makedirs(os.path.join(TDX_DB, "us"), exist_ok=True)
@@ -35,7 +37,7 @@ def build_a():
     df.index = pd.to_datetime(df.index)
     weekly = df.resample("W-FRI").last().ffill().fillna(0)
     wsave = os.path.join(TDX_DB, "a", "A_Share_Weekly_Close_Wide.parquet")
-    weekly.to_parquet(wsave)
+    tf.atomic_write_parquet(weekly, wsave)
     print(f"A股周线宽表已保存: {weekly.shape} → {wsave}")
 
 

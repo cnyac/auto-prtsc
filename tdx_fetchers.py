@@ -18,8 +18,24 @@
 """
 import os
 import sys
+import json
 import numpy as np
 import pandas as pd
+
+
+def atomic_write_parquet(df, path, **kwargs):
+    """写同目录 .tmp 临时文件 + os.replace 原子改名（同目录保证跨卷非原子的坑不会踩到）。"""
+    tmp = path + ".tmp"
+    df.to_parquet(tmp, **kwargs)
+    os.replace(tmp, path)
+
+
+def atomic_write_json(obj, path, **kwargs):
+    """json.dump 的原子版本：写 .tmp + os.replace。"""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, **kwargs)
+    os.replace(tmp, path)
 
 # ---- tqcenter 接入（跨目录 import）----
 _TQ_DIR = os.environ.get("TDX_PYPLUGINS_USER", r"D:\tdx\PYPlugins\user")
@@ -94,14 +110,17 @@ def target_columns(market, kind):
     return SLICE_COLUMNS
 
 
-def _fetch_raw(tdx_code, start, end):
-    """取单只 TDX 标的 → 中性 DataFrame[日期,Open,High,Low,Close,Volume,Amount(元)]；无数据返回 None。"""
+def _fetch_raw(tdx_code, start, end, period="1d"):
+    """取单只 TDX 标的 → 中性 DataFrame[日期,Open,High,Low,Close,Volume,Amount(元)]；无数据返回 None。
+
+    period: '1d' 日线 / '1w' 周线（tqcenter get_market_data valid_periods 均支持）。
+    """
     tq = _ensure_tq()
     # 前复权(front)：与现有库 qfq 口径一致（已验证 A股 front==现有 qfq）；
     # 必须 end=今天，使前复权锚定最新价（否则历史值随 end_time 漂移）。
     # 注意：TDX 对美股不做复权（none/front/back 相同 = 原始名义价），美股不可用 front 对齐。
     d = tq.get_market_data(
-        field_list=[], stock_list=[tdx_code], period="1d",
+        field_list=[], stock_list=[tdx_code], period=period,
         start_time=start, end_time=end, count=-1,
         dividend_type="front", fill_data=True,
     )
@@ -194,3 +213,24 @@ def fetch_daily(name, start="20100101", end=None, market="A", kind="stock"):
 def fetch_stock_daily(bare_code, start="20100101", end=None, market="A"):
     """兼容包装：A股个股 13 列。"""
     return fetch_daily(bare_code, start=start, end=end, market=market, kind="stock")
+
+
+def fetch_weekly(name, start="20100101", end=None, market="A", kind="stock"):
+    """取单只 A 股标的周K（TDX 原生 period='1w'，非日线拼接）。
+
+    契约（跨周期匹配「周K目标→日K库」）：个股/指数统一输出 8 列指数 schema
+    `日期,开盘,收盘,最高,最低,成交量,成交额,symbol`。
+    复权/单位与日线同口径：个股前复权（front，end=今天防锚点漂移）、
+    Volume=股、Amount=万元→元（由 _fetch_raw 统一转换）。
+    周中取数会返回当周未完成的部分周K——照常输出，未完成周的排除由匹配层负责。
+    美股无周线管道（kind/market 仅接受 A 股 stock/index）。
+    """
+    if market != "A" or kind not in ("stock", "index"):
+        raise ValueError(f"fetch_weekly 仅支持 A 股 stock/index（got market={market}, kind={kind}）")
+    if end is None:
+        end = pd.Timestamp.today().strftime("%Y%m%d")
+    code = to_tdx_code(name, market)
+    raw = _fetch_raw(code, start, end, period="1w")
+    if raw is None or raw.empty:
+        return pd.DataFrame(columns=INDEX_ETF_COLUMNS)
+    return _shape_a_index_etf(raw, name)
