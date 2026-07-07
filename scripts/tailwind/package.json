@@ -1,0 +1,13 @@
+{
+  "name": "auto-prtsc-tailwind-build",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline Tailwind CSS build for templates/index.html (replaces cdn.tailwindcss.com JIT).",
+  "scripts": {
+    "build": "tailwindcss -i input.css -o ../../static/lib/tailwind.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/container-queries": "^0.1.1",
+    "tailwindcss": "^3.4.19"
+  }
+}
