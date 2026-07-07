@@ -204,13 +204,23 @@ python scripts/tdx_update.py
 ### 前端切换
 `app_base.py` 读请求体 `data_source`（`default`/`tdx`），经 `_resolve_source()` 选路径。`AppConfig.alt_sources` 配置 TDX 源路径。
 
-
 ## 知识库指针（Obsidian Vault）
 
-跨项目的可复用模式、决策史与「血泪坑」沉淀在 Obsidian vault，**不重复本文件的操作护栏**——会过期的操作真相/护栏以本 CLAUDE.md 为准，vault 只补它装不下的「这类怎么做」与「当初为什么这么定」。需要时按需读：
+跨项目的可复用模式、决策史与「血泪坑」沉淀在 Obsidian vault，**不重复本文件的操作护栏**——会过期的操作真相/护栏以本 CLAUDE.md 为准，vault 只补「这类怎么做」与「当初为什么这么定」。
 
-- 数据地基：`F:\obsidian\Vault\Projects\形态复盘引擎-数据基础设施.md`
-- 相关：`Sonetto 报告管理工具.md` · `大迭代重构.md` · `美股股票池扩展.md`（同在 Projects\ 下）
+**先检索再动手**（任何 agent 都能跑，跨项目查复用要点/血泪坑）：
+`python F:\obsidian\Vault\scripts\vault_query.py 关键词 [关键词...]`
 
-- 复用模块总览：`F:\obsidian\Vault\Modules\模块总览.md`
-- 库规范（记录约定/真相源分工）：`F:\obsidian\Vault\库规范.md`
+**触发 → 读哪篇**：
+
+| 手上的活 | 去 vault 看 |
+| --- | --- |
+| 改数据管道 / 加数据源 / 断档 / 缺口 | `形态复盘引擎-数据基础设施.md` 血泪坑 + `Modules\多数据源主备降级.md` |
+| 碰 subprocess / 编码 / GBK / 中文乱码 | `形态复盘…md` 血泪坑（Windows subprocess GBK 那条） |
+| 打包 / 客户端分发 / 数据包 | `形态复盘…md` 端用户分发 + `Modules\桌面离线安装包打包.md` |
+| 改前端 / UI / 视觉 | `Projects\观潮设计系统\00 索引.md` |
+| 大规模重构 | `Modules\大规模代码重构方法论.md` + `Projects\大迭代重构.md` |
+| 报告管理器（Sonetto） | `Projects\Sonetto 报告管理工具.md` |
+
+- 本项目笔记根：`F:\obsidian\Vault\Projects\形态复盘引擎-数据基础设施.md`
+- 复用模块总览：`F:\obsidian\Vault\Modules\模块总览.md` · 记录约定：`F:\obsidian\Vault\库规范.md`
