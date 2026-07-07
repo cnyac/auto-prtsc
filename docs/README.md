@@ -80,15 +80,15 @@ us/                  美股子系统（app.py port 5001, update.py, build.py）
 quant_data/          数据存储（slices/ + index_slices/ + etf_slices/ + us/slices/）
 tdx_db/              通达信双库（可选）
 templates/           前端（观潮设计系统，暗色 zinc 主题）
-report-manager/      Sonetto 桌面端（Electron，独立分发）
+report-manager/      独立分发的报告管理器（Electron，与匹配程序分开打包分开升级）
 scripts/             维护脚本（一次性数据修复等）
 ```
 
 ---
 
-## Sonetto 桌面端
+## Sonetto 报告管理器
 
-独立 Electron 程序，管理引擎生成的 HTML 报告：按行业栏目归类、K 线图浏览、删除/撤销、保存。
+独立 Electron 程序，管理引擎生成的 HTML 报告：按行业栏目归类、K 线图浏览、删除/撤销、保存。与匹配程序（引擎+前端）完全分离分发，各自独立安装升级。
 
 ```bash
 cd report-manager && npm install && npm start       # 开发
@@ -96,6 +96,14 @@ cd report-manager && npm run build                  # 打包 .exe
 ```
 
 详见 `report-manager/用户手册.html`。
+
+---
+
+## 端用户版打包
+
+`python build_client.py all` 一条命令生成端用户分发的两件套（匹配程序 zip + 数据包 7z），详见 `docs/打包发布指南.md`。
+
+`build_package.py`（旧的 Electron/NSIS 单体 exe 打包方案）**已废弃**，由 `build_client.py` 取代。
 
 ---
 

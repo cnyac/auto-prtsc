@@ -172,7 +172,7 @@ For multi-step tasks, state a brief plan:
 5. **DotField 持续 RAF** — 无头浏览器截图会超时，用 `preview_eval` 读 DOM 状态验证
 
 ### 打包同步
-前端改动后 `dist/sonetto-software/` 不自动跟随。正式打包：`python build_package.py`。
+前端改动后端用户版目录不自动跟随。正式打包：`python build_client.py all`（详见 `docs/打包发布指南.md`）。端用户版为 TDX_ONLY 模式（`SONETTO_TDX_ONLY=1`）：A 股仅走通达信库，无 Tushare/.env。`build_package.py` 已废弃。
 
 ## 10. TDX 通达信双库 — `tdx_db/`
 
