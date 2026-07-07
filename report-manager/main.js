@@ -2,11 +2,10 @@ const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron')
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const pyBackend = require('./python-backend');
 
 let mainWindow;
 
-// ── 单实例锁：防止两个 Sonetto 同时跑（会抢 5000/5001/5002 端口）────────────
+// ── 单实例锁：防止两个 Sonetto 同时跑 ────────────────────────────────────
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -19,9 +18,6 @@ app.on('second-instance', () => {
     mainWindow.focus();
   }
 });
-
-// 主窗口当前模式："engine"（loadURL Flask）或 "reports"（loadFile Sonetto renderer）
-let currentMode = 'engine';
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -38,43 +34,12 @@ function createWindow() {
     },
   });
   mainWindow.maximize();
-  // 先显示 loading 页，后台 spawn Python + waitForReady
-  loadLoadingUI();
-}
-
-function loadLoadingUI() {
-  if (!mainWindow) return;
-  currentMode = 'loading';
-  mainWindow.loadFile(path.join(__dirname, 'renderer', 'loading.html'));
-}
-
-async function loadEngineUI() {
-  if (!mainWindow) return;
-  currentMode = 'engine';
-  // 防御：launcher 若已退出（10 分钟超时 / 其他原因），切回时主动重启避免黑屏
-  if (!pyBackend.isRunning()) {
-    loadLoadingUI();
-    sendLoadingMsg('Python 后端已退出，正在重启…');
-    const startRes = await pyBackend.startPythonBackend();
-    if (!startRes.ok) {
-      sendLoadingErr(`Python 后端启动失败：<br><code>${startRes.error}</code>`);
-      return;
-    }
-    sendLoadingMsg('等待引擎就绪…');
-    const readyRes = await pyBackend.waitForLauncherReady(30000);
-    if (!readyRes.ok) {
-      sendLoadingErr(`引擎在 30 秒内未就绪：<code>${readyRes.error}</code>`);
-      return;
-    }
-    currentMode = 'engine';
-  }
-  mainWindow.loadURL('http://127.0.0.1:5002');
+  loadReportsUI();
 }
 
 async function loadReportsUI() {
   if (!mainWindow) return;
-  currentMode = 'reports';
-  // 进入报告库前自动扫描引擎报告目录，把新报告 ingest 到 "未分类" 分组
+  // 进入报告库前自动扫描配置的报告来源目录，把新报告 ingest 到 "未分类" 分组
   try {
     const n = await autoIngestEngineReports();
     if (n > 0) console.log(`[autoIngest] ingested ${n} new engine reports`);
@@ -129,9 +94,10 @@ async function autoIngestEngineReports() {
     catalog.categories.push(unsorted);
   }
 
-  // 扫描引擎报告目录
-  const pyRoot = pyBackend.getPyRoot();
-  const dirs = [path.join(pyRoot, 'a', '报告'), path.join(pyRoot, 'us', '报告')];
+  // 扫描用户配置的报告来源目录（<sourceRoot>/a/报告/ 与 <sourceRoot>/us/报告/）
+  const sourceRoot = getReportSourceDir();
+  if (!sourceRoot) return 0;   // 未配置来源目录：静默跳过
+  const dirs = [path.join(sourceRoot, 'a', '报告'), path.join(sourceRoot, 'us', '报告')];
   const pattern = /^(\d{8})_([^_]+)_(.+)\.html$/;
   const existingFilenames = new Set(
     Object.values(catalog.reports).map(r => r.filename)
@@ -193,77 +159,40 @@ async function autoIngestEngineReports() {
   return ingested;
 }
 
-function loadOnboardingUI() {
-  if (!mainWindow) return;
-  currentMode = 'onboarding';
-  mainWindow.loadFile(path.join(__dirname, 'renderer', 'onboarding.html'));
+// ── 持久化配置：%APPDATA%\Sonetto\config.json ─────────────────────────────
+function _getConfigPath() {
+  return path.join(app.getPath('userData'), 'config.json');
+}
+function _readConfig() {
+  try { return JSON.parse(fs.readFileSync(_getConfigPath(), 'utf8')); } catch (_) { return {}; }
+}
+function _writeConfig(cfg) {
+  const cfgPath = _getConfigPath();
+  fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
+  fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2), 'utf8');
 }
 
-// ── 首启检测 ─────────────────────────────────────────────────────────────
-// 封装态：检查 <data>/data_ready.tag 与 %APPDATA%/Sonetto/.env 中 TUSHARE_TOKEN
-// dev 态：默认跳过（开发者已知数据/凭证齐全）；可设 SONETTO_FORCE_ONBOARDING=1 强测
-function checkSetup() {
-  const force = process.env.SONETTO_FORCE_ONBOARDING === '1';
-  if (!app.isPackaged && !force) {
-    return { dataReady: true, hasToken: true, forced: false };
-  }
-  const dataDir = pyBackend.getDataDir();
-  const dataReady = fs.existsSync(path.join(dataDir, 'data_ready.tag'));
-  const envPath = path.join(app.getPath('userData'), '.env');
-  let hasToken = false;
-  if (fs.existsSync(envPath)) {
-    try {
-      const content = fs.readFileSync(envPath, 'utf8');
-      hasToken = /^\s*TUSHARE_TOKEN=\S+/m.test(content);
-    } catch (_) {}
-  }
-  return { dataReady, hasToken, dataDir, envPath, forced: force };
+// 报告来源目录：匹配程序安装目录（其下有 a/报告/、us/报告/）
+function getReportSourceDir() {
+  const cfg = _readConfig();
+  return cfg.reportSourceDir || null;
+}
+function setReportSourceDir(newPath) {
+  const cfg = _readConfig();
+  cfg.reportSourceDir = newPath;
+  _writeConfig(cfg);
 }
 
-// loading 页 IPC：主进程发送进度文案
-function sendLoadingMsg(text) {
-  if (mainWindow && currentMode === 'loading') {
-    mainWindow.webContents.send('loading:msg', text);
-  }
-}
-function sendLoadingErr(html) {
-  if (mainWindow && currentMode === 'loading') {
-    mainWindow.webContents.send('loading:err', html);
-  }
-}
-
-async function bootBackendAndShowEngine(skipCheck = false) {
-  // 首启检测：data + token 任一缺失就走 onboarding，**不**启动 Python
-  // skipCheck=true：用户从 onboarding 点过"开始使用"，按钮启用本身已经隐含状态
-  // 都 ok，不再二次检查（避免 dev force 模式下死循环）
-  if (!skipCheck) {
-    const setup = checkSetup();
-    if (!setup.dataReady || !setup.hasToken) {
-      loadOnboardingUI();
-      return;
-    }
-  }
-  // 正常启动 backend
-  loadLoadingUI();
-  sendLoadingMsg('正在启动 Python 服务…');
-  const startRes = await pyBackend.startPythonBackend();
-  if (!startRes.ok) {
-    sendLoadingErr(
-      `Python 后端启动失败：<br><code>${startRes.error}</code><br><br>` +
-      `日志：<code>${pyBackend.getLogPath()}</code>`
-    );
-    return;
-  }
-  sendLoadingMsg('等待引擎就绪…');
-  const readyRes = await pyBackend.waitForLauncherReady(30000);
-  if (!readyRes.ok) {
-    sendLoadingErr(
-      `引擎在 30 秒内未就绪：<code>${readyRes.error}</code><br><br>` +
-      `日志：<code>${pyBackend.getLogPath()}</code>`
-    );
-    return;
-  }
-  await loadEngineUI();
+// 弹目录选择框，用户确认后写入配置；供菜单与 IPC 共用
+async function chooseReportSourceDir() {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openDirectory'],
+    title: '选择报告来源文件夹（匹配程序安装目录，其下需有 a/报告/ 或 us/报告/）',
+  });
+  if (result.canceled || !result.filePaths.length) return { canceled: true };
+  const chosen = result.filePaths[0];
+  setReportSourceDir(chosen);
+  return { canceled: false, reportSourceDir: chosen };
 }
 
 // ── 中文菜单 ───────────────────────────────────────────────────────────────
@@ -294,6 +223,21 @@ function buildMenu() {
           click: () => mainWindow.webContents.send('menu:importPackage'),
         },
         { type: 'separator' },
+        {
+          label: '设置报告来源文件夹…',
+          click: async () => {
+            const r = await chooseReportSourceDir();
+            if (r.canceled) return;
+            dialog.showMessageBox(mainWindow, {
+              type: 'info',
+              title: '设置报告来源文件夹',
+              message: '已设置报告来源文件夹',
+              detail: r.reportSourceDir,
+              buttons: ['确定'],
+            });
+          },
+        },
+        { type: 'separator' },
         { label: '退出', accelerator: 'CmdOrCtrl+Q', click: () => app.quit() },
       ],
     },
@@ -312,10 +256,6 @@ function buildMenu() {
     {
       label: '视图',
       submenu: [
-        { label: '形态匹配', accelerator: 'CmdOrCtrl+1', click: () => loadEngineUI() },
-        { label: '报告管理', accelerator: 'CmdOrCtrl+2', click: () => loadReportsUI() },
-        { label: '凭证配置', accelerator: 'CmdOrCtrl+,', click: () => loadOnboardingUI() },
-        { type: 'separator' },
         { label: '重新加载', accelerator: 'CmdOrCtrl+R', role: 'reload' },
         { label: '强制重新加载', accelerator: 'CmdOrCtrl+Shift+R', role: 'forceReload' },
         { label: '开发者工具', accelerator: 'F12', role: 'toggleDevTools' },
@@ -325,11 +265,6 @@ function buildMenu() {
         { label: '缩小', accelerator: 'CmdOrCtrl+-', role: 'zoomOut' },
         { type: 'separator' },
         { label: '全屏', accelerator: 'F11', role: 'togglefullscreen' },
-        { type: 'separator' },
-        { label: '查看后端日志', click: () => {
-          const p = pyBackend.getLogPath();
-          if (fs.existsSync(p)) shell.openPath(p);
-        }},
       ],
     },
     {
@@ -378,7 +313,7 @@ function showAbout() {
     type: 'info',
     title: '关于',
     message: 'Sonetto',
-    detail: `版本 ${app.getVersion()}\n\n形态复盘引擎 + 报告管理一体化桌面工具。\n仅供个人研究使用。`,
+    detail: `版本 ${app.getVersion()}\n\n报告管理桌面工具。\n仅供个人研究使用。`,
     buttons: ['确定'],
   });
 }
@@ -472,22 +407,9 @@ app.whenReady().then(() => {
   migrateLegacyUserDataIfNeeded();
   createWindow();
   buildMenu();
-  bootBackendAndShowEngine();   // 后台 spawn Python + wait ready，完成后切到引擎
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
-
-// 退出时 graceful stop Python 子进程及其孙进程
-let isQuitting = false;
-app.on('before-quit', async (e) => {
-  if (isQuitting) return;
-  isQuitting = true;
-  e.preventDefault();
-  try {
-    await pyBackend.stopPythonBackend();
-  } catch (_) {}
-  app.exit(0);
-});
 
 // ── 目录文件 ───────────────────────────────────────────────────────────────
 function getCatalogPath() {
@@ -820,76 +742,6 @@ ipcMain.handle('pkg:cleanup', async (_e, tmpDir) => {
   try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch{}
 });
 
-// ── IPC: 模式切换（引擎 ↔ 报告管理 ↔ 凭证配置）──────────────────────────
-ipcMain.handle('mode:switchToReports', async () => { await loadReportsUI(); return { ok: true }; });
-ipcMain.handle('mode:switchToEngine', async () => { await loadEngineUI(); return { ok: true }; });
-ipcMain.handle('mode:switchToOnboarding', async () => { loadOnboardingUI(); return { ok: true }; });
-ipcMain.handle('mode:current', async () => currentMode);
-
-// ── IPC: 后端状态查询 ──────────────────────────────────────────────────
-ipcMain.handle('backend:logPath', async () => pyBackend.getLogPath());
-ipcMain.handle('backend:openLog', async () => {
-  const p = pyBackend.getLogPath();
-  if (fs.existsSync(p)) shell.openPath(p);
-});
-ipcMain.handle('backend:isRunning', async () => pyBackend.isRunning());
-
-// ── IPC: 首启向导 ───────────────────────────────────────────────────────
-ipcMain.handle('setup:status', async () => checkSetup());
-
-ipcMain.handle('setup:openDataDir', async () => {
-  const dir = pyBackend.getDataDir();
-  fs.mkdirSync(dir, { recursive: true });
-  shell.openPath(dir);
-  return dir;
-});
-
-ipcMain.handle('setup:chooseDataDir', async () => {
-  const result = await dialog.showOpenDialog(mainWindow, {
-    title: '选择数据目录',
-    properties: ['openDirectory', 'createDirectory'],
-    defaultPath: pyBackend.getDataDir(),
-  });
-  if (result.canceled || !result.filePaths.length) return { canceled: true };
-  const chosen = result.filePaths[0];
-  pyBackend.setDataDir(chosen);
-  return { canceled: false, dataDir: chosen };
-});
-
-ipcMain.handle('setup:saveToken', async (_e, payload) => {
-  // payload: { tushare, xfinlink?, fmp? }
-  const envDir = app.getPath('userData');
-  fs.mkdirSync(envDir, { recursive: true });
-  const envPath = path.join(envDir, '.env');
-
-  // 保留 .env 中已有的其他键（如未来扩展），只覆盖三个 token
-  const existing = {};
-  if (fs.existsSync(envPath)) {
-    try {
-      for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-        const m = line.match(/^\s*([A-Z0-9_]+)=(.*)$/);
-        if (m) existing[m[1]] = m[2];
-      }
-    } catch (_) {}
-  }
-  if (payload && typeof payload.tushare === 'string')
-    existing.TUSHARE_TOKEN = payload.tushare.trim();
-  if (payload && typeof payload.xfinlink === 'string' && payload.xfinlink.trim())
-    existing.XFINLINK_API_KEY = payload.xfinlink.trim();
-  if (payload && typeof payload.fmp === 'string' && payload.fmp.trim())
-    existing.FMP_API_KEY = payload.fmp.trim();
-
-  const body = Object.entries(existing).map(([k, v]) => `${k}=${v}`).join('\n') + '\n';
-  try {
-    fs.writeFileSync(envPath, body, 'utf8');
-    return { ok: true, envPath };
-  } catch (e) {
-    return { ok: false, error: e.message };
-  }
-});
-
-// 用户在 onboarding 点"开始使用"（按钮启用即代表两步已 OK）
-ipcMain.handle('setup:complete', async () => {
-  bootBackendAndShowEngine(true);   // skipCheck：避免 dev force 模式死循环
-  return { ok: true };
-});
+// ── IPC: 报告来源目录配置 ───────────────────────────────────────────────
+ipcMain.handle('config:getReportSourceDir', async () => getReportSourceDir());
+ipcMain.handle('config:chooseReportSourceDir', async () => chooseReportSourceDir());

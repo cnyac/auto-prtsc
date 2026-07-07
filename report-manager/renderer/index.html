@@ -649,19 +649,6 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
       </div>
       <button class="sb-toggle" id="sb-toggle-btn" title="收起/展开">◀</button>
     </div>
-    <!-- 切回形态匹配引擎（Sonetto 一统天下） -->
-    <button id="btn-switch-engine" class="sb-add-btn" style="display:none;border-bottom:1px solid #1e1e1e"
-            title="切换到形态匹配（Ctrl+1）" onclick="window.api && window.api.mode && window.api.mode.switchToEngine()">
-      <span class="btn-icon">🔍</span><span class="btn-text">形态匹配</span>
-    </button>
-    <script>
-      // 仅当在 Sonetto 环境下显示切换按钮
-      if (window.api && window.api.mode) {
-        const b = document.getElementById('btn-switch-engine');
-        if (b) b.style.display = '';
-      }
-    </script>
-
     <!-- Source folders -->
     <div class="sb-section sb-section-folders">
       <div class="sb-section-label">来源文件夹</div>
