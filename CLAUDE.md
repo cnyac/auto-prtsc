@@ -203,3 +203,14 @@ python scripts/tdx_update.py
 
 ### 前端切换
 `app_base.py` 读请求体 `data_source`（`default`/`tdx`），经 `_resolve_source()` 选路径。`AppConfig.alt_sources` 配置 TDX 源路径。
+
+
+## 知识库指针（Obsidian Vault）
+
+跨项目的可复用模式、决策史与「血泪坑」沉淀在 Obsidian vault，**不重复本文件的操作护栏**——会过期的操作真相/护栏以本 CLAUDE.md 为准，vault 只补它装不下的「这类怎么做」与「当初为什么这么定」。需要时按需读：
+
+- 数据地基：`F:\obsidian\Vault\Projects\形态复盘引擎-数据基础设施.md`
+- 相关：`Sonetto 报告管理工具.md` · `大迭代重构.md` · `美股股票池扩展.md`（同在 Projects\ 下）
+
+- 复用模块总览：`F:\obsidian\Vault\Modules\模块总览.md`
+- 库规范（记录约定/真相源分工）：`F:\obsidian\Vault\库规范.md`
