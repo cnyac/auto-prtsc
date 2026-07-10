@@ -143,7 +143,9 @@ For multi-step tasks, state a brief plan:
 - `XAUUSD=X` 已不可用（yfinance 404），不要使用
 
 ### 单只前置更新（匹配前自动触发）
-每次形态匹配前，`update_single_stock` 自动检测目标股票近一年缺口 + 尾部补齐。使用 `trade_cal.py`（`exchange-calendars`）精确判断交易日。无缺口 <5ms，有缺口 +2~10s。**仅默认源启用**，TDX 库不触发。
+每次形态匹配前，默认源由 `update_single_stock` 自动检测目标股票近一年缺口 + 尾部补齐。使用 `trade_cal.py`（`exchange-calendars`）精确判断交易日。无缺口 <5ms，有缺口 +2~10s。
+
+TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标切片尾部，仅在确有缺口时通过长桥 `ForwardAdjust` 日K补到最近完整收盘日。补齐数据**只在请求内存中使用**，不写 `tdx_db`、manifest 或宽表。取数额外包含至少 2 个 TDX 重叠日：收盘价末日偏差须 ≤0.5%；成交量只允许自动识别 `×1(股)` / `×100(手→股)`，成交额亦须对账识别倍率；口径不明一律拒绝补缺。随后才允许腾讯快照拼接今天。
 
 ### 周线匹配
 前端「日线/周线」切换 → 请求体 `frequency: 'D'/'W'` → 后端切到 `weekly_parquet_file` + resample 降采样。
@@ -172,7 +174,7 @@ For multi-step tasks, state a brief plan:
 5. **DotField 持续 RAF** — 无头浏览器截图会超时，用 `preview_eval` 读 DOM 状态验证
 
 ### 打包同步
-前端改动后端用户版目录不自动跟随。正式打包：`python build_client.py all`（详见 `docs/打包发布指南.md`）。端用户版为 TDX_ONLY 模式（`SONETTO_TDX_ONLY=1`）：A 股仅走通达信库，无 Tushare/.env。`build_package.py` 已废弃。
+前端改动后端用户版目录不自动跟随。正式打包：`python build_client.py all`（详见 `docs/打包发布指南.md`）。端用户版为 TDX_ONLY 模式（`SONETTO_TDX_ONLY=1`）：A 股历史库仅走通达信，无 Tushare；如需当前目标临时补缺，长桥凭证放 `%APPDATA%\Sonetto\.env`。`build_package.py` 已废弃。
 
 ## 10. TDX 通达信双库 — `tdx_db/`
 
@@ -185,6 +187,7 @@ For multi-step tasks, state a brief plan:
 - **退市股回退**：TDX 取空 → 用现有源切片归一回退
 - **A 股复权分歧**：采信通达信前复权（约 22% 个股与 akshare qfq 有真实差异）
 - 单位：成交量=股（直接用），成交额=万元×10000→元
+- **长桥只补当前目标尾部且仅驻留内存**：TDX 原始切片/宽表始终不混写；每次先用 TDX 重叠日校准价格、量、额口径
 
 ### 更新命令
 ```bash
@@ -199,7 +202,7 @@ python scripts/tdx_build.py
 # 增量更新（重叠校验自动探测除权，对不上则整只全量重拉；库越旧耗时越长，全新鲜时 ~85s）
 python scripts/tdx_update.py
 ```
-更新为**手动触发**（用户按需，通常半月/一月一次）：前端「更新通达信库」按钮（`launcher.py /api/tdx/update`）或上述命令。需通达信客户端在线，未开则明确报错退出。不挂 scheduler 定时任务。TDX 源匹配时若库落后会返回 `staleness_warning`；盘中拼接对过期库会被连续性护栏拦下并提示先更新。
+更新为**手动触发**（用户按需，通常半月/一月一次）：前端「更新通达信库」按钮（`launcher.py /api/tdx/update`）或上述命令。需通达信客户端在线，未开则明确报错退出。不挂 scheduler 定时任务。TDX 源匹配时先尝试长桥临时补当前目标；缺凭证、无权限、限频、复权/单位不一致或返回空时不污染本地库，TDX_ONLY 新鲜度硬门槛继续阻断并提示全库更新退路。只读探针：`python scripts/longbridge_probe.py --code 000001 --kind stock`。
 
 ### 前端切换
 `app_base.py` 读请求体 `data_source`（`default`/`tdx`），经 `_resolve_source()` 选路径。`AppConfig.alt_sources` 配置 TDX 源路径。

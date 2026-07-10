@@ -15,7 +15,7 @@
 
 ```bash
 # 1. 配置凭证
-cp .env.example .env   # 填入 TUSHARE_TOKEN
+cp .env.example .env   # 默认源填 TUSHARE_TOKEN；TDX 单标的补缺填 LONGBRIDGE_* 三项
 
 # 2. A 股全量建库
 python a/build_universe.py
@@ -35,6 +35,8 @@ python launcher.py                          # 启动服务
 python a/update.py --catch-up               # 补齐缺失交易日（推荐）
 python update_all.py                        # 工作日收盘后更新
 ```
+
+使用通达信库时，如果全库落后，匹配前会用长桥日 K 临时补齐当前目标到最近完整收盘日，再由腾讯接口拼接盘中当天。长桥数据不写入 `tdx_db`；价格、成交量和成交额必须先与 TDX 重叠日对账成功，否则会拒绝补缺并提示更新通达信库。
 
 ---
 
