@@ -120,6 +120,11 @@ def fetch_history_raw(
             TradeSessions.Intraday,
         )
     except Exception as exc:
+        if getattr(exc, "code", None) == 401004:
+            raise LongbridgeError(
+                "长桥 Access Token 无法通过服务端验证（401004 token invalid）；"
+                "请在开发者后台重新生成 Access Token，若同时重置了 App Secret 也需一并更新"
+            ) from exc
         raise LongbridgeError(f"长桥历史日K请求失败（{symbol}）：{str(exc)[:180]}") from exc
 
     rows = []

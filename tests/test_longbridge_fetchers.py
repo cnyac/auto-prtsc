@@ -40,6 +40,13 @@ class FakeContext:
         return self.candles
 
 
+class InvalidTokenContext:
+    def history_candlesticks_by_date(self, *args):
+        exc = RuntimeError("token invalid")
+        exc.code = 401004
+        raise exc
+
+
 class LongbridgeFetcherTests(unittest.TestCase):
     def setUp(self):
         self.raw = pd.DataFrame({
@@ -113,6 +120,13 @@ class LongbridgeFetcherTests(unittest.TestCase):
         ctx.candles[0].high = Decimal("9")
         with self.assertRaises(LongbridgeError):
             fetch_history_raw("000001", date(2026, 7, 7), date(2026, 7, 7), context=ctx)
+
+    def test_invalid_token_has_rotation_guidance(self):
+        with self.assertRaisesRegex(LongbridgeError, "重新生成 Access Token"):
+            fetch_history_raw(
+                "000001", date(2026, 7, 7), date(2026, 7, 8),
+                context=InvalidTokenContext(),
+            )
 
 
 if __name__ == "__main__":
