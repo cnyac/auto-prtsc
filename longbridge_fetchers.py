@@ -228,19 +228,20 @@ def fetch_history_raw(
 
 
 def _validate_raw(df: pd.DataFrame) -> None:
+    # fallback_fetchers（Tushare/baostock）复用本校验，文案不指名来源
     numeric = ["开盘", "收盘", "最高", "最低", "成交量_raw", "成交额_raw"]
     if df["日期"].isna().any() or df["日期"].duplicated().any():
-        raise LongbridgeError("长桥日K包含空日期或重复日期")
+        raise LongbridgeError("日K包含空日期或重复日期")
     if not np.isfinite(df[numeric].to_numpy(dtype=float)).all():
-        raise LongbridgeError("长桥日K包含 NaN 或 Inf")
+        raise LongbridgeError("日K包含 NaN 或 Inf")
     if (df[["开盘", "收盘", "最高", "最低"]] <= 0).any().any():
-        raise LongbridgeError("长桥日K包含非正价格")
+        raise LongbridgeError("日K包含非正价格")
     if (df[["成交量_raw", "成交额_raw"]] < 0).any().any():
-        raise LongbridgeError("长桥日K包含负成交量或负成交额")
+        raise LongbridgeError("日K包含负成交量或负成交额")
     upper = df[["开盘", "收盘", "最低"]].max(axis=1)
     lower = df[["开盘", "收盘", "最高"]].min(axis=1)
     if (df["最高"] < upper).any() or (df["最低"] > lower).any():
-        raise LongbridgeError("长桥日K的 OHLC 关系非法")
+        raise LongbridgeError("日K的 OHLC 关系非法")
 
 
 def _renamed_tdx(tdx: pd.DataFrame) -> pd.DataFrame:
@@ -285,8 +286,13 @@ def _infer_multiplier(
     return multiplier, score
 
 
-def calibrate_units(raw: pd.DataFrame, tdx: pd.DataFrame) -> UnitCalibration:
-    """用同日 TDX 完整行情识别长桥成交量/成交额倍率。"""
+def calibrate_units(raw: pd.DataFrame, tdx: pd.DataFrame, *, is_index: bool = False) -> UnitCalibration:
+    """用同日 TDX 完整行情识别补缺源成交量/成交额倍率。
+
+    成交量候选：个股只允许 ×1(股)/×100(手→股)，绝不允许缩量；指数/ETF 的
+    TDX 切片以手计（长桥/Tushare 恰为同口径 ×1），另放开 ×0.01(股→手，
+    baostock 指数需要)。
+    """
     tdx_n = _renamed_tdx(tdx)
     raw_n = raw.copy()
     raw_n["日期"] = pd.to_datetime(raw_n["日期"]).dt.normalize()
@@ -297,7 +303,7 @@ def calibrate_units(raw: pd.DataFrame, tdx: pd.DataFrame) -> UnitCalibration:
         suffixes=("_lb", "_tdx"),
     )
     if len(overlap) < 2:
-        raise UnitCalibrationError("长桥与 TDX 的重叠交易日不足 2 天，无法校准单位")
+        raise UnitCalibrationError("补缺源与 TDX 的重叠交易日不足 2 天，无法校准单位")
 
     overlap = overlap.sort_values("日期")
     price_errors = (
@@ -309,13 +315,14 @@ def calibrate_units(raw: pd.DataFrame, tdx: pd.DataFrame) -> UnitCalibration:
     if (not np.isfinite(price_error) or not np.isfinite(last_price_error)
             or price_error > 0.005 or last_price_error > 0.005):
         raise UnitCalibrationError(
-            f"长桥前复权与 TDX 收盘价不连续（重叠日中位误差 {price_error:.2%}，"
+            f"补缺源前复权与 TDX 收盘价不连续（重叠日中位误差 {price_error:.2%}，"
             f"末个重叠日误差 {last_price_error:.2%}）"
         )
 
     volume_multiplier, volume_error = _infer_multiplier(
         overlap["成交量_raw"], overlap["成交量"],
-        candidates=(1.0, 100.0), label="成交量", tolerance=0.03,
+        candidates=(0.01, 1.0, 100.0) if is_index else (1.0, 100.0),
+        label="成交量", tolerance=0.03,
     )
     amount_multiplier, amount_error = _infer_multiplier(
         overlap["成交额_raw"], overlap["成交额"],
@@ -338,8 +345,8 @@ def normalize_with_tdx(
     code: str,
     is_index: bool = False,
 ) -> tuple[pd.DataFrame, UnitCalibration]:
-    """将长桥原始日K转换成与 TDX 切片一致的内存 DataFrame。"""
-    calibration = calibrate_units(raw, tdx)
+    """将补缺源原始日K转换成与 TDX 切片一致的内存 DataFrame。"""
+    calibration = calibrate_units(raw, tdx, is_index=is_index)
     out = pd.DataFrame({
         "日期": pd.to_datetime(raw["日期"]).dt.normalize(),
         "开盘": raw["开盘"].astype(float),

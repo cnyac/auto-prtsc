@@ -1,10 +1,13 @@
-"""TDX 当前目标的长桥临时补缺。
+"""TDX 当前目标的临时补缺（长桥 → Tushare → baostock 三级降级）。
 
 只在请求内存中合并；不写 tdx_db、不改 manifest、不重建宽表。
+每个源都必须独立通过 normalize_with_tdx 的重叠日校准（收盘连续性 +
+量/额倍率识别），任何一环不过即降级到下一源——绝不带着口径疑点入选。
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 import threading
 from typing import Callable, Optional
 
@@ -14,6 +17,10 @@ import numpy as np
 import pandas as pd
 
 from engine import calc_ma_dict, resample_ohlcv_weekly
+from fallback_fetchers import (
+    fetch_history_raw_baostock,
+    fetch_history_raw_tushare,
+)
 from longbridge_fetchers import (
     LongbridgeError,
     UnitCalibration,
@@ -36,6 +43,7 @@ class GapFillResult:
     fetch_start: Optional[str] = None
     fetch_end: Optional[str] = None
     calibration: Optional[UnitCalibration] = None
+    source: str = "longbridge"
 
     @property
     def added_count(self) -> int:
@@ -43,7 +51,7 @@ class GapFillResult:
 
     def as_response(self) -> dict:
         result = {
-            "source": "longbridge",
+            "source": self.source,
             "temporary": True,
             "written_to_tdx": False,
             "added_count": self.added_count,
@@ -67,6 +75,7 @@ def _copy_result(result: GapFillResult) -> GapFillResult:
         {day: dict(entry) for day, entry in result.ohlcv.items()},
         list(result.added_dates), result.last_closed_session,
         result.fetch_start, result.fetch_end, result.calibration,
+        result.source,
     )
 
 
@@ -124,6 +133,23 @@ def _series_from_frame(df: pd.DataFrame):
     return closes, dates, ohlcv
 
 
+def _default_sources(is_index: bool) -> list[tuple[str, Callable]]:
+    """补缺源降级顺序：长桥 → Tushare（有 token 才试）→ baostock（免凭证）。"""
+    sources = [("longbridge", fetch_history_raw)]
+    if os.environ.get("TUSHARE_TOKEN", "").strip():
+        sources.append((
+            "tushare",
+            lambda code, start, end: fetch_history_raw_tushare(
+                code, start, end, is_index=is_index),
+        ))
+    sources.append((
+        "baostock",
+        lambda code, start, end: fetch_history_raw_baostock(
+            code, start, end, is_index=is_index),
+    ))
+    return sources
+
+
 def complete_tdx_target(
     code,
     target_close,
@@ -149,7 +175,6 @@ def complete_tdx_target(
         )
 
     use_cache = fetcher is None and now is None
-    actual_fetcher = fetcher or fetch_history_raw
     cache_key = (
         str(code), bool(is_index), last_local.strftime("%Y-%m-%d"),
         round(float(tdx.iloc[-1]["收盘"]), 8), last_closed_str,
@@ -163,29 +188,49 @@ def complete_tdx_target(
     cal = ec.get_calendar("XSHG")
     prior = cal.sessions_in_range(last_local - pd.Timedelta(days=45), last_local)
     if len(prior) < 2:
-        raise LongbridgeError("TDX 尾部之前不足 2 个重叠交易日，无法安全校准长桥单位")
+        raise LongbridgeError("TDX 尾部之前不足 2 个重叠交易日，无法安全校准补缺源单位")
     fetch_start_ts = prior[-min(max(overlap_days, 2), len(prior))]
-    raw = actual_fetcher(code, fetch_start_ts.date(), last_closed.date())
-    if raw is None or raw.empty:
-        raise LongbridgeError(
-            f"长桥未返回 {code} 在 {fetch_start_ts:%Y-%m-%d} 至 {last_closed_str} 的日K"
-        )
-    normalized, calibration = normalize_with_tdx(raw, tdx, code=code, is_index=is_index)
-    normalized["日期"] = pd.to_datetime(normalized["日期"]).dt.normalize()
-    additions = normalized[
-        (normalized["日期"] > last_local) & (normalized["日期"] <= last_closed)
-    ].copy()
-    if additions.empty:
-        raise LongbridgeError(
-            f"长桥返回了重叠数据，但没有 {last_local:%Y-%m-%d} 之后可补的完整日K"
-        )
-    if additions["日期"].max() < last_closed:
-        raise LongbridgeError(
-            f"长桥日K尚未更新到最近完整收盘日 {last_closed_str}，本次不使用部分补缺"
-        )
+
+    # 三级降级链。每个源独立走「取数 → 重叠日校准 → 完整性检查」，任一环
+    # 失败即降级；成交量/成交额倍率由 normalize_with_tdx 逐源对账识别，
+    # 绝不跨源沿用（多源单位互不相同，这是防污染的关键）。
+    if fetcher is not None:
+        sources = [("longbridge", fetcher)]
+    else:
+        sources = _default_sources(is_index)
+
+    chosen = None
+    failures = []
+    for source_name, source_fetch in sources:
+        try:
+            raw = source_fetch(code, fetch_start_ts.date(), last_closed.date())
+            if raw is None or raw.empty:
+                raise LongbridgeError(
+                    f"未返回 {fetch_start_ts:%Y-%m-%d} 至 {last_closed_str} 的日K"
+                )
+            normalized, calibration = normalize_with_tdx(raw, tdx, code=code, is_index=is_index)
+            normalized["日期"] = pd.to_datetime(normalized["日期"]).dt.normalize()
+            additions = normalized[
+                (normalized["日期"] > last_local) & (normalized["日期"] <= last_closed)
+            ].copy()
+            if additions.empty:
+                raise LongbridgeError(
+                    f"有重叠数据但没有 {last_local:%Y-%m-%d} 之后可补的完整日K"
+                )
+            if additions["日期"].max() < last_closed:
+                raise LongbridgeError(
+                    f"日K尚未更新到最近完整收盘日 {last_closed_str}，不使用部分补缺"
+                )
+            chosen = (source_name, additions, calibration)
+            break
+        except Exception as exc:  # 网络库异常类型不可枚举；逐源记录后降级
+            failures.append(f"{source_name}: {str(exc)[:100]}")
+    if chosen is None:
+        raise LongbridgeError("；".join(failures) if failures else "没有可用的补缺源")
+    source_name, additions, calibration = chosen
 
     basic = ["日期", "开盘", "收盘", "最高", "最低", "成交量", "成交额"]
-    # TDX 行放前且 keep=first：即使长桥意外返回同日数据，也绝不覆盖 TDX。
+    # TDX 行放前且 keep=first：即使补缺源意外返回同日数据，也绝不覆盖 TDX。
     merged = pd.concat([tdx[basic], additions[basic]], ignore_index=True)
     merged = merged.drop_duplicates("日期", keep="first").sort_values("日期")
     closes, dates, ohlcv = _series_from_frame(merged)
@@ -195,6 +240,7 @@ def complete_tdx_target(
         fetch_start=fetch_start_ts.strftime("%Y-%m-%d"),
         fetch_end=last_closed_str,
         calibration=calibration,
+        source=source_name,
     )
     if use_cache:
         with _memory_cache_lock:

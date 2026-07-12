@@ -24,9 +24,11 @@ def _slice_path(code, kind):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="只读核对长桥与 TDX 的价格/量/额口径")
+    ap = argparse.ArgumentParser(description="只读核对补缺源与 TDX 的价格/量/额口径")
     ap.add_argument("--code", required=True)
     ap.add_argument("--kind", choices=["stock", "index", "etf"], default="stock")
+    ap.add_argument("--source", choices=["longbridge", "tushare", "baostock"],
+                    default="longbridge")
     ap.add_argument("--overlap-days", type=int, default=10)
     args = ap.parse_args()
 
@@ -38,16 +40,25 @@ def main():
     tdx[date_col] = pd.to_datetime(tdx[date_col])
     tail = tdx.sort_values(date_col).tail(max(args.overlap_days, 3))
     start, end = tail[date_col].min().date(), tail[date_col].max().date()
+    is_index = args.kind in ("index", "etf")
     try:
-        raw = fetch_history_raw(args.code, start, end)
-        calibration = calibrate_units(raw, tail)
+        if args.source == "tushare":
+            from fallback_fetchers import fetch_history_raw_tushare
+            raw = fetch_history_raw_tushare(args.code, start, end, is_index=is_index)
+        elif args.source == "baostock":
+            from fallback_fetchers import fetch_history_raw_baostock
+            raw = fetch_history_raw_baostock(args.code, start, end, is_index=is_index)
+        else:
+            raw = fetch_history_raw(args.code, start, end)
+        calibration = calibrate_units(raw, tail, is_index=is_index)
     except LongbridgeError as exc:
-        raise SystemExit(f"长桥探针失败：{exc}") from None
+        raise SystemExit(f"{args.source} 探针失败：{exc}") from None
     print(json.dumps({
         "code": args.code,
         "kind": args.kind,
+        "source": args.source,
         "range": [str(start), str(end)],
-        "longbridge_rows": len(raw),
+        "source_rows": len(raw),
         "overlap_days": calibration.overlap_days,
         "volume_multiplier": calibration.volume_multiplier,
         "volume_median_error": calibration.volume_median_error,

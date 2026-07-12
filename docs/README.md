@@ -38,7 +38,7 @@ python update_all.py                        # 工作日收盘后更新
 
 使用通达信库时，如果全库落后，匹配前会用长桥日 K 临时补齐当前目标到最近完整收盘日，再由腾讯接口拼接盘中当天。长桥数据不写入 `tdx_db`；价格、成交量和成交额必须先与 TDX 重叠日对账成功，否则会拒绝补缺并提示更新通达信库。
 
-长桥凭证用开发者后台生成的三件套 `LONGBRIDGE_APP_KEY/APP_SECRET/ACCESS_TOKEN`，写入 `%APPDATA%\Sonetto\.env`（或项目根 `.env`）。Access Token 有效期 3 个月，过期报 401004 后去后台重置再填回。不要配 OAuth / REGION（lb_sg 账户行情后端未开通，详见 CLAUDE.md）。
+长桥凭证用开发者后台生成的三件套 `LONGBRIDGE_APP_KEY/APP_SECRET/ACCESS_TOKEN`，写入 `%APPDATA%\Sonetto\.env`（或项目根 `.env`）。Access Token 有效期 3 个月，过期报 401004 后去后台重置再填回。不要配 OAuth / REGION（lb_sg 账户行情后端未开通，详见 CLAUDE.md）。长桥失败时自动降级 Tushare（需 `TUSHARE_TOKEN`）→ baostock（免凭证），各源均须通过 TDX 重叠日单位校准。
 
 ---
 
