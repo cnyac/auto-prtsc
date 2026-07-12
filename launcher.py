@@ -159,6 +159,31 @@ def _get_data_status(market="A"):
             pass
     return result
 
+_tdx_status_cache = {"mtime": None, "result": None}
+
+def _get_tdx_status():
+    """通达信库状态：切片数量 + 宽表日期区间（按宽表 mtime 缓存，冷读 ~1s）"""
+    result = {"has_data": False, "stock_count": 0, "earliest_date": None, "latest_date": None}
+    slices_dir = os.path.join(_cfg.DATA_DIR, "tdx_db", "quant_data", "slices")
+    wide_path = os.path.join(_cfg.DATA_DIR, "tdx_db", "a", "A_Share_Daily_Close_Wide.parquet")
+    if not os.path.isdir(slices_dir) or not os.path.exists(wide_path):
+        return result
+    try:
+        mtime = os.path.getmtime(wide_path)
+        if _tdx_status_cache["mtime"] == mtime and _tdx_status_cache["result"]:
+            return dict(_tdx_status_cache["result"])
+        import pandas as pd
+        idx = pd.to_datetime(pd.read_parquet(wide_path, columns=[]).index)
+        result["has_data"] = True
+        result["stock_count"] = sum(1 for f in os.listdir(slices_dir) if f.endswith(".parquet"))
+        result["earliest_date"] = idx.min().strftime("%Y%m%d")
+        result["latest_date"] = idx.max().strftime("%Y%m%d")
+        _tdx_status_cache["mtime"] = mtime
+        _tdx_status_cache["result"] = dict(result)
+    except Exception:
+        pass
+    return result
+
 def _get_crawl_status():
     with _crawl_lock:
         if _crawl_proc and _crawl_proc.poll() is None:
@@ -440,7 +465,7 @@ def api_data_status():
     data_a = _get_data_status("A")
     data_us = _get_data_status("US")
     data_a["crawl_status"] = _get_crawl_status()
-    return jsonify({"A": data_a, "US": data_us})
+    return jsonify({"A": data_a, "US": data_us, "TDX": _get_tdx_status()})
 
 @app.route("/api/data/progress")
 def api_data_progress():

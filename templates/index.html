@@ -202,7 +202,8 @@ select{
 .bottombar .status-item{display:flex;align-items:center;gap:6px}
 
 /* 概览网格 */
-.overview-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.overview-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+@media(max-width:1100px){ .overview-grid{grid-template-columns:1fr 1fr} }
 .empty-state{text-align:center;padding:60px 20px;color:var(--muted-foreground)}
 .empty-state .icon{font-size:48px;margin-bottom:12px;opacity:.5}
 
@@ -551,6 +552,13 @@ body>nav,body>main,body>footer{position:relative;z-index:1}
         <span class="text-xs px-2 py-1 rounded" style="background:var(--primary-container);color:var(--on-primary-container)">A-SHARE</span>
       </div>
       <div id="dataOverviewA" style="color:var(--on-surface-variant);font-size:14px">加载中...</div>
+    </div>
+    <div class="card">
+      <div class="flex justify-between items-start mb-3">
+        <h3 class="text-lg font-bold" style="color:var(--primary)">A 股 · 通达信库</h3>
+        <span class="text-xs px-2 py-1 rounded" style="background:var(--muted);color:var(--muted-foreground);border:1px solid var(--border)">TDX</span>
+      </div>
+      <div id="dataOverviewTdx" style="color:var(--on-surface-variant);font-size:14px">加载中...</div>
     </div>
     <div class="card card-low">
       <div class="flex justify-between items-start mb-3">
@@ -1356,6 +1364,7 @@ async function refreshDataStatus() {
       }
     }
     render('A', 'dataOverviewA', d.A);
+    if (d.TDX) render('TDX', 'dataOverviewTdx', d.TDX);
     render('US', 'dataOverviewUS', d.US);
   } catch(e) {}
 }
