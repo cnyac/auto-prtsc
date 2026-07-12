@@ -854,6 +854,7 @@ def create_app(config):
                 target_ohlcv_display=target_ohlcv,
                 slices_dir=src["slices"], index_slices_dir=index_slices_dir,
                 volume_matrix=volume_matrix, use_volume=use_volume, use_ma=use_ma,
+                forecast_top_n=100,
             )
         except ValueError as e:
             return jsonify(ErrorMessage.pattern_validation_failed(str(e))), 400
@@ -899,7 +900,17 @@ def create_app(config):
         if partial_week_note:
             mode_label += f" | {partial_week_note}"
 
-        file_path = generate_html_report(results, target_info, target_code, target_name, output_dir=config.report_dir, mode_label=mode_label)
+        # 类比预测层（Phase 1）：用截断前的更全候选集，统计前向收益分布 + 全池随机零模型 p 值。
+        # 与匹配同源同频（复用 active_parquet）；纯价格，不碰成交量/额。失败不阻断匹配。
+        forecast = None
+        analog_candidates = target_info.pop('analog_candidates', [])   # 不进报告 DATA，避免冗余
+        try:
+            from analog_forecast import compute as _analog_compute
+            forecast = _analog_compute(analog_candidates, active_parquet, horizons=(5, 20, 60))
+        except Exception as e:
+            print(f"[类比预测] 计算失败（不阻断匹配）：{str(e)[:200]}")
+
+        file_path = generate_html_report(results, target_info, target_code, target_name, output_dir=config.report_dir, mode_label=mode_label, forecast=forecast)
         file_name = os.path.basename(file_path)
 
         response = {
@@ -912,6 +923,8 @@ def create_app(config):
                 "target_name": target_name
             }
         }
+        if forecast:
+            response["forecast"] = forecast
         if intraday_time:
             response["intraday"] = {"included": True, "as_of": intraday_time}
         if staleness_warning:

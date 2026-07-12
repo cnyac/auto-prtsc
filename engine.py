@@ -238,7 +238,8 @@ def resample_ohlcv_weekly(target_close, target_dates, target_ohlcv):
 def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(9, 12), name_map=None,
                        target_close=None, target_dates=None, target_ohlcv_display=None,
                        slices_dir=None, index_slices_dir=None,
-                       volume_matrix=None, use_volume=False, use_ma=False):
+                       volume_matrix=None, use_volume=False, use_ma=False,
+                       forecast_top_n=0):
     # 参数验证
     min_len, max_len = length_range
     if min_len < 2:
@@ -348,14 +349,22 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
     all_candidates = pd.concat(global_candidates).sort_values('similarity', ascending=False)
     seen_windows = set()
     dedup_rows = []
+    cap = max(15, forecast_top_n)   # 展示仍取前 15；类比预测层需要更全候选集做统计
     for _, r in all_candidates.iterrows():
         key = (int(r['time_idx']), int(r['length']))
         if key not in seen_windows:
             seen_windows.add(key)
             dedup_rows.append(r)
-        if len(dedup_rows) >= 15:
+        if len(dedup_rows) >= cap:
             break
-    final_df = pd.DataFrame(dedup_rows) if dedup_rows else pd.DataFrame(columns=all_candidates.columns)
+    final_df = pd.DataFrame(dedup_rows[:15]) if dedup_rows else pd.DataFrame(columns=all_candidates.columns)
+    # 类比预测层：暴露截断前的更全候选集（不影响上面展示的 15 条），供前向分布/显著性统计。
+    # time_idx=窗口起始行位；与本宽表 date_list 行序一一对应。
+    analog_candidates = [
+        {'code': r['code'], 'time_idx': int(r['time_idx']),
+         'length': int(r['length']), 'similarity': float(r['similarity'])}
+        for r in dedup_rows
+    ] if forecast_top_n > 0 else []
 
     # ----- 窗口参数 -----
     DISPLAY_LEFT = 70
@@ -408,6 +417,7 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
         'dates': t_disp_dates,
         'ohlcv': target_ohlcv_display,
         'vol_weight_degraded': vol_align_degraded,
+        'analog_candidates': analog_candidates,
     }
 
     # ----- 构建匹配结果数据 -----
@@ -490,7 +500,7 @@ def _mode_badge_html(mode_label):
     bg, fg = colors.get(mode_label, ("#333", "#ccc"))
     return f'<span class="mode-badge" style="background:{bg};color:{fg};">{mode_label}</span>'
 
-def generate_html_report(matches, target_info, target_code, target_name, output_dir=None, mode_label=None):
+def generate_html_report(matches, target_info, target_code, target_name, output_dir=None, mode_label=None, forecast=None):
     if output_dir is None:
         output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "报告")
     os.makedirs(output_dir, exist_ok=True)
@@ -501,7 +511,8 @@ def generate_html_report(matches, target_info, target_code, target_name, output_
 
     data_json = json.dumps({
         'target': target_info,
-        'matches': matches
+        'matches': matches,
+        'forecast': forecast
     }, ensure_ascii=False, cls=NpEncoder)
 
     # ECharts 离线内嵌：客户机器若无 CDN 网络访问时仍能渲染 K 线。
@@ -537,6 +548,139 @@ def generate_html_report(matches, target_info, target_code, target_name, output_
         if _jszip_js
         else '<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" async></script>'
     )
+
+    # ---- 类比预测面板（Phase 1）：纯字符串注入，避免与报告 f-string 的花括号转义冲突。----
+    # 涨=红/跌=蓝（CLAUDE.md §9 禁纯绿）。forecast 为 None 时脚本自隐藏，产物零变化。
+    forecast_css = """
+.fc-wrap { margin: 0 28px 24px; background:#0a0a0a; border:1px solid #333; border-radius:10px; padding:16px 18px; }
+.fc-head { font-size:15px; font-weight:700; color:#fff; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.fc-head .fc-bar { width:4px; height:18px; border-radius:2px; background:#eab308; }
+.fc-sub { font-size:12px; font-weight:400; color:#94a3b8; margin-left:6px; }
+.fc-tabs { display:flex; gap:8px; margin:14px 0; }
+.fc-tab { padding:5px 14px; background:#111; border:1px solid #333; border-radius:6px; color:#cbd5e1; font-size:13px; cursor:pointer; }
+.fc-tab:hover { border-color:#3b82f6; }
+.fc-tab.active { border-color:#eab308; color:#fff; background:#1a1a1a; }
+.fc-tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+.fc-tile { background:#111; border:1px solid #2a2a2a; border-radius:8px; padding:10px 12px; text-align:center; }
+.fc-tv { font-size:20px; font-weight:700; color:#e2e8f0; font-family:'Times New Roman',serif; }
+.fc-tl { font-size:11px; color:#94a3b8; margin-top:3px; }
+.fc-warn { margin-top:12px; padding:8px 12px; border:1px solid #FF3232; border-radius:6px; color:#FF3232; font-size:12px; }
+.fc-sec { font-size:12px; color:#94a3b8; margin:16px 0 8px; font-weight:600; }
+.fc-fan { width:100%; height:140px; display:block; background:#080808; border-radius:6px; }
+.fc-siglabel { font-size:13px; color:#cbd5e1; margin-bottom:8px; }
+.fc-badge { display:inline-block; margin-left:8px; padding:2px 8px; border:1px solid; border-radius:4px; font-size:12px; font-weight:600; }
+.fc-badge.fc-ns { color:#94a3b8; border-color:#444; }
+.fc-track { position:relative; height:14px; background:#111; border:1px solid #2a2a2a; border-radius:7px; }
+.fc-band { position:absolute; top:0; bottom:0; background:rgba(148,163,184,0.30); }
+.fc-mk { position:absolute; top:-3px; width:3px; height:20px; border-radius:1px; }
+.fc-zero { position:absolute; top:-2px; bottom:-2px; width:1px; background:#666; }
+.fc-tk-cap { display:flex; justify-content:space-between; font-size:11px; color:#94a3b8; margin-top:6px; }
+.fc-bandline { font-size:13px; color:#e2e8f0; margin-top:10px; font-weight:600; }
+.fc-caveat { font-size:11px; color:#64748b; margin-top:4px; line-height:1.5; }
+.fc-era { font-size:11px; color:#64748b; margin-top:14px; }
+.fc-notes { font-size:11px; color:#64748b; margin-top:6px; line-height:1.6; }
+.fc-note { font-size:12px; color:#94a3b8; }
+"""
+
+    forecast_block = """
+<div class="fc-wrap" id="forecast-container"></div>
+<script>
+(function(){
+  var F = (typeof DATA !== 'undefined') ? DATA.forecast : null;
+  var box = document.getElementById('forecast-container');
+  if(!F || !box || !F.horizons || !F.horizons.length){ if(box) box.style.display='none'; return; }
+  var UP='#FF3232', DOWN='#54FCFC';
+  function pct(v){ if(v===null||v===undefined||isNaN(v)) return '—'; return (v>=0?'+':'')+Number(v).toFixed(2)+'%'; }
+  function col(v){ return v>=0?UP:DOWN; }
+
+  var tabs = F.horizons.map(function(h,i){
+    return '<button class="fc-tab'+(i===0?' active':'')+'" data-h="'+h+'">'+h+'日</button>';
+  }).join('');
+  box.innerHTML =
+    '<div class="fc-head"><span class="fc-bar"></span>前向预测 · 显著性校准'
+    + '<span class="fc-sub">基于 '+F.analogCount+' 个类比窗口（上方展示前 15 条，统计用全部）</span></div>'
+    + '<div class="fc-tabs">'+tabs+'</div><div class="fc-body" id="fc-body"></div>';
+
+  function conePoly(lo, hi, n, X, Y, fill){
+    if(!(lo.length===n && hi.length===n)) return '';
+    var top=[], bot=[];
+    for(var i=0;i<n;i++){ if(hi[i]!==null) top.push(X(i)+','+Y(hi[i])); }
+    for(var j=n-1;j>=0;j--){ if(lo[j]!==null) bot.push(X(j)+','+Y(lo[j])); }
+    if(!(top.length&&bot.length)) return '';
+    return '<polygon points="'+top.concat(bot).join(' ')+'" fill="'+fill+'"/>';
+  }
+  function fan(fwd){
+    var mean=fwd.meanPath||[], lo=fwd.q25Path||[], hi=fwd.q75Path||[];
+    var blo=fwd.bandLoPath||[], bhi=fwd.bandHiPath||[];
+    var n=mean.length; if(!n) return '';
+    var all=[].concat(mean,lo,hi,blo,bhi,[0]).filter(function(v){return v!==null && !isNaN(v);});
+    var mn=Math.min.apply(null,all), mx=Math.max.apply(null,all); if(mn===mx){mn-=1;mx+=1;}
+    var pad=(mx-mn)*0.12; mn-=pad; mx+=pad;
+    var W=560,H=140,PADL=6,PADR=6,PADT=10,PADB=10;
+    function X(i){ return PADL + (W-PADL-PADR)*(n<=1?0:i/(n-1)); }
+    function Y(v){ return PADT + (H-PADT-PADB)*(1-(v-mn)/(mx-mn)); }
+    var cone=conePoly(blo, bhi, n, X, Y, 'rgba(148,163,184,0.10)');   // conformal 校准锥（宽、浅）
+    var band=conePoly(lo, hi, n, X, Y, 'rgba(148,163,184,0.24)');     // q25-q75（窄、深）
+    var pts=[];
+    for(var k=0;k<n;k++){ if(mean[k]!==null) pts.push(X(k)+','+Y(mean[k])); }
+    var endv = (mean[n-1]===null)?0:mean[n-1];
+    var line='<polyline points="'+pts.join(' ')+'" fill="none" stroke="'+col(endv)+'" stroke-width="1.6"/>';
+    var zero=(mn<=0&&mx>=0)?'<line x1="'+PADL+'" y1="'+Y(0)+'" x2="'+(W-PADR)+'" y2="'+Y(0)+'" stroke="#333" stroke-dasharray="3,3"/>':'';
+    return '<svg class="fc-fan" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+zero+cone+band+line+'</svg>';
+  }
+
+  function sig(base, medianv){
+    if(!base) return '<div class="fc-note">样本不足，未做零模型检验。</div>';
+    var lo=base.nullMedian_q05, hi=base.nullMedian_q95, p=base.p_two, strong=p<0.05;
+    var mn=Math.min(lo,hi,medianv,0), mx=Math.max(lo,hi,medianv,0); if(mn===mx){mn-=1;mx+=1;}
+    var pad=(mx-mn)*0.15; mn-=pad; mx+=pad;
+    function X(v){ return (v-mn)/(mx-mn)*100; }
+    var zero=(mn<=0&&mx>=0)?'<div class="fc-zero" style="left:'+X(0)+'%"></div>':'';
+    var bandel='<div class="fc-band" style="left:'+X(lo)+'%;width:'+(X(hi)-X(lo))+'%"></div>';
+    var mk='<div class="fc-mk" style="left:'+X(medianv)+'%;background:'+col(medianv)+'"></div>';
+    var badge = strong
+      ? '<span class="fc-badge" style="color:'+col(medianv)+';border-color:'+col(medianv)+'">显著 p='+p.toFixed(3)+'</span>'
+      : '<span class="fc-badge fc-ns">不显著 p='+p.toFixed(3)+'</span>';
+    return '<div class="fc-siglabel">对照全池随机日'+badge+'</div>'
+      + '<div class="fc-track">'+zero+bandel+mk+'</div>'
+      + '<div class="fc-tk-cap"><span>随机中位区间 ['+pct(lo)+', '+pct(hi)+']</span><span>本形态中位 '+pct(medianv)+'</span></div>';
+  }
+
+  function render(h){
+    var fwd=F.forward[h], base=F.baseline[h], dv=F.divergence[h], used=(F.usableCount||{})[h];
+    var el=document.getElementById('fc-body');
+    if(!fwd){ el.innerHTML='<div class="fc-note">该视野无足够前向数据。</div>'; return; }
+    var tiles='<div class="fc-tiles">'
+      + '<div class="fc-tile"><div class="fc-tv" style="color:'+col(fwd.median)+'">'+pct(fwd.median)+'</div><div class="fc-tl">中位收益</div></div>'
+      + '<div class="fc-tile"><div class="fc-tv">'+(fwd.winRate*100).toFixed(0)+'%</div><div class="fc-tl">胜率</div></div>'
+      + '<div class="fc-tile"><div class="fc-tv">'+used+'</div><div class="fc-tl">有效样本</div></div>'
+      + '<div class="fc-tile"><div class="fc-tv">'+(dv?(dv.agreement*100).toFixed(0)+'%':'—')+'</div><div class="fc-tl">走向一致性</div></div>'
+      + '</div>';
+    var warn = (dv && dv.weak) ? '<div class="fc-warn">⚠ 类比样本后续走向矛盾，预测力弱，勿据单一路径下注。</div>' : '';
+    var era = F.analogEraSpread ? '<div class="fc-era">类比区间来自 '+F.analogEraSpread.earliest+' ~ '+F.analogEraSpread.latest+'</div>' : '';
+    var notes = (F.notes&&F.notes.length) ? '<div class="fc-notes">'+F.notes.map(function(x){return '· '+x;}).join('<br>')+'</div>' : '';
+    var cov = Math.round((F.coverage||0.8)*100);
+    var bandTxt = fwd.band
+      ? cov+'% 校准区间（'+h+'日）：<b style="color:'+col(fwd.band.lo)+'">'+pct(fwd.band.lo)+'</b> ~ <b style="color:'+col(fwd.band.hi)+'">'+pct(fwd.band.hi)+'</b>'
+      : '样本不足，无校准区间';
+    var caveat = '<div class="fc-caveat">※ 该覆盖率在「目标未来与历史类比可交换」假设下才成立；市场换性格（危机 / 风格切换）时假设会破，区间仅供参考、非承诺。</div>';
+    el.innerHTML = tiles + warn
+      + '<div class="fc-sec">前向路径 · '+cov+'% 校准锥（浅）+ 中间 50%（深）+ 中位线</div>' + fan(fwd)
+      + '<div class="fc-bandline">'+bandTxt+'</div>' + caveat
+      + '<div class="fc-sec">显著性</div>' + sig(base, fwd.median)
+      + era + notes;
+  }
+
+  box.querySelectorAll('.fc-tab').forEach(function(b){
+    b.addEventListener('click', function(){
+      box.querySelectorAll('.fc-tab').forEach(function(x){ x.classList.remove('active'); });
+      b.classList.add('active'); render(b.getAttribute('data-h'));
+    });
+  });
+  render(String(F.horizons[0]));
+})();
+</script>
+"""
 
     html = f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -588,6 +732,7 @@ body {{ background: #000; color: #e2e8f0; font-family: 'Segoe UI','Microsoft YaH
 .empty {{ text-align: center; padding: 80px 20px; color: #475569; border: 2px dashed #222; border-radius: 12px; margin: 20px 28px; }}
 @media (max-width: 1024px) {{ .main-container {{ flex-direction: column; height: auto; }} .target-panel, .match-panel {{ flex: 1 1 auto; min-height: 400px; }} }}
 @media (max-width: 540px) {{ .header {{ flex-direction: column; gap: 12px; align-items: stretch; }} }}
+{forecast_css}
 </style>
 </head>
 <body>
@@ -980,6 +1125,7 @@ function saveAsSelfContainedHtml() {{
     URL.revokeObjectURL(url);
 }}
 </script>
+{forecast_block}
 </body>
 </html>"""
 
