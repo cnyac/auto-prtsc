@@ -762,43 +762,60 @@ def create_app(config):
         if target_close is None:
             return jsonify(ErrorMessage.data_not_found(target_code)), 400
 
+        # TDX 当前目标按需补缺：长桥只补到最近一个已收盘交易日，且仅在请求内存中
+        # 合并，不写 tdx_db / manifest / 宽表。成交量与成交额必须先用 TDX 重叠日
+        # 自动校准单位；口径不明或复权不连续时拒绝补缺。
+        target_completion = None
+        target_gap_warning = None
+        if not src["is_default"] and config.market == "A":
+            try:
+                from longbridge_fetchers import LongbridgeError
+                from target_gap_fill import complete_tdx_target
+                completed = complete_tdx_target(
+                    target_code, target_close, target_dates, target_ohlcv,
+                    is_index=(target_code.lower().startswith(("sh", "sz")) or "." in target_code),
+                )
+                if completed.added_count:
+                    target_close = completed.close
+                    target_dates = completed.dates
+                    target_ohlcv = completed.ohlcv
+                    target_completion = completed.as_response()
+            except LongbridgeError as e:
+                # 新鲜库不会发请求；只有确有尾部缺口才会进入此分支。下方 TDX_ONLY
+                # 新鲜度硬门槛会决定是否阻断，开发态则保留旧行为并响亮告警。
+                target_gap_warning = f"长桥临时补缺失败：{str(e)[:180]}"
+
         if us_data_warning and target_dates:
             us_data_warning += f"（截至 {target_dates[-1]}）"
 
         # TDX 源新鲜度提示（非盘中场景）：末根落后「上一完整交易日」超过 1 个交易日则告警，
         # 不阻断匹配——TDX 库无单只前置更新兜底，新鲜度由每日增量+盘中护栏负责。
         staleness_warning = None
-        if not src["is_default"] and config.market == "A" and not include_intraday:
+        if not src["is_default"] and config.market == "A":
             from trade_cal import missing_sessions
+            from target_gap_fill import last_closed_session
             last_date = target_dates[-1]
             today = pd.Timestamp.now().normalize()
 
             # 端用户版硬门槛：库末根落后「最近一个已收盘交易日」→ 直接拒绝匹配，
-            # 而非仅告警（用户无 Tushare 兜底，必须先点「更新通达信库」）。
+            # 长桥补缺成功后这里自然放行；失败时保留通达信全库更新作为退路。
             if _cfg.TDX_ONLY:
-                import exchange_calendars as ec
-                cal = ec.get_calendar("XSHG")
-                now_utc = pd.Timestamp.now(tz="UTC")
-                today_naive = now_utc.tz_localize(None).normalize()
-                if cal.is_session(today_naive) and now_utc < cal.session_close(today_naive):
-                    last_closed_session = cal.previous_session(today_naive)
-                elif cal.is_session(today_naive):
-                    last_closed_session = today_naive
-                else:
-                    last_closed_session = cal.previous_session(today_naive + pd.Timedelta(days=1))
-                last_closed_str = last_closed_session.strftime("%Y-%m-%d")
+                last_closed_str = last_closed_session().strftime("%Y-%m-%d")
                 if last_date < last_closed_str:
                     behind = missing_sessions(last_date, last_closed_str, "XSHG")
                     n_behind = len(behind) + 1  # 含 last_closed_str 本身
+                    completion_detail = f"；{target_gap_warning}" if target_gap_warning else ""
                     return jsonify(ErrorMessage.format_error(
                         error_type="tdx_stale",
-                        details=f"通达信库落后 {n_behind} 个交易日（末根 {last_date}，最新应为 {last_closed_str}），请先更新通达信库",
-                        suggestion="请点击「更新通达信库」按钮完成更新后重试",
+                        details=(f"通达信库落后 {n_behind} 个交易日（末根 {last_date}，"
+                                 f"最新应为 {last_closed_str}）{completion_detail}"),
+                        suggestion="请检查长桥凭证/行情权限，或点击「更新通达信库」后重试",
                     )), 400
 
-            gap = missing_sessions(last_date, today.strftime("%Y-%m-%d"), "XSHG")
-            if len(gap) > 1:
-                staleness_warning = f"通达信库数据落后，末根日期为 {last_date}，请及时更新数据库"
+            if not include_intraday:
+                gap = missing_sessions(last_date, today.strftime("%Y-%m-%d"), "XSHG")
+                if len(gap) > 1:
+                    staleness_warning = f"通达信库数据落后，末根日期为 {last_date}，请及时更新数据库"
 
         intraday_time = None
         if include_intraday:
@@ -810,6 +827,12 @@ def create_app(config):
             if intraday_time is not None:
                 # 拼接生效：宽表没有今天这一列，强制关闭成交额加权
                 use_volume = False
+
+        # W2D 可能需要在保留 TDX 原生周线历史的同时，用补缺/盘中后的日线重建
+        # 受影响的尾部周，因此先保存此刻的完整日线目标。
+        daily_target_close = target_close
+        daily_target_dates = target_dates
+        daily_target_ohlcv = target_ohlcv
 
         weekly_source_warning = None
         partial_week_note = None
@@ -826,7 +849,21 @@ def create_app(config):
                 native_close, native_dates, native_ohlcv = _load_native_weekly_slice(
                     target_code, src["slices"])
             if native_close is not None:
-                target_close, target_dates, target_ohlcv = native_close, native_dates, native_ohlcv
+                first_affected = None
+                if target_completion and target_completion.get("added_dates"):
+                    first_affected = target_completion["added_dates"][0]
+                if intraday_time and daily_target_dates:
+                    intraday_date = daily_target_dates[-1]
+                    first_affected = min(first_affected, intraday_date) if first_affected else intraday_date
+                if first_affected:
+                    from target_gap_fill import patch_native_weekly_tail
+                    target_close, target_dates, target_ohlcv = patch_native_weekly_tail(
+                        native_close, native_dates, native_ohlcv,
+                        daily_target_close, daily_target_dates, daily_target_ohlcv,
+                        first_affected,
+                    )
+                else:
+                    target_close, target_dates, target_ohlcv = native_close, native_dates, native_ohlcv
             else:
                 target_close, target_dates, target_ohlcv = resample_ohlcv_weekly(
                     target_close, target_dates, target_ohlcv)
@@ -891,8 +928,12 @@ def create_app(config):
             mode_label += f" | {w2d_volume_note}"
         if intraday_time:
             mode_label += f" | 盘中数据截至 {intraday_time}"
+        if target_completion:
+            mode_label += f" | 长桥临时补齐 {target_completion['added_count']} 根日K（未写TDX）"
         if staleness_warning:
             mode_label += f" | {staleness_warning}"
+        if target_gap_warning:
+            mode_label += f" | {target_gap_warning}"
         if us_data_warning:
             mode_label += f" | {us_data_warning}"
         if weekly_source_warning:
@@ -927,8 +968,12 @@ def create_app(config):
             response["forecast"] = forecast
         if intraday_time:
             response["intraday"] = {"included": True, "as_of": intraday_time}
+        if target_completion:
+            response["data_completion"] = target_completion
         if staleness_warning:
             response["staleness_warning"] = staleness_warning
+        if target_gap_warning:
+            response["target_gap_warning"] = target_gap_warning
         if us_data_warning:
             response["us_data_warning"] = us_data_warning
         if weekly_source_warning:
