@@ -5,6 +5,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pandas as pd
 
@@ -12,11 +13,16 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from longbridge_fetchers import (
+    LongbridgeCredentialsMissing,
     LongbridgeError,
     UnitCalibrationError,
+    _quote_context,
     calibrate_units,
+    credentials_available,
     fetch_history_raw,
     normalize_with_tdx,
+    oauth_config_kwargs,
+    oauth_token_path,
     to_longbridge_symbol,
 )
 
@@ -72,6 +78,49 @@ class LongbridgeFetcherTests(unittest.TestCase):
         self.assertEqual(to_longbridge_symbol("SH510050"), "510050.SH")
         self.assertEqual(to_longbridge_symbol("920186"), "920186.BJ")
         self.assertEqual(to_longbridge_symbol("980016.CNI"), "980016.CNI")
+
+    def test_oauth_token_path_rejects_path_traversal(self):
+        with self.assertRaises(LongbridgeCredentialsMissing):
+            oauth_token_path("../../escape")
+
+    def test_oauth_cache_is_required_before_runtime(self):
+        with patch.dict(os.environ, {
+                 "LONGBRIDGE_OAUTH_CLIENT_ID": "client-12345678",
+                 "LONGBRIDGE_REGION": "global",
+             }), \
+             patch("pathlib.Path.is_file", return_value=False):
+            self.assertFalse(credentials_available())
+            with self.assertRaisesRegex(LongbridgeCredentialsMissing, "oauth_setup"):
+                _quote_context()
+
+    def test_oauth_is_preferred_and_uses_cached_token(self):
+        oauth_handle = object()
+        config_handle = object()
+        context_handle = object()
+        with patch.dict(os.environ, {
+                 "LONGBRIDGE_OAUTH_CLIENT_ID": "client-12345678",
+                 "LONGBRIDGE_REGION": "global",
+             }), \
+             patch("pathlib.Path.is_file", return_value=True), \
+             patch("longbridge.openapi.OAuthBuilder") as builder, \
+             patch("longbridge.openapi.Config") as config_cls, \
+             patch("longbridge.openapi.QuoteContext", return_value=context_handle):
+            builder.return_value.build.return_value = oauth_handle
+            config_cls.from_oauth.return_value = config_handle
+            self.assertTrue(credentials_available())
+            result = _quote_context()
+        self.assertIs(result, context_handle)
+        builder.assert_called_once_with("client-12345678")
+        config_cls.from_oauth.assert_called_once_with(
+            oauth_handle, enable_print_quote_packages=False)
+
+    def test_cn_region_selects_cn_endpoints(self):
+        with patch.dict(os.environ, {"LONGBRIDGE_REGION": "cn"}, clear=False):
+            self.assertEqual(oauth_config_kwargs(), {
+                "http_url": "https://openapi.longbridge.cn",
+                "quote_ws_url": "wss://openapi-quote.longbridge.cn/v2",
+                "trade_ws_url": "wss://openapi-trade.longbridge.cn/v2",
+            })
 
     def test_fetch_uses_forward_adjusted_daily_regular_session(self):
         ctx = FakeContext([

@@ -15,7 +15,7 @@
 
 ```bash
 # 1. 配置凭证
-cp .env.example .env   # 默认源填 TUSHARE_TOKEN；TDX 单标的补缺填 LONGBRIDGE_* 三项
+cp .env.example .env   # 默认源填 TUSHARE_TOKEN；TDX 单标的补缺填 OAuth Client ID
 
 # 2. A 股全量建库
 python a/build_universe.py
@@ -37,6 +37,8 @@ python update_all.py                        # 工作日收盘后更新
 ```
 
 使用通达信库时，如果全库落后，匹配前会用长桥日 K 临时补齐当前目标到最近完整收盘日，再由腾讯接口拼接盘中当天。长桥数据不写入 `tdx_db`；价格、成交量和成交额必须先与 TDX 重叠日对账成功，否则会拒绝补缺并提示更新通达信库。
+
+长桥 OAuth 只需首次浏览器授权：注册 client 后把 `LONGBRIDGE_OAUTH_CLIENT_ID` 写入 `%APPDATA%\Sonetto\.env`，中国大陆网络另设 `LONGBRIDGE_REGION=cn`，再运行 `python scripts/longbridge_oauth_setup.py`。SDK 会保存并自动刷新 token，后续启动无需登录。
 
 ---
 

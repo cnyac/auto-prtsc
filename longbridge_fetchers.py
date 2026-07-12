@@ -10,6 +10,8 @@ import os
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
+import re
 from typing import Iterable, Optional
 
 import numpy as np
@@ -21,6 +23,13 @@ REQUIRED_ENV = (
     "LONGBRIDGE_APP_SECRET",
     "LONGBRIDGE_ACCESS_TOKEN",
 )
+OAUTH_CLIENT_ID_ENV = "LONGBRIDGE_OAUTH_CLIENT_ID"
+REGION_ENV = "LONGBRIDGE_REGION"
+CN_ENDPOINTS = {
+    "http_url": "https://openapi.longbridge.cn",
+    "quote_ws_url": "wss://openapi-quote.longbridge.cn/v2",
+    "trade_ws_url": "wss://openapi-trade.longbridge.cn/v2",
+}
 
 
 class LongbridgeError(RuntimeError):
@@ -45,11 +54,38 @@ class UnitCalibration:
 
 
 def credentials_available() -> bool:
+    client_id = os.environ.get(OAUTH_CLIENT_ID_ENV, "").strip()
+    if client_id:
+        return oauth_token_path(client_id).is_file()
     return all(bool(os.environ.get(key, "").strip()) for key in REQUIRED_ENV)
 
 
 def missing_credentials() -> list[str]:
     return [key for key in REQUIRED_ENV if not os.environ.get(key, "").strip()]
+
+
+def oauth_token_path(client_id: str) -> Path:
+    client_id = str(client_id).strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", client_id):
+        raise LongbridgeCredentialsMissing("LONGBRIDGE_OAUTH_CLIENT_ID 格式非法")
+    return Path.home() / ".longbridge" / "openapi" / "tokens" / client_id
+
+
+def oauth_config_kwargs() -> dict[str, str]:
+    """返回显式 SDK 端点；大陆 OAuth 必须与 CN 行情网关保持一致。"""
+    region = os.environ.get(REGION_ENV, "").strip().lower()
+    if region not in ("", "cn", "global"):
+        raise LongbridgeCredentialsMissing("LONGBRIDGE_REGION 仅支持 cn 或 global")
+    kwargs = dict(CN_ENDPOINTS) if region == "cn" else {}
+    for argument, env_name in {
+        "http_url": "LONGBRIDGE_HTTP_URL",
+        "quote_ws_url": "LONGBRIDGE_QUOTE_WS_URL",
+        "trade_ws_url": "LONGBRIDGE_TRADE_WS_URL",
+    }.items():
+        value = os.environ.get(env_name, "").strip()
+        if value:
+            kwargs[argument] = value
+    return kwargs
 
 
 def to_longbridge_symbol(code: str) -> str:
@@ -73,19 +109,49 @@ def to_longbridge_symbol(code: str) -> str:
 
 
 def _quote_context():
-    missing = missing_credentials()
-    if missing:
-        raise LongbridgeCredentialsMissing(f"缺少长桥环境变量：{', '.join(missing)}")
     try:
-        from longbridge.openapi import Config, QuoteContext
+        from longbridge.openapi import Config, OAuthBuilder, QuoteContext
     except ImportError as exc:
         raise LongbridgeError("未安装 longbridge SDK，请先安装 requirements") from exc
-    cfg = Config.from_apikey(
-        os.environ["LONGBRIDGE_APP_KEY"],
-        os.environ["LONGBRIDGE_APP_SECRET"],
-        os.environ["LONGBRIDGE_ACCESS_TOKEN"],
-        enable_print_quote_packages=False,
-    )
+
+    client_id = os.environ.get(OAUTH_CLIENT_ID_ENV, "").strip()
+    if client_id:
+        token_path = oauth_token_path(client_id)
+        if not token_path.is_file():
+            raise LongbridgeCredentialsMissing(
+                "长桥 OAuth 尚未完成首次授权；请运行 "
+                "python scripts/longbridge_oauth_setup.py"
+            )
+
+        def _interactive_auth_required(_url):
+            raise LongbridgeCredentialsMissing(
+                "长桥 OAuth 缓存已失效；请重新运行 "
+                "python scripts/longbridge_oauth_setup.py"
+            )
+
+        try:
+            oauth = OAuthBuilder(client_id).build(_interactive_auth_required)
+            cfg = Config.from_oauth(
+                oauth,
+                enable_print_quote_packages=False,
+                **oauth_config_kwargs(),
+            )
+        except LongbridgeCredentialsMissing:
+            raise
+        except Exception as exc:
+            raise LongbridgeError(f"长桥 OAuth 初始化失败：{str(exc)[:180]}") from exc
+    else:
+        missing = missing_credentials()
+        if missing:
+            raise LongbridgeCredentialsMissing(
+                f"缺少长桥 OAuth Client ID 或 Legacy 环境变量：{', '.join(missing)}"
+            )
+        cfg = Config.from_apikey(
+            os.environ["LONGBRIDGE_APP_KEY"],
+            os.environ["LONGBRIDGE_APP_SECRET"],
+            os.environ["LONGBRIDGE_ACCESS_TOKEN"],
+            enable_print_quote_packages=False,
+        )
     return QuoteContext(cfg)
 
 
@@ -124,6 +190,14 @@ def fetch_history_raw(
             raise LongbridgeError(
                 "长桥 Access Token 无法通过服务端验证（401004 token invalid）；"
                 "请在开发者后台重新生成 Access Token，若同时重置了 App Secret 也需一并更新"
+            ) from exc
+        if getattr(exc, "code", None) == 500000:
+            trace_id = getattr(exc, "trace_id", None)
+            trace_text = f"，trace_id={trace_id}" if trace_id else ""
+            raise LongbridgeError(
+                "长桥已接受认证，但行情服务返回 500000 internal error；"
+                "这通常需要长桥检查账户的 OpenAPI 后端开通状态"
+                f"{trace_text}"
             ) from exc
         raise LongbridgeError(f"长桥历史日K请求失败（{symbol}）：{str(exc)[:180]}") from exc
 

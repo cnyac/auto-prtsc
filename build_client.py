@@ -66,7 +66,7 @@ A_PY_EXCLUDE = {
 # us/ 排除：一次性建库脚本
 US_PY_EXCLUDE = {"build_universe.py"}
 # scripts/ 例外用白名单：该目录绝大多数是一次性维护脚本，排除清单反而更长更脆
-SCRIPTS_INCLUDE = {"tdx_update.py", "tdx_build.py"}   # 不带 tdx_backfill.py：数据包已含全量库
+SCRIPTS_INCLUDE = {"tdx_update.py", "tdx_build.py", "longbridge_oauth_register.py", "longbridge_oauth_setup.py"}  # 不带 tdx_backfill.py：数据包已含全量库
 
 # ─────────────────────────── 数据包清单 ───────────────────────────
 TDX_QUANT_SUBDIRS = ["slices", "index_slices", "etf_slices",
