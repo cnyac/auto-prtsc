@@ -27,7 +27,7 @@ def main():
     ap = argparse.ArgumentParser(description="只读核对补缺源与 TDX 的价格/量/额口径")
     ap.add_argument("--code", required=True)
     ap.add_argument("--kind", choices=["stock", "index", "etf"], default="stock")
-    ap.add_argument("--source", choices=["longbridge", "tushare", "baostock"],
+    ap.add_argument("--source", choices=["longbridge", "tushare", "baostock", "jumei"],
                     default="longbridge")
     ap.add_argument("--overlap-days", type=int, default=10)
     args = ap.parse_args()
@@ -48,6 +48,9 @@ def main():
         elif args.source == "baostock":
             from fallback_fetchers import fetch_history_raw_baostock
             raw = fetch_history_raw_baostock(args.code, start, end, is_index=is_index)
+        elif args.source == "jumei":
+            from jumei_fetchers import fetch_history_raw_jumei
+            raw = fetch_history_raw_jumei(args.code, start, end, is_index=is_index)
         else:
             raw = fetch_history_raw(args.code, start, end)
         calibration = calibrate_units(raw, tail, is_index=is_index)

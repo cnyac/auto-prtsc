@@ -1,4 +1,4 @@
-"""TDX 当前目标的临时补缺（长桥 → Tushare → baostock 三级降级）。
+"""TDX 当前目标的临时补缺（长桥 → Tushare → 聚美 → baostock 逐级降级）。
 
 只在请求内存中合并；不写 tdx_db、不改 manifest、不重建宽表。
 每个源都必须独立通过 normalize_with_tdx 的重叠日校准（收盘连续性 +
@@ -21,6 +21,7 @@ from fallback_fetchers import (
     fetch_history_raw_baostock,
     fetch_history_raw_tushare,
 )
+from jumei_fetchers import fetch_history_raw_jumei
 from longbridge_fetchers import (
     LongbridgeError,
     UnitCalibration,
@@ -134,12 +135,19 @@ def _series_from_frame(df: pd.DataFrame):
 
 
 def _default_sources(is_index: bool) -> list[tuple[str, Callable]]:
-    """补缺源降级顺序：长桥 → Tushare（有 token 才试）→ baostock（免凭证）。"""
+    """补缺源降级顺序：长桥 → Tushare（有 token 才试）→ 聚美（有 APPCODE 才试）
+    → baostock（免凭证）。每个源独立经重叠日闸门校准，口径不明即降级下一环。"""
     sources = [("longbridge", fetch_history_raw)]
     if os.environ.get("TUSHARE_TOKEN", "").strip():
         sources.append((
             "tushare",
             lambda code, start, end: fetch_history_raw_tushare(
+                code, start, end, is_index=is_index),
+        ))
+    if os.environ.get("JUMEI_APPCODE", "").strip():
+        sources.append((
+            "jumei",
+            lambda code, start, end: fetch_history_raw_jumei(
                 code, start, end, is_index=is_index),
         ))
     sources.append((
@@ -191,7 +199,7 @@ def complete_tdx_target(
         raise LongbridgeError("TDX 尾部之前不足 2 个重叠交易日，无法安全校准补缺源单位")
     fetch_start_ts = prior[-min(max(overlap_days, 2), len(prior))]
 
-    # 三级降级链。每个源独立走「取数 → 重叠日校准 → 完整性检查」，任一环
+    # 逐级降级链。每个源独立走「取数 → 重叠日校准 → 完整性检查」，任一环
     # 失败即降级；成交量/成交额倍率由 normalize_with_tdx 逐源对账识别，
     # 绝不跨源沿用（多源单位互不相同，这是防污染的关键）。
     if fetcher is not None:

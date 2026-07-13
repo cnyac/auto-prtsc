@@ -10,7 +10,8 @@ duckdb>=1.5
 yfinance>=1.3
 longbridge==4.3.3        # TDX 当前目标按需临时补日K；不写 tdx_db
 tushare>=1.4               # 补缺降级源②（TUSHARE_TOKEN 在 %APPDATA%\Sonetto\.env）
-baostock>=0.8              # 补缺降级源③（免凭证兜底）
+baostock>=0.8              # 补缺降级源④（免凭证兜底）
+requests>=2.31             # 补缺降级源③ 聚美智数（jumei_fetchers.py 直接 import；虽被 tushare 传递带入，仍显式声明）
 filelock>=3.12             # a/update.py 顶层 import（a/app.py updater hook 懒 import 链）；纯 python 小包
 pyyaml>=6.0                # a/etf_build.py 顶层 import（scripts/tdx_build.py ETF 宽表重建链）
 tqdm>=4.66                 # a/build.py 顶层 import（scripts/tdx_build.py A 宽表重建链）
