@@ -762,7 +762,7 @@ def create_app(config):
         if target_close is None:
             return jsonify(ErrorMessage.data_not_found(target_code)), 400
 
-        # TDX 当前目标按需补缺（长桥→Tushare→baostock 三级降级）：只补到最近一个
+        # TDX 当前目标按需补缺（长桥→Tushare→聚美→baostock 逐级降级）：只补到最近一个
         # 已收盘交易日，且仅在请求内存中合并，不写 tdx_db / manifest / 宽表。每个源
         # 的成交量与成交额都必须独立用 TDX 重叠日校准单位；口径不明或复权不连续时
         # 降级到下一源，全部失败才放弃。
@@ -784,7 +784,7 @@ def create_app(config):
             except LongbridgeError as e:
                 # 新鲜库不会发请求；只有确有尾部缺口才会进入此分支。下方 TDX_ONLY
                 # 新鲜度硬门槛会决定是否阻断，开发态则保留旧行为并响亮告警。
-                target_gap_warning = f"临时补缺失败（长桥/Tushare/baostock）：{str(e)[:240]}"
+                target_gap_warning = f"临时补缺失败（长桥/Tushare/聚美/baostock）：{str(e)[:240]}"
 
         if us_data_warning and target_dates:
             us_data_warning += f"（截至 {target_dates[-1]}）"
@@ -810,7 +810,7 @@ def create_app(config):
                         error_type="tdx_stale",
                         details=(f"通达信库落后 {n_behind} 个交易日（末根 {last_date}，"
                                  f"最新应为 {last_closed_str}）{completion_detail}"),
-                        suggestion="请检查长桥/Tushare 凭证与网络，或点击「更新通达信库」后重试",
+                        suggestion="请检查长桥/Tushare/聚美 凭证与网络，或点击「更新通达信库」后重试",
                     )), 400
 
             if not include_intraday:
