@@ -4,6 +4,7 @@
 
   python build_client.py software  →  dist/sonetto-client/ + dist/Sonetto匹配程序_v<YYYYMMDD>.zip
       文件夹 + 启动.bat + 嵌入式 Python + requirements-client.txt 依赖 + 源码
+      + .env（补缺链凭证：长桥/Tushare/聚美，作者从开发机预填，客户零配置）
       运行时（python + site-packages）缓存于 dist/_client_runtime/，
       缓存键 = requirements-client.txt 内容 hash，未变时整目录复用不重装。
 
@@ -336,6 +337,71 @@ def _zip_software():
     return archive
 
 
+# 补缺链凭证白名单：作者预填进客户包，供「当前目标临时补缺」用（详见 docs/客户安装手册.md）。
+# note 仅用于在生成的 .env 里加注释；None = 与上一行同组不再重复注释。
+CLIENT_ENV_KEYS = [
+    ("LONGBRIDGE_APP_KEY", "长桥 OpenAPI 三件套（降级源①，开发者后台生成）"),
+    ("LONGBRIDGE_APP_SECRET", None),
+    ("LONGBRIDGE_ACCESS_TOKEN", "Access Token 有效期 3 个月，过期报 401004 需后台重置后重新打包"),
+    ("TUSHARE_TOKEN", "Tushare Pro（降级源②）"),
+    ("JUMEI_APPCODE", "聚美智数 阿里云市场 cmapi00065924（降级源③，APPCODE 简单认证）"),
+]
+
+
+def _load_dev_env():
+    """按 config._load_dotenv 同序（%APPDATA%\\Sonetto\\.env 优先于项目根 .env）读开发机凭证。"""
+    values = {}
+    paths = []
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        paths.append(os.path.join(appdata, "Sonetto", ".env"))
+    paths.append(os.path.join(BASE_DIR, ".env"))
+    for p in paths:
+        if not os.path.exists(p):
+            continue
+        with open(p, "r", encoding="utf-8-sig") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, _, v = line.partition("=")
+                k, v = k.strip(), v.strip()
+                if k and k not in values:   # 先到优先，与运行时加载顺序一致
+                    values[k] = v
+    return values
+
+
+def _write_client_env(client_dir):
+    """精选生成客户版 .env（仅补缺链凭证 + 注释），放软件包根目录供 config 自动加载。
+
+    作者预填当前在用凭证，客户零配置即可享受「只补目标品种」体验；只写白名单 key，
+    绝不复制开发机 .env 里的无关/非法行。缺失的源在运行时自动降级，不影响可用性。
+    """
+    _print_step("[software] 生成预填 .env（补缺链凭证）")
+    env = _load_dev_env()
+    lines = [
+        "# Sonetto 匹配程序 — 数据源凭证（作者预填，客户通常无需改动）",
+        "# 用途：A 股「当前目标临时补缺」——匹配前只补正在算的品种尾部日K，",
+        "#       不建库、不落盘、仅驻留内存。降级链：长桥→Tushare→聚美→baostock（免凭证兜底）。",
+        "# 数据真实性由通达信重叠日口径校准闸门保证：口径对不上的源会被拒绝，坏数据不会污染本地库。",
+        "# 长桥 token 过期后补缺自动降级到其余源、不影响使用；如需恢复长桥请联系作者更新本文件。",
+        "",
+    ]
+    written = []
+    for k, note in CLIENT_ENV_KEYS:
+        if env.get(k):
+            if note:
+                lines.append(f"# {note}")
+            lines.append(f"{k}={env[k]}")
+            written.append(k)
+    with open(os.path.join(client_dir, ".env"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    print(f"  已写入 {len(written)} 个凭证：{', '.join(written) or '（无）'}")
+    missing = [k for k, _ in CLIENT_ENV_KEYS if not env.get(k)]
+    if missing:
+        print(f"  [提示] 开发机缺以下凭证，客户包未预填（对应源运行时自动降级）：{', '.join(missing)}")
+
+
 def build_software():
     py_cache = _ensure_runtime()
     _print_step("[software] 准备输出目录")
@@ -346,6 +412,7 @@ def build_software():
                     ignore=shutil.ignore_patterns("__pycache__"))
     _copy_code()
     _write_launch_bat()
+    _write_client_env(CLIENT_DIR)
     for pyc in glob.glob(os.path.join(CLIENT_DIR, "**", "__pycache__"), recursive=True):
         shutil.rmtree(pyc, ignore_errors=True)
     size = _dir_size_mb(CLIENT_DIR)

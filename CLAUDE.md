@@ -204,7 +204,7 @@ python scripts/tdx_build.py
 # 增量更新（重叠校验自动探测除权，对不上则整只全量重拉；库越旧耗时越长，全新鲜时 ~85s）
 python scripts/tdx_update.py
 ```
-更新为**手动触发**（用户按需，通常半月/一月一次）：前端「更新通达信库」按钮（`launcher.py /api/tdx/update`）或上述命令。需通达信客户端在线，未开则明确报错退出。不挂 scheduler 定时任务。TDX 源匹配时按「长桥→Tushare→baostock」降级链临时补当前目标；缺凭证、无权限、限频、复权/单位不一致或返回空时逐源降级、不污染本地库，全链失败则 TDX_ONLY 新鲜度硬门槛继续阻断并提示全库更新退路。只读行情探针：`longbridge_probe.py --code 000001 --kind stock [--source tushare|baostock]`（OAuth 注册/授权脚本保留但本账户不可用，见上文认证段）。
+更新为**手动触发**（用户按需，通常半月/一月一次）：前端「更新通达信库」按钮（`launcher.py /api/tdx/update`）或上述命令。需通达信客户端在线，未开则明确报错退出。不挂 scheduler 定时任务。TDX 源匹配时按「长桥→Tushare→baostock」降级链临时补当前目标；缺凭证、无权限、限频、复权/单位不一致或返回空时逐源降级、不污染本地库，全链失败则 TDX_ONLY 新鲜度硬门槛继续阻断并提示全库更新退路。只读行情探针：`longbridge_probe.py --code 000001 --kind stock [--source tushare|baostock|jumei]`（OAuth 注册/授权脚本保留但本账户不可用，见上文认证段）。**聚美智数**（阿里云市场 cmapi00065924，APPCODE 简单认证，`POST /finance/a-kline-restoration`，`type=101 fuquan=0`）已实现 `jumei_fetchers.py` fetcher 与探针，实测口径成交量=手/成交额=元（经重叠日闸门 ×100/×1 自动识别），单次调用返回最近 100 根日K；**当前仅探针验证、默认未挂入 `_default_sources` 降级链**，试用满意后配 `JUMEI_APPCODE` 并在 `target_gap_fill._default_sources` 挂入即可（位置任选，数据真实性由重叠日闸门保证）。
 
 ### 前端切换
 `app_base.py` 读请求体 `data_source`（`default`/`tdx`），经 `_resolve_source()` 选路径。`AppConfig.alt_sources` 配置 TDX 源路径。
