@@ -1827,8 +1827,8 @@
       "market": "US"
     },
     {
-      "code": "BK",
-      "name": "BK",
+      "code": "BNY",
+      "name": "BNY Mellon",
       "market": "US"
     },
     {
@@ -2007,8 +2007,8 @@
       "market": "US"
     },
     {
-      "code": "SATS",
-      "name": "SATS",
+      "code": "ECHO",
+      "name": "EchoStar",
       "market": "US"
     },
     {
