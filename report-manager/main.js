@@ -54,6 +54,25 @@ function _nodeUid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
+// 报告文件名匹配：兼容 auto prtsc 老格式的形态匹配报告与 mark_cc 的标注报告
+// 老格式：YYYYMMDD_代码_名称.html
+// mark_cc 格式：mark_YYYYMMDD.html（一页 39 只合并报告，无独立代码/名称，固定占位）
+// 两条正则并行匹配，互不影响；不认得的文件名返回 null（调用方据此跳过）。
+const OLD_REPORT_PATTERN = /^(\d{8})_([^_]+)_(.+)\.html$/;
+const MARK_REPORT_PATTERN = /^mark_(\d{8})\.html$/;
+
+function matchReportFilename(file) {
+  let m = file.match(OLD_REPORT_PATTERN);
+  if (m) {
+    return { date: `${m[1].slice(0, 4)}-${m[1].slice(4, 6)}-${m[1].slice(6, 8)}`, code: m[2], name: m[3] };
+  }
+  m = file.match(MARK_REPORT_PATTERN);
+  if (m) {
+    return { date: `${m[1].slice(0, 4)}-${m[1].slice(4, 6)}-${m[1].slice(6, 8)}`, code: 'MARK', name: '关键位置标注' };
+  }
+  return null;
+}
+
 async function autoIngestEngineReports() {
   const catalogPath = getCatalogPath();
   let catalog;
@@ -98,7 +117,6 @@ async function autoIngestEngineReports() {
   const sourceRoot = getReportSourceDir();
   if (!sourceRoot) return 0;   // 未配置来源目录：静默跳过
   const dirs = [path.join(sourceRoot, 'a', '报告'), path.join(sourceRoot, 'us', '报告')];
-  const pattern = /^(\d{8})_([^_]+)_(.+)\.html$/;
   const existingFilenames = new Set(
     Object.values(catalog.reports).map(r => r.filename)
   );
@@ -112,8 +130,8 @@ async function autoIngestEngineReports() {
     let entries = [];
     try { entries = fs.readdirSync(dir); } catch (_) { continue; }
     for (const file of entries) {
-      const m = file.match(pattern);
-      if (!m) continue;
+      const meta = matchReportFilename(file);
+      if (!meta) continue;
       if (existingFilenames.has(file)) continue;
 
       const sourcePath = path.join(dir, file);
@@ -137,12 +155,12 @@ async function autoIngestEngineReports() {
         sourcePath,
         managedPath,
         categoryIds: [unsorted.id],
-        date: `${m[1].slice(0, 4)}-${m[1].slice(4, 6)}-${m[1].slice(6, 8)}`,
-        code: m[2],
-        name: m[3],
+        date: meta.date,
+        code: meta.code,
+        name: meta.name,
         importedAt: new Date().toISOString(),
         sourceMtime: stat.mtimeMs,
-        edits: { deletedMatchIndices: [] },
+        edits: { deletedMatchIndices: [], deletedAnnotationIds: [] },
         syncStatus: 'synced',
       };
       existingFilenames.add(file);
@@ -483,19 +501,18 @@ ipcMain.handle('dialog:saveFile', async (_e, defaultName, content) => {
 ipcMain.handle('fs:scanFolder', async (_e, folderPath) => {
   if (!fs.existsSync(folderPath)) return { ok: false, error: '路径不存在', files: [] };
   try {
-    const pattern = /^(\d{8})_([^_]+)_(.+)\.html$/;
     const files = fs.readdirSync(folderPath)
-      .filter(f => pattern.test(f))
-      .map(filename => {
-        const m = filename.match(pattern);
+      .map(filename => ({ filename, meta: matchReportFilename(filename) }))
+      .filter(({ meta }) => meta)
+      .map(({ filename, meta }) => {
         const fullPath = path.join(folderPath, filename);
         const stat = fs.statSync(fullPath);
         return {
           filename,
           path: fullPath,
-          date: `${m[1].slice(0,4)}-${m[1].slice(4,6)}-${m[1].slice(6,8)}`,
-          code: m[2],
-          name: m[3],
+          date: meta.date,
+          code: meta.code,
+          name: meta.name,
           mtime: stat.mtimeMs,
         };
       })

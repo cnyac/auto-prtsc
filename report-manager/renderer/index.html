@@ -373,6 +373,11 @@ button{cursor:pointer;border:none;outline:none;background:none;color:inherit;fon
 .v-overwrite:hover{background:#2d4a7e;border-color:#3b82f6;}
 .v-overwrite:disabled,.v-save-as:disabled{opacity:.35;cursor:not-allowed;}
 
+/* ─── mark_cc 标注报告查看器（iframe srcdoc 直显原页） ────────────────────── */
+#view-mark-viewer{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+.mv-frame-wrap{flex:1;min-height:0;background:#fff;}
+.mv-iframe{width:100%;height:100%;border:none;display:block;}
+
 /* viewer body – mirror the original report layout */
 /* 修复 5：去掉 flex:1，改用最小高度，让外层 #view-viewer 接管滚动 */
 .viewer-body{
@@ -814,6 +819,21 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
       </div>
     </div>
 
+    <!-- mark_cc 标注报告查看器（report_type === 'mark_annotate'）：iframe srcdoc 直显报告原页，
+         删除交互发生在报告页自己的标注上，Sonetto 只负责撤回栈 + 落盘。见 docs/SONETTO_CONTRACT.md -->
+    <div id="view-mark-viewer" style="display:none;">
+      <div class="viewer-toolbar">
+        <button class="v-back" onclick="closeMarkViewer()">← 返回</button>
+        <div class="viewer-title" id="mv-title"></div>
+        <span class="v-undo-info" id="mv-undo-info">撤回 0/20</span>
+        <button class="v-undo-btn" id="mv-undo-btn" onclick="undoMarkEdit()" disabled>↩ 撤回</button>
+        <button class="v-overwrite" id="mv-save-btn" onclick="saveMarkReport()" disabled title="把已删除的标注物理写回报告文件">⬆ 保存</button>
+      </div>
+      <div class="mv-frame-wrap">
+        <iframe id="mv-iframe" class="mv-iframe"></iframe>
+      </div>
+    </div>
+
   </div><!-- /main -->
 </div><!-- /app -->
 
@@ -1003,6 +1023,14 @@ const S = {
     layout: { leftPct: 33, chartsH: 480, classH: 160, manualOverride: false },
   },
 
+  // mark_cc 标注报告查看器状态（report_type === 'mark_annotate'）；与 S.viewer 并列、互不干扰
+  markViewer: {
+    reportId: null,
+    htmlContent: null,   // 原始 HTML 全文（当前已应用删除后 iframe 里显示的这份，未必是磁盘上那份）
+    deleted: new Set(),  // 当前删除 id 集合，权威副本在 catalog r.edits.deletedAnnotationIds
+    undoStack: [],       // 每步快照：Set 的数组快照（[...set]）
+  },
+
   ctx: { type: null, catId: null, reportId: null },   // 右键菜单状态：type=cat|report
   drag: { catId: null, type: null, reportId: null, reportIds: [], fromCatId: null },  // 拖拽状态：type=category|report
   importState: {          // 导入对话框状态
@@ -1047,7 +1075,7 @@ function resolveConfirm(ok) {
 }
 
 function showView(id) {
-  ['view-welcome','view-timeline','view-viewer'].forEach(v => {
+  ['view-welcome','view-timeline','view-viewer','view-mark-viewer'].forEach(v => {
     document.getElementById(v).style.display = (v === id) ? 'flex' : 'none';
   });
   if (id === 'view-timeline') document.getElementById(id).style.display = 'flex';
@@ -2667,7 +2695,9 @@ function renderTimeline(catId) {
 
 function renderTimelineItem(r) {
   const [icon, label, cls] = STATUS_LABEL[r.syncStatus] || STATUS_LABEL.synced;
-  const editCnt = r.edits && r.edits.deletedMatchIndices ? r.edits.deletedMatchIndices.length : 0;
+  // 已删计数：matches 报告用 deletedMatchIndices，mark_cc 标注报告用 deletedAnnotationIds，两者并列取和
+  const editCnt = (r.edits && r.edits.deletedMatchIndices ? r.edits.deletedMatchIndices.length : 0)
+    + (r.edits && r.edits.deletedAnnotationIds ? r.edits.deletedAnnotationIds.length : 0);
   const fromCatId = S.selectedCatId || '';
   const isSel = S.selectedReports.has(r.id) ? 'selected' : '';
   const isCut = (S.clipboard.mode === 'cut' && S.clipboard.reportIds.includes(r.id)) ? 'cut' : '';
@@ -3009,6 +3039,12 @@ async function openReport(reportId, catId) {
   const data = extractDataFromHtml(res.content);
   if (!data) { toast('无法解析报告数据，文件可能不是有效的形态匹配报告', 'err'); return; }
 
+  // mark_cc 标注报告（一页多只 ETF，iframe 直显原页）走独立分支，不进入下面的 matches 视图逻辑
+  if (data.report_type === 'mark_annotate') {
+    openMarkAnnotateViewer(reportId, r, res.content);
+    return;
+  }
+
   // 初始化 viewer 状态（draft 来自 catalog）
   const v = S.viewer;
   v.reportId = reportId;
@@ -3062,6 +3098,169 @@ function closeViewer() {
   v.matchDragRawIdx = null;
   showView('view-timeline');
   renderTimeline(S.selectedCatId);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// mark_cc 标注报告查看器（report_type === 'mark_annotate'）
+// 与上面的 matches[] viewer 并列、互不干扰。见 docs/SONETTO_CONTRACT.md 第 E 节。
+// 报告原页用 <iframe srcdoc> 直显（srcdoc 继承父窗口 origin，绕开 file:// 跨框限制）；
+// 删除交互发生在报告页自身的标注上。报告页调用页内 window.sonettoOnDelete(id) 回调 Sonetto，
+// 该回调由本文件在 iframe.onload 时注入进 iframe 的 contentWindow（见 openMarkAnnotateViewer）。
+// ══════════════════════════════════════════════════════════════════════════
+function openMarkAnnotateViewer(reportId, r, htmlContent) {
+  const mv = S.markViewer;
+  mv.reportId = reportId;
+  mv.htmlContent = htmlContent;
+  mv.undoStack = [];
+  if (!r.edits) r.edits = { deletedMatchIndices: [] };
+  if (!Array.isArray(r.edits.deletedAnnotationIds)) r.edits.deletedAnnotationIds = [];
+  mv.deleted = new Set(r.edits.deletedAnnotationIds);
+
+  document.getElementById('mv-title').textContent = `${r.code||''} ${r.name||''}  ·  ${r.date||''}`;
+
+  const iframe = document.getElementById('mv-iframe');
+  iframe.onload = () => {
+    try {
+      // 关键：把删除回调注入 iframe 自己的 window。报告页判定「是否显示 ✕」用的是页内
+      // window.sonettoOnDelete（即 iframe 自身的 window），不是父窗口的——srcdoc 虽同源，
+      // 但两个 window 对象不同。不注入这一步，✕ 永不出现、图上标注就删不了。
+      if (iframe.contentWindow) {
+        iframe.contentWindow.sonettoOnDelete = window.sonettoOnDelete;
+      }
+      // 套用已存删除并重画；此时页内已能看到 sonettoOnDelete，重画会把 ✕ 一起渲染出来。
+      if (iframe.contentWindow && typeof iframe.contentWindow.markSetDeleted === 'function') {
+        iframe.contentWindow.markSetDeleted([...mv.deleted]);
+      }
+    } catch (e) { console.error('[mark viewer] 套用已存删除失败', e); }
+  };
+  iframe.srcdoc = htmlContent;   // 必须用 srcdoc，file:// 的 src 会被跨框访问阻断
+
+  updateMarkUndoBtn();
+  updateMarkSaveBtn();
+  showView('view-mark-viewer');
+}
+
+function closeMarkViewer() {
+  const mv = S.markViewer;
+  mv.reportId = null;
+  mv.htmlContent = null;
+  mv.deleted = new Set();
+  mv.undoStack = [];
+  const iframe = document.getElementById('mv-iframe');
+  if (iframe) { iframe.onload = null; iframe.srcdoc = ''; }
+  showView('view-timeline');
+  renderTimeline(S.selectedCatId);
+}
+
+// Sonetto 侧的删除回调：定义在渲染器 window 上，openMarkAnnotateViewer 的 onload 会把它
+// 注入进 iframe 的 contentWindow，报告页点 ✕ 时调用页内 window.sonettoOnDelete(id) 命中此函数。
+window.sonettoOnDelete = function(id) {
+  const mv = S.markViewer;
+  if (!mv.reportId) return;
+  const r = S.catalog.reports[mv.reportId];
+  if (!r) return;
+  if (mv.deleted.has(id)) return;   // 已删过，避免重复推入撤回栈
+
+  mv.undoStack.push([...mv.deleted]);
+  if (mv.undoStack.length > MAX_UNDO) mv.undoStack.shift();
+
+  mv.deleted.add(id);
+  if (!r.edits) r.edits = { deletedMatchIndices: [] };
+  r.edits.deletedAnnotationIds = [...mv.deleted];
+  r.syncStatus = 'modified';
+  saveCatalog();   // 不 await，后台写盘（草稿持久化，与 matches viewer 一致）
+
+  updateMarkUndoBtn();
+  updateMarkSaveBtn();
+  renderTimeline(S.selectedCatId);
+};
+
+function undoMarkEdit() {
+  const mv = S.markViewer;
+  if (!mv.undoStack.length) return;
+  mv.deleted = new Set(mv.undoStack.pop());
+
+  const r = S.catalog.reports[mv.reportId];
+  if (r) {
+    if (!r.edits) r.edits = { deletedMatchIndices: [] };
+    r.edits.deletedAnnotationIds = [...mv.deleted];
+    r.syncStatus = computeMarkSyncStatus(r);
+    saveCatalog();
+  }
+
+  const iframe = document.getElementById('mv-iframe');
+  try {
+    if (iframe.contentWindow && typeof iframe.contentWindow.markSetDeleted === 'function') {
+      iframe.contentWindow.markSetDeleted([...mv.deleted]);
+    }
+  } catch (e) { console.error('[mark viewer] 撤回重画失败', e); }
+
+  updateMarkUndoBtn();
+  updateMarkSaveBtn();
+  renderTimeline(S.selectedCatId);
+}
+
+function computeMarkSyncStatus(r) {
+  if (r.syncStatus === 'source_missing' || r.syncStatus === 'source_changed') return r.syncStatus;
+  return (r.edits.deletedAnnotationIds && r.edits.deletedAnnotationIds.length > 0) ? 'modified' : 'synced';
+}
+
+function updateMarkUndoBtn() {
+  const mv = S.markViewer;
+  const n = mv.undoStack.length;
+  document.getElementById('mv-undo-info').textContent = `撤回 ${n}/${MAX_UNDO}`;
+  document.getElementById('mv-undo-btn').disabled = n === 0;
+}
+
+function updateMarkSaveBtn() {
+  const mv = S.markViewer;
+  const r = S.catalog.reports[mv.reportId];
+  const hasChange = !!(r && r.edits && Array.isArray(r.edits.deletedAnnotationIds) && r.edits.deletedAnnotationIds.length > 0);
+  document.getElementById('mv-save-btn').disabled = !hasChange;
+}
+
+// 每日烙盘：调报告页 markSerialize() 拿到已把删除物理剔除的整份 HTML，写回磁盘
+async function saveMarkReport() {
+  const mv = S.markViewer;
+  const r = S.catalog.reports[mv.reportId];
+  if (!r) return;
+  const iframe = document.getElementById('mv-iframe');
+  if (!iframe.contentWindow || typeof iframe.contentWindow.markSerialize !== 'function') {
+    toast('报告页未提供 markSerialize，无法保存', 'err');
+    return;
+  }
+  const writePath = getReportPath(r);
+  if (!writePath) { toast('无法确定写入路径', 'err'); return; }
+
+  const ok = await confirm(
+    '保存标注删除',
+    `将把已删除的标注物理写回报告文件：\n${writePath}\n\n此操作不可通过磁盘还原，请确认。`,
+    '保存'
+  );
+  if (!ok) return;
+
+  let html;
+  try { html = iframe.contentWindow.markSerialize(); }
+  catch (e) { toast('markSerialize 调用失败：' + e.message, 'err'); return; }
+  if (typeof html !== 'string' || !html) { toast('markSerialize 返回内容为空', 'err'); return; }
+
+  const res = await api.fs.writeFile(writePath, html);
+  if (!res.ok) { toast('写入失败：' + (res.error||''), 'err'); return; }
+
+  snapshotCatalog();
+  r.edits.deletedAnnotationIds = [];   // 已烙进文件，无待处理项
+  r.syncStatus = 'synced';
+  r.sourceMtime = await api.fs.getMtime(writePath);
+  await saveCatalog();
+
+  mv.htmlContent = html;
+  mv.deleted = new Set();
+  mv.undoStack = [];
+
+  updateMarkUndoBtn();
+  updateMarkSaveBtn();
+  renderSidebar();
+  toast('已保存', 'ok');
 }
 
 function renderViewer() {
@@ -3923,7 +4122,10 @@ function setupExternalFileDrop() {
     }
     const files = Array.from(e.dataTransfer.files || []);
     if (!files.length) return;
+    // 与 main.js matchReportFilename 保持一致：老格式 YYYYMMDD_代码_名称.html
+    // 或 mark_cc 格式 mark_YYYYMMDD.html（渲染器进程拿不到 main.js 的函数，故此处并列两条正则）。
     const pattern = /^(\d{8})_([^_]+)_(.+)\.html$/;
+    const markPattern = /^mark_(\d{8})\.html$/;
     const htmlPaths = [];
     let invalidExt = 0, invalidName = 0;
     for (const f of files) {
@@ -3931,7 +4133,7 @@ function setupExternalFileDrop() {
       if (!p) continue;
       if (!/\.html$/i.test(p)) { invalidExt++; continue; }
       const fn = p.split(/[/\\]/).pop();
-      if (!pattern.test(fn)) { invalidName++; continue; }
+      if (!pattern.test(fn) && !markPattern.test(fn)) { invalidName++; continue; }
       htmlPaths.push(p);
     }
     if (!htmlPaths.length) {
@@ -3986,13 +4188,15 @@ async function init() {
 
     const ctrl = e.ctrlKey || e.metaKey;
     const inViewer = !!S.viewer.reportId;
-    const inTimeline = !inViewer && document.getElementById('view-timeline').style.display !== 'none';
+    const inMarkViewer = !!S.markViewer.reportId;
+    const inTimeline = !inViewer && !inMarkViewer && document.getElementById('view-timeline').style.display !== 'none';
 
-    // Ctrl+Z 撤回（栏目操作 / viewer 编辑）
+    // Ctrl+Z 撤回（栏目操作 / viewer 编辑 / mark 标注viewer 编辑）
     if (ctrl && e.key === 'z' && !e.shiftKey) {
       e.preventDefault();
       if (inViewer && S.viewer.undoStack.length) undoViewerEdit();
-      else if (!inViewer && S.catUndoStack.length) undoCatalog();
+      else if (inMarkViewer && S.markViewer.undoStack.length) undoMarkEdit();
+      else if (!inViewer && !inMarkViewer && S.catUndoStack.length) undoCatalog();
       return;
     }
     // Esc：清空选中、关闭右键菜单
