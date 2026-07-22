@@ -153,7 +153,10 @@ def _get_data_status(market="A"):
                     result["has_data"] = True
                     result["stock_count"] = len(stock_data)
                     result["earliest_date"] = min(v["earliest_date"] for v in vals)
-                    result["latest_date"] = max(v["latest_date"] for v in vals)
+                    # 用中位数反映"库主体"最新日期，避免被少数匹配补缺票（尾部已到昨天）拉高显示；
+                    # latest_date 为 YYYYMMDD 定宽字符串，字典序即时间序
+                    lds = sorted(v["latest_date"] for v in vals)
+                    result["latest_date"] = lds[len(lds) // 2]
                     return result
         except Exception:
             pass
@@ -505,7 +508,10 @@ def api_data_update():
     if market not in UPDATE_SCRIPTS:
         return jsonify({"error": f"不支持的市场: {market}"}), 400
     script = UPDATE_SCRIPTS[market]
-    _start_crawl([], f"启动 {market} 增量更新", script_path=script)
+    # A股缺口可能横跨多个交易日，plain daily 只抓当天填不了缺口 → 用 --catch-up 按日全市场快照补齐；
+    # 美股 us/update.py 无 --catch-up 参数，保持 plain 增量
+    extra = ["--catch-up"] if market == "A" else []
+    _start_crawl(extra, f"启动 {market} 增量更新", script_path=script)
     return jsonify({"status": "started", "message": f"已开始更新 {market} 缺口数据"})
 
 @app.route("/api/data/log")
@@ -715,10 +721,7 @@ def serve_semi_daily_report_us(filename):
     return send_from_directory(report_dir, filename)
 
 if __name__ == "__main__":
-    # 客户模式（SONETTO_READONLY=1）不启动 scheduler（全市场 17:00/09:00 定时更新）
-    if not _cfg.READONLY:
-        from scheduler import start_scheduler
-        threading.Thread(target=start_scheduler, daemon=True).start()
+    # 定时更新已移除：全库更新一律手动（前端"更新"按钮或命令行 python a/update.py --catch-up）
     # 封装态由 Sonetto 加载 BrowserWindow；dev 态自动开浏览器
     if not os.environ.get("SONETTO_NO_BROWSER"):
         threading.Timer(1.5, lambda: webbrowser.open("http://127.0.0.1:5002")).start()

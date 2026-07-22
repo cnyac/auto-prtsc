@@ -50,13 +50,13 @@ GET_PIP_URL = "https://bootstrap.pypa.io/get-pip.py"
 
 # ─────────────────────────── 代码复制清单（目录 glob + 排除） ───────────────────────────
 # 根目录 .py 排除清单（其余全部进包）：
-#   构建/维护脚本、mirror 瘦膜（/api/mirror 懒 import 无调用方）、scheduler（READONLY 懒 import）、
+#   构建/维护脚本、mirror 瘦膜（/api/mirror 懒 import 无调用方）、
 #   端用户无 Tushare/ETF 管道相关模块
 ROOT_PY_EXCLUDE = {
     "build_package.py", "build_client.py", "clean.py", "run_engine.py",
     "update_all.py", "gap_fill.py", "pool_filter.py",
     "etf_data_api.py", "etf_weight_monitor.py",
-    "mirror_membrane.py", "scheduler.py",
+    "mirror_membrane.py",
 }
 # a/ 排除：一次性维护/爬虫脚本 + ETF 独立管道更新（etf_build 保留：scripts/tdx_build.py import 它）
 A_PY_EXCLUDE = {

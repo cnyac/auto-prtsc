@@ -227,8 +227,12 @@ def _is_continuous_or_overlapping(existing, new_df, market="XNYS"):
     return len(missed) == 0
 
 
-def _merge_to_slices(data, pool_codes, clean_codes):
-    """将下载数据按股票逐只合并到切片文件，并同步更新 slice_manifest.json"""
+def _merge_to_slices(data, pool_codes, clean_codes, max_date=None):
+    """将下载数据按股票逐只合并到切片文件，并同步更新 slice_manifest.json。
+
+    max_date（目标交易日）不为 None 时，丢弃晚于它的行，防止连续交易品种
+    （期货/指数，如 BZ=F/GC=F/^VIX）盘中未完成的 bar 被当作日线写入污染切片。
+    """
     updated = 0
     skipped_gap = 0
 
@@ -258,6 +262,8 @@ def _merge_to_slices(data, pool_codes, clean_codes):
 
         sd = _normalize_date(sd)
         sd = sd.dropna(subset=["close"])
+        if max_date is not None:
+            sd = sd[sd["date"] <= max_date]
         if sd.empty:
             continue
         sd["symbol"] = sym
@@ -427,7 +433,42 @@ def us_daily_update(pool_path=None):
     # P2: 交叉验证 — 抽样对比备用源
     _cross_validate_us(clean_codes, data)
 
-    _merge_to_slices(data, pool_codes, clean_codes)
+    # 目标交易日：最近一个完整收盘日。作为写盘日期闸门，挡掉连续交易品种的盘中未完成 bar。
+    try:
+        target = pd.Timestamp(_us_target_trading_day()).normalize()
+    except Exception as e:
+        target = None
+        logger.warning("无法确定目标交易日，跳过日期闸门与残差补齐: %s", str(e)[:80])
+
+    _merge_to_slices(data, pool_codes, clean_codes, max_date=target)
+
+    # 残差补齐：yfinance 批量下载常有 ~10% 因限频漏抓（非真退市，如 CSCO/HD），
+    # 这些票不会触发整体降级，主源永远补不上。这里对"仍落后于目标交易日"的池内票，
+    # 用 akshare(Sina) 逐只重试（返回完整历史，_merge_to_slices 已兼容其 ticker 格式）。
+    if target is not None:
+        stale_pool, stale_clean = [], []
+        for sym, csym in zip(pool_codes, clean_codes):
+            fp = os.path.join(SLICES_DIR, f"{sym}.parquet")
+            if not os.path.exists(fp):
+                continue
+            try:
+                df = pd.read_parquet(fp, columns=["date"])
+                if df.empty:
+                    continue
+                latest = pd.Timestamp(_normalize_date(df)["date"].max()).normalize()
+                if latest < target:
+                    stale_pool.append(sym)
+                    stale_clean.append(csym)
+            except Exception:
+                continue
+        if stale_clean:
+            logger.info("残差补齐: %d 只仍落后 %s，改用 akshare(Sina) 逐只重试",
+                        len(stale_clean), target.strftime("%Y-%m-%d"))
+            residual = _download_via_akshare(stale_clean)
+            if residual is not None and not (isinstance(residual, pd.DataFrame) and residual.empty):
+                _merge_to_slices(residual, stale_pool, stale_clean, max_date=target)
+            else:
+                logger.warning("残差补齐: akshare 未返回数据，%d 只仍落后", len(stale_clean))
 
     from us.build import build_from_universe
     logger.info("从切片重建宽表...")
