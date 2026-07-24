@@ -1,12 +1,12 @@
 {
   "name": "sonetto",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Sonetto — 报告管理",
   "author": "Sonetto",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win --x64"
+    "build": "electron-builder --win --ia32"
   },
   "dependencies": {
     "archiver": "^8.0.0",
@@ -14,7 +14,7 @@
     "yauzl": "^3.3.0"
   },
   "devDependencies": {
-    "electron": "^29.4.0",
+    "electron": "22.3.27",
     "electron-builder": "^24.13.3"
   },
   "build": {
@@ -38,7 +38,7 @@
         {
           "target": "nsis",
           "arch": [
-            "x64"
+            "ia32"
           ]
         }
       ],
