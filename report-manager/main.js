@@ -624,18 +624,21 @@ ipcMain.handle('dialog:openPackage', async () => {
 });
 
 // 导出：把 manifest + reports 目录 zip 成 .rpkg
-// v1.3.1：加超时、详细日志、进度回报；archiver 必须 asarUnpack 才能正常加载
+// v1.3.1：加超时、详细日志、进度回报
+// v2.1.1：archiver v8 是 ESM-only，其 dynamic import 跨 asar.unpacked 解析在
+//   Electron 22（Node 16）的 ESM loader 下失效（ERR_MODULE_NOT_FOUND，导出在
+//   打包版全平台失败）。改用 archiver v7（CommonJS）+ require —— Electron 的
+//   require 是 asar-aware 的，纯 JS 模块直接从 asar 内加载，无需 asarUnpack。
 ipcMain.handle('pkg:export', async (event, targetPath, manifest) => {
   const send = (channel, payload) => { try { event.sender.send(channel, payload); } catch{} };
-  // archiver v8 是 ESM-only，无 default export；使用具名导出 ZipArchive
-  let ZipArchive;
-  try { ZipArchive = (await import('archiver')).ZipArchive; }
+  let archiver;
+  try { archiver = require('archiver'); }
   catch (e) {
-    console.error('[pkg:export] import(archiver) failed:', e);
+    console.error('[pkg:export] require(archiver) failed:', e);
     return { ok: false, error: 'archiver 模块加载失败：' + e.message };
   }
-  if (typeof ZipArchive !== 'function') {
-    return { ok: false, error: 'archiver ZipArchive 不可用（版本不兼容）' };
+  if (typeof archiver !== 'function') {
+    return { ok: false, error: 'archiver 不可用（版本不兼容）' };
   }
 
   return new Promise((resolve) => {
@@ -662,7 +665,7 @@ ipcMain.handle('pkg:export', async (event, targetPath, manifest) => {
         finish({ ok: true, size: archive.pointer(), included: total });
       });
 
-      const archive = new ZipArchive({ zlib: { level: 9 } });
+      const archive = archiver('zip', { zlib: { level: 9 } });
       archive.on('error', (err) => { console.error('[pkg:export] archive error:', err); finish({ ok: false, error: 'archive: ' + err.message }); });
       archive.on('warning', (err) => {
         console.warn('[pkg:export] archive warning:', err);
