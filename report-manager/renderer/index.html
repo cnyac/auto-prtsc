@@ -4123,9 +4123,11 @@ function setupExternalFileDrop() {
     const files = Array.from(e.dataTransfer.files || []);
     if (!files.length) return;
     // 与 main.js matchReportFilename 保持一致：老格式 YYYYMMDD_代码_名称.html
-    // 或 mark_cc 格式 mark_YYYYMMDD.html（渲染器进程拿不到 main.js 的函数，故此处并列两条正则）。
+    // 或 mark_cc 格式 mark_YYYYMMDD.html / mark_us_YYYYMMDD.html（美股）。
+    // 渲染器进程拿不到 main.js 的函数，故此处并列两条正则——**改一处必须改另一处**，
+    // 否则症状是拖拽报「命名不符」而自动摄取却正常（或反之）。
     const pattern = /^(\d{8})_([^_]+)_(.+)\.html$/;
-    const markPattern = /^mark_(\d{8})\.html$/;
+    const markPattern = /^mark_(?:us_)?(\d{8})\.html$/;
     const htmlPaths = [];
     let invalidExt = 0, invalidName = 0;
     for (const f of files) {
