@@ -56,10 +56,12 @@ function _nodeUid() {
 
 // 报告文件名匹配：兼容 auto prtsc 老格式的形态匹配报告与 mark_cc 的标注报告
 // 老格式：YYYYMMDD_代码_名称.html
-// mark_cc 格式：mark_YYYYMMDD.html（一页 39 只合并报告，无独立代码/名称，固定占位）
+// mark_cc 格式：mark_YYYYMMDD.html（A 股）与 mark_us_YYYYMMDD.html（美股）
+//   —— 一页多只的合并报告，无独立代码/名称，按市场给固定占位。
+//   两市场各出各的文件（asof 天然差一天），同日两份靠 filename 区分、互不覆盖。
 // 两条正则并行匹配，互不影响；不认得的文件名返回 null（调用方据此跳过）。
 const OLD_REPORT_PATTERN = /^(\d{8})_([^_]+)_(.+)\.html$/;
-const MARK_REPORT_PATTERN = /^mark_(\d{8})\.html$/;
+const MARK_REPORT_PATTERN = /^mark_(us_)?(\d{8})\.html$/;
 
 function matchReportFilename(file) {
   let m = file.match(OLD_REPORT_PATTERN);
@@ -68,7 +70,13 @@ function matchReportFilename(file) {
   }
   m = file.match(MARK_REPORT_PATTERN);
   if (m) {
-    return { date: `${m[1].slice(0, 4)}-${m[1].slice(4, 6)}-${m[1].slice(6, 8)}`, code: 'MARK', name: '关键位置标注' };
+    const d = m[2];
+    const isUs = Boolean(m[1]);
+    return {
+      date: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`,
+      code: isUs ? 'MARK-US' : 'MARK',
+      name: isUs ? '美股关键位置标注' : '关键位置标注',
+    };
   }
   return null;
 }
