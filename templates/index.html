@@ -202,7 +202,7 @@ select{
 .bottombar .status-item{display:flex;align-items:center;gap:6px}
 
 /* 概览网格 */
-.overview-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+.overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
 @media(max-width:1100px){ .overview-grid{grid-template-columns:1fr 1fr} }
 .empty-state{text-align:center;padding:60px 20px;color:var(--muted-foreground)}
 .empty-state .icon{font-size:48px;margin-bottom:12px;opacity:.5}
@@ -440,6 +440,25 @@ body>nav,body>main,body>footer{position:relative;z-index:1}
       <span class="spinner" id="tdxUpdateLoading" style="display:none"></span>
       <span id="tdxUpdateStatus" style="display:none;color:var(--on-surface-variant);font-size:12px"></span>
     </div>
+    <!-- 通达信库更新进度（结束后保留展示，需手动关闭） -->
+    <div id="tdxProgress" class="card card-low" style="display:none;margin:-6px 0 16px">
+      <div class="flex items-center gap-3 mb-3">
+        <span id="tdxStatusDot" class="status-dot"></span>
+        <span id="tdxStatusText" class="font-bold text-sm"></span>
+        <span id="tdxProgressCount" class="text-xs" style="color:var(--on-surface-variant)"></span>
+        <button class="btn btn-ghost" id="tdxCloseBtn" onclick="dismissTdxProgress()" style="margin-left:auto;font-size:12px;padding:4px 10px" title="关闭">&#10005;</button>
+      </div>
+      <div class="progress-bar mb-3">
+        <div class="fill" id="tdxProgressBar" style="width:0%"></div>
+        <div class="label" id="tdxProgressPct">0%</div>
+      </div>
+      <div id="tdxKindList" class="text-xs mb-3" style="color:var(--on-surface-variant)"></div>
+      <div class="flex items-center gap-2">
+        <button class="btn btn-outline" onclick="toggleTdxLog()" id="tdxLogToggleBtn" style="font-size:12px">&#9654; 查看原始日志</button>
+        <button class="btn btn-ghost" onclick="toggleTdxPrevLog()" id="tdxPrevLogToggleBtn" style="font-size:12px">上次日志</button>
+      </div>
+      <div class="log-viewer" id="tdxLog" style="display:none"></div>
+    </div>
     <div style="display:flex;gap:8px;align-items:center;margin-bottom:16px;font-size:14px">
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer" id="intradayLabel">
         <input type="checkbox" id="includeIntraday"> 包含盘中数据
@@ -567,21 +586,35 @@ body>nav,body>main,body>footer{position:relative;z-index:1}
       </div>
       <div id="dataOverviewUS" style="color:var(--on-surface-variant);font-size:14px">加载中...</div>
     </div>
+    <div class="card card-low">
+      <div class="flex justify-between items-start mb-3">
+        <h3 class="text-lg font-bold" style="color:var(--foreground)">A 股 ETF</h3>
+        <span class="text-xs px-2 py-1 rounded" style="background:var(--muted);color:var(--muted-foreground);border:1px solid var(--border)">ETF</span>
+      </div>
+      <div id="dataOverviewETF" style="color:var(--on-surface-variant);font-size:14px">加载中...</div>
+    </div>
   </div>
-  <!-- 爬虫进度 -->
+  <div class="mb-6" style="text-align:right">
+    <button class="btn btn-ghost" id="btnShowLastProgress" onclick="showLastProgress()" style="font-size:12px;display:none">&#8635; 查看上次更新结果</button>
+  </div>
+  <!-- 爬虫进度（结束后保留展示，需手动关闭；关闭后可用上方"查看上次更新结果"重新打开） -->
   <div id="crawlProgress" class="card mb-6" style="display:none">
     <div class="flex items-center gap-3 mb-3">
       <span id="crawlStatusDot" class="status-dot"></span>
       <span id="crawlStatusText" class="font-bold text-sm"></span>
       <span id="crawlProgressCount" class="text-xs" style="color:var(--on-surface-variant)"></span>
+      <button class="btn btn-ghost" id="crawlCloseBtn" onclick="dismissCrawlProgress()" style="margin-left:auto;font-size:12px;padding:4px 10px" title="关闭">&#10005;</button>
     </div>
     <div class="progress-bar mb-3">
       <div class="fill" id="progressBar" style="width:0%"></div>
       <div class="label" id="progressPct">0%</div>
     </div>
     <div id="crawlErrors" class="mb-3 text-xs"></div>
-    <button class="btn btn-outline" onclick="toggleLog()" id="logToggleBtn" style="font-size:12px">&#9654; 查看原始日志</button>
-    <div class="log-viewer" id="crawlLog"></div>
+    <div class="flex items-center gap-2">
+      <button class="btn btn-outline" onclick="toggleLog()" id="logToggleBtn" style="font-size:12px">&#9654; 查看原始日志</button>
+      <button class="btn btn-ghost" onclick="togglePrevLog()" id="prevLogToggleBtn" style="font-size:12px">上次日志</button>
+    </div>
+    <div class="log-viewer" id="crawlLog" style="display:none"></div>
   </div>
   <!-- 控制 -->
   <div class="card">
@@ -597,6 +630,10 @@ body>nav,body>main,body>footer{position:relative;z-index:1}
       <button class="btn btn-primary" onclick="startExtend('US')">&#8629; 扩展</button>
       <button class="btn btn-outline" onclick="startUpdate('US')">&#8635; 更新</button>
       <button class="btn btn-danger" id="btnStopCrawl" onclick="stopCrawl()" style="display:none">&#9632; 停止</button>
+    </div>
+    <div class="flex flex-wrap items-center gap-3" id="dataRowETF">
+      <span class="text-sm font-bold" style="color:var(--foreground)">A 股 ETF</span>
+      <button class="btn btn-outline" onclick="startUpdate('ETF')" id="btnUpdateETF">&#8635; 更新</button>
     </div>
   </div>
 </section>
@@ -911,6 +948,7 @@ function showToast(text, type) {
   hide('dsToggleGroup');       // A 股数据源切换（现有库/通达信库单选组，更新按钮保留）
   hide('etfImportCard');       // ETF 成分股导入
   hide('dataRowA');            // A 股全市场更新（Tushare 链路），美股行保留
+  hide('dataRowETF');          // ETF 更新以 Tushare 为主源（a/etf_fetchers.py），同属须封死的链路
 })();
 const etfSearch = document.getElementById('etfSearch');
 const etfSearchDropdown = document.getElementById('etfSearchDropdown');
@@ -1125,6 +1163,9 @@ function onFreqToggleChange() {
 
 // ========== 通达信库更新 ==========
 let tdxPollTimer = null;
+let tdxDismissed = false;
+let tdxLogExpanded = false;
+let tdxLogWhich = 'current'; // 'current' | 'prev'
 
 async function startTdxUpdate() {
   const btn = document.getElementById('btnTdxUpdate');
@@ -1142,6 +1183,11 @@ async function startTdxUpdate() {
     loading.style.display = 'inline-block';
     statusEl.style.display = 'inline';
     statusEl.textContent = '运行中...';
+    tdxDismissed = false;
+    tdxLogExpanded = false;
+    tdxLogWhich = 'current';
+    document.getElementById('tdxLog').style.display = 'none';
+    document.getElementById('tdxLogToggleBtn').textContent = '▶ 查看原始日志';
     if (tdxPollTimer) clearInterval(tdxPollTimer);
     tdxPollTimer = setInterval(pollTdxUpdateStatus, 3000);
     pollTdxUpdateStatus();
@@ -1150,13 +1196,74 @@ async function startTdxUpdate() {
   }
 }
 
-async function pollTdxUpdateStatus() {
+const TDX_KIND_LABELS = {
+  stock: 'A股个股', index: 'A股指数', etf: 'A股ETF',
+  us: '美股同步', stock_weekly: 'A股个股周K', index_weekly: 'A股指数周K',
+};
+function _tdxKindChips(progress) {
+  if (!progress) return '';
+  return (progress.completed_kinds || []).map(k => {
+    const c = k.counts || {};
+    const summary = Object.keys(c).filter(kk => c[kk]).map(kk => kk + '=' + c[kk]).join(' ');
+    return '<div>&#10003; ' + (TDX_KIND_LABELS[k.kind] || k.kind) + '（' + summary + '，耗时 ' + k.elapsed_sec.toFixed(1) + 's）</div>';
+  }).join('');
+}
+
+async function pollTdxUpdateStatus(announce) {
+  if (announce === undefined) announce = true; // false: 静默渲染（页面加载时补渲染上次状态），不弹 toast
   const btn = document.getElementById('btnTdxUpdate');
   const loading = document.getElementById('tdxUpdateLoading');
   const statusEl = document.getElementById('tdxUpdateStatus');
+  const progDiv = document.getElementById('tdxProgress');
   try {
     const r = await fetch('/api/tdx/update/status');
     const d = await r.json();
+    const progress = d.state_progress || d.progress || null;
+
+    if (!tdxDismissed && (d.running || (d.tail && d.tail.length) || d.exit_code !== null)) {
+      progDiv.style.display = 'block';
+      const dot = document.getElementById('tdxStatusDot');
+      const text = document.getElementById('tdxStatusText');
+      const countEl = document.getElementById('tdxProgressCount');
+      const bar = document.getElementById('tdxProgressBar');
+      const pct = document.getElementById('tdxProgressPct');
+
+      if (d.running) {
+        dot.style.background = '#f59e0b'; text.style.color = '#f59e0b';
+        if (progress && progress.building) {
+          text.textContent = '正在重建宽表...';
+        } else if (progress && progress.kind) {
+          text.textContent = '正在更新：' + progress.kind_label + (progress.kind_index ? ' (' + progress.kind_index + '/' + progress.kind_total_num + ')' : '');
+        } else {
+          text.textContent = '正在连接通达信客户端...';
+        }
+      } else if (d.exit_code === 0) {
+        dot.style.background = '#fafafa'; text.style.color = '#fafafa';
+        text.textContent = '✓ 更新完成';
+      } else {
+        dot.style.background = '#ef4444'; text.style.color = '#ef4444';
+        text.textContent = '✗ 更新失败 (exit ' + d.exit_code + ')';
+      }
+
+      if (progress) {
+        bar.style.width = progress.overall_progress_pct + '%';
+        pct.textContent = progress.overall_progress_pct + '%';
+        let countText = progress.total > 0 ? ('当前 kind：' + progress.current + '/' + progress.total) : '';
+        if (progress.rate > 0) countText += ' · ' + progress.rate.toFixed(1) + ' 只/s';
+        if (progress.eta_min > 0) countText += ' · 剩余约 ' + progress.eta_min.toFixed(1) + ' 分钟';
+        countEl.textContent = countText;
+        document.getElementById('tdxKindList').innerHTML = _tdxKindChips(progress);
+      }
+
+      if (tdxLogExpanded) {
+        const lr = await fetch('/api/tdx/update/log?which=' + tdxLogWhich);
+        const ld = await lr.json();
+        const logDiv = document.getElementById('tdxLog');
+        logDiv.textContent = ld.log || (d.tail || []).join('\n');
+        logDiv.scrollTop = logDiv.scrollHeight;
+      }
+    }
+
     if (d.running) {
       statusEl.textContent = '运行中...';
       return;
@@ -1166,14 +1273,16 @@ async function pollTdxUpdateStatus() {
     btn.disabled = false;
     loading.style.display = 'none';
     if (d.exit_code === 0) {
+      statusEl.style.display = 'inline';
       statusEl.textContent = '✓ 更新完成';
-      showToast('通达信库更新完成', 'success');
+      if (announce) showToast('通达信库更新完成', 'success');
     } else if (d.exit_code === null) {
       statusEl.style.display = 'none';
     } else {
       const lastLine = (d.tail && d.tail.length) ? d.tail[d.tail.length - 1] : '';
+      statusEl.style.display = 'inline';
       statusEl.textContent = '✗ 更新失败 (exit ' + d.exit_code + ')';
-      showToast('通达信库更新失败：' + (lastLine || ('exit code ' + d.exit_code)), 'error');
+      if (announce) showToast('通达信库更新失败：' + (lastLine || ('exit code ' + d.exit_code)), 'error');
     }
   } catch(e) {
     if (tdxPollTimer) { clearInterval(tdxPollTimer); tdxPollTimer = null; }
@@ -1181,6 +1290,31 @@ async function pollTdxUpdateStatus() {
     loading.style.display = 'none';
   }
 }
+
+function dismissTdxProgress() {
+  tdxDismissed = true;
+  document.getElementById('tdxProgress').style.display = 'none';
+}
+
+function toggleTdxLog() {
+  tdxLogExpanded = !tdxLogExpanded;
+  const logDiv = document.getElementById('tdxLog');
+  const btn = document.getElementById('tdxLogToggleBtn');
+  logDiv.style.display = tdxLogExpanded ? 'block' : 'none';
+  btn.textContent = (tdxLogExpanded ? '▼' : '▶') + ' 查看原始日志';
+  if (tdxLogExpanded) pollTdxUpdateStatus(false);
+}
+
+function toggleTdxPrevLog() {
+  tdxLogWhich = (tdxLogWhich === 'current') ? 'prev' : 'current';
+  document.getElementById('tdxPrevLogToggleBtn').textContent = (tdxLogWhich === 'prev') ? '本次日志' : '上次日志';
+  if (!tdxLogExpanded) { tdxLogExpanded = true; document.getElementById('tdxLog').style.display = 'block'; document.getElementById('tdxLogToggleBtn').textContent = '▼ 查看原始日志'; }
+  pollTdxUpdateStatus(false);
+}
+
+// 页面加载时若上次有过运行记录（tail/exit_code 非空），先静默渲染一次，避免刷新页面后 TDX 进度面板空白，
+// 但不弹出"更新完成/失败"的 toast（那只应在真正发生状态迁移时提示一次）
+pollTdxUpdateStatus(false);
 
 const lenMin = document.getElementById('lenMin');
 const lenMax = document.getElementById('lenMax');
@@ -1347,7 +1481,11 @@ async function runMatch() {
 let crawlRunning = false;
 let progressTimer = null;
 let logExpanded = false;
+let logWhich = 'current'; // 'current' | 'prev'
 let lastPhase = 'idle';
+let crawlDismissed = false; // 用户手动关闭了结果面板（跑完/失败/中断后不再自动隐藏，需手动关闭）
+const CRAWL_RUNNING_PHASES = ['starting','snapshot','validating','extending','updating','merging'];
+const CRAWL_TERMINAL_PHASES = ['done','stopped','failed','interrupted','timeout'];
 
 async function refreshDataStatus() {
   try {
@@ -1366,6 +1504,7 @@ async function refreshDataStatus() {
     render('A', 'dataOverviewA', d.A);
     if (d.TDX) render('TDX', 'dataOverviewTdx', d.TDX);
     render('US', 'dataOverviewUS', d.US);
+    if (d.ETF) render('ETF', 'dataOverviewETF', d.ETF);
   } catch(e) {}
 }
 
@@ -1374,43 +1513,46 @@ async function refreshProgress() {
     const r = await fetch('/api/data/progress');
     const p = await r.json();
     const progDiv = document.getElementById('crawlProgress');
-    const isActive = p.phase !== 'idle';
-    const isRunning = ['starting','snapshot','validating','extending','updating','merging'].includes(p.phase);
-    const isFailed = p.phase === 'failed';
+    const isRunning = CRAWL_RUNNING_PHASES.includes(p.phase);
+    const hasResult = p.phase !== 'idle'; // 曾经跑过 / 正在跑 / 跑完 / 失败 / 中断 —— 有内容可展示
     crawlRunning = isRunning;
 
     document.getElementById('btnExtendA').disabled = isRunning;
     document.getElementById('btnUpdateA').disabled = isRunning;
+    const btnEtf = document.getElementById('btnUpdateETF');
+    if (btnEtf) btnEtf.disabled = isRunning;
     document.getElementById('btnStopCrawl').style.display = isRunning ? '' : 'none';
+    document.getElementById('btnShowLastProgress').style.display = (!isRunning && hasResult) ? '' : 'none';
 
-    if (!isActive && !isFailed) {
+    if (!hasResult) {
+      // 从未运行过，没有可展示的历史
       progDiv.style.display = 'none';
       if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
-      if (lastPhase === 'done' || lastPhase === 'stopped' || lastPhase === 'failed') refreshDataStatus();
       lastPhase = p.phase;
       return;
     }
 
-    progDiv.style.display = 'block';
-    lastPhase = p.phase;
+    if (!crawlDismissed) progDiv.style.display = 'block';
 
     const dot = document.getElementById('crawlStatusDot');
     const text = document.getElementById('crawlStatusText');
-    const done = p.phase === 'done' || p.phase === 'stopped';
-    if (isFailed) {
-      dot.style.background = '#ef4444';
-      text.style.color = '#ef4444';
+    if (p.phase === 'done') {
+      dot.style.background = '#fafafa'; text.style.color = '#fafafa';
+    } else if (p.phase === 'failed' || p.phase === 'timeout' || p.phase === 'stopped' || p.phase === 'interrupted') {
+      dot.style.background = '#ef4444'; text.style.color = '#ef4444';
     } else {
-      dot.style.background = done ? (p.phase === 'done' ? '#fafafa' : '#ef4444') : '#f59e0b';
-      text.style.color = dot.style.background;
+      dot.style.background = '#f59e0b'; text.style.color = '#f59e0b';
     }
     text.textContent = p.phase_label;
-    if (done || isFailed) {
+
+    if (isRunning) {
+      if (!progressTimer) progressTimer = setInterval(refreshProgress, 2000);
+      crawlDismissed = false; // 新一轮运行开始时重置，跑完后再次可见
+    } else {
       if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
-      if (isFailed) refreshDataStatus();
-    } else if (!progressTimer) {
-      progressTimer = setInterval(refreshProgress, 2000);
+      if (lastPhase !== p.phase && CRAWL_TERMINAL_PHASES.includes(p.phase)) refreshDataStatus();
     }
+    lastPhase = p.phase;
 
     document.getElementById('progressBar').style.width = p.progress_pct + '%';
     document.getElementById('progressPct').textContent = p.progress_pct + '%';
@@ -1418,6 +1560,14 @@ async function refreshProgress() {
     if (p.eta_seconds > 0) {
       let etaMin = Math.ceil(p.eta_seconds / 60);
       countText += ' · 剩余约 ' + (etaMin >= 1 ? etaMin + ' 分钟' : p.eta_seconds + ' 秒');
+    }
+    if (p.counts) {
+      const c = p.counts;
+      const parts = Object.keys(c).filter(k => c[k]).map(k => k + '=' + c[k]);
+      if (parts.length) countText += ' · ' + parts.join(' ');
+    }
+    if (p.elapsed_seconds > 0 && !isRunning) {
+      countText += ' · 耗时 ' + Math.round(p.elapsed_seconds / 60 * 10) / 10 + ' 分钟';
     }
     document.getElementById('crawlProgressCount').textContent = countText;
 
@@ -1427,7 +1577,7 @@ async function refreshProgress() {
     document.getElementById('crawlErrors').innerHTML = chips;
 
     if (logExpanded) {
-      const lr = await fetch('/api/data/log');
+      const lr = await fetch('/api/data/log?which=' + logWhich);
       const ld = await lr.json();
       const logDiv = document.getElementById('crawlLog');
       logDiv.textContent = ld.log;
@@ -1443,11 +1593,61 @@ function toggleLog() {
   logDiv.style.display = logExpanded ? 'block' : 'none';
   btn.textContent = logExpanded ? '▼ 收起原始日志' : '▶ 查看原始日志';
   if (logExpanded) {
-    fetch('/api/data/log').then(r => r.json()).then(d => {
+    fetch('/api/data/log?which=' + logWhich).then(r => r.json()).then(d => {
       logDiv.textContent = d.log;
       logDiv.scrollTop = logDiv.scrollHeight;
     });
   }
+}
+
+function togglePrevLog() {
+  logWhich = (logWhich === 'current') ? 'prev' : 'current';
+  document.getElementById('prevLogToggleBtn').textContent = (logWhich === 'prev') ? '本次日志' : '上次日志';
+  if (!logExpanded) { logExpanded = true; document.getElementById('crawlLog').style.display = 'block'; document.getElementById('logToggleBtn').textContent = '▼ 收起原始日志'; }
+  fetch('/api/data/log?which=' + logWhich).then(r => r.json()).then(d => {
+    const logDiv = document.getElementById('crawlLog');
+    logDiv.textContent = d.log;
+    logDiv.scrollTop = logDiv.scrollHeight;
+  });
+}
+
+function dismissCrawlProgress() {
+  crawlDismissed = true;
+  document.getElementById('crawlProgress').style.display = 'none';
+}
+
+async function showLastProgress() {
+  // 独立于实时轮询状态机的一次性"查看上次结果"：即使新一轮任务已经开始覆盖了当前
+  // state 文件，仍能通过 update_state 的 <job>.prev.json 看到上一次真正跑完/失败的快照。
+  // 故意不碰 lastPhase / progressTimer / crawlRunning —— 这些只应反映"当前真实状态"。
+  try {
+    const r = await fetch('/api/data/progress?prev=1');
+    const p = await r.json();
+    if (p.phase && p.phase !== 'idle') {
+      crawlDismissed = false;
+      document.getElementById('crawlProgress').style.display = 'block';
+      const dot = document.getElementById('crawlStatusDot');
+      const text = document.getElementById('crawlStatusText');
+      if (p.phase === 'done') { dot.style.background = '#fafafa'; text.style.color = '#fafafa'; }
+      else { dot.style.background = '#ef4444'; text.style.color = '#ef4444'; }
+      text.textContent = '[上次] ' + p.phase_label;
+      document.getElementById('progressBar').style.width = p.progress_pct + '%';
+      document.getElementById('progressPct').textContent = p.progress_pct + '%';
+      let countText = p.total > 0 ? '第 ' + p.current + '/' + p.total + ' 只' : '';
+      if (p.counts) {
+        const parts = Object.keys(p.counts).filter(k => p.counts[k]).map(k => k + '=' + p.counts[k]);
+        if (parts.length) countText += ' · ' + parts.join(' ');
+      }
+      if (p.elapsed_seconds > 0) countText += ' · 耗时 ' + Math.round(p.elapsed_seconds / 60 * 10) / 10 + ' 分钟';
+      document.getElementById('crawlProgressCount').textContent = countText;
+      document.getElementById('crawlErrors').innerHTML = '';
+      return;
+    }
+  } catch(e) {}
+  // 没有独立的"上一次"快照可看（job 未接入 checkpoint，走的是正则兜底路径，没有这个概念）——
+  // 退回展示当前实时状态
+  crawlDismissed = false;
+  refreshProgress();
 }
 
 async function startExtend(market) {
@@ -1475,6 +1675,11 @@ async function startUpdate(market) {
 }
 
 function showCrawlProgress() {
+  crawlDismissed = false;
+  logExpanded = false;
+  document.getElementById('crawlLog').style.display = 'none';
+  document.getElementById('logToggleBtn').textContent = '▶ 查看原始日志';
+  logWhich = 'current';
   const progDiv = document.getElementById('crawlProgress');
   progDiv.style.display = 'block';
   document.getElementById('crawlStatusDot').style.background = '#f59e0b';
