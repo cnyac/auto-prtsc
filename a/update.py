@@ -11,6 +11,7 @@ from filelock import FileLock, Timeout
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from update_state import UpdateState
+from slice_schema import validate_schema, evaluate_gap_batch
 
 os.environ.pop("HTTP_PROXY", None)
 os.environ.pop("HTTPS_PROXY", None)
@@ -267,18 +268,56 @@ def _reject_invalid_rows(df, source, date_col="日期"):
     return df
 
 
+def _prescan_existing_last(codes, slices_dir, date_col="日期"):
+    """轻量预扫描：只读日期列，返回 {code: existing_last_timestamp}（无切片/读取失败的
+    code 不出现在结果里）。供断档护栏的批量评估用，不加载整个 DataFrame。"""
+    out = {}
+    for code in codes:
+        fp = os.path.join(slices_dir, f"{code}.parquet")
+        if not os.path.exists(fp):
+            continue
+        try:
+            d = pd.read_parquet(fp, columns=[date_col])
+            if not d.empty:
+                out[code] = pd.to_datetime(d[date_col]).max()
+        except Exception:
+            continue
+    return out
+
+
 def _write_snapshot_to_slices(snapshot, state=None):
     """将快照数据写入各股票切片和 manifest。
     传入 state（UpdateState）时按 code 记录 checkpoint：已是最新→skip，
-    数据被写盘防御拒绝/锁超时/写入异常→fail（不确定是否需重试，不能标 skip 静默漏掉），
-    成功写入→ok。
+    数据被写盘防御拒绝/锁超时/写入异常/断档护栏拦截→fail（不确定是否需重试，
+    不能标 skip 静默漏掉），成功写入→ok。
     """
     today_str = datetime.datetime.now().strftime("%Y-%m-%d")
     today_ymd = datetime.datetime.now().strftime("%Y%m%d")
+    today_ts = pd.Timestamp(today_str)
     updated = skipped = 0
+
+    # 断档护栏批量预评估：今天这一天的快照是"全市场单日快照"写入模式（现象B那次
+    # 2109 只 SH 股票同时静默失败正是这个模式），个别标的续接处出现日历缺口，
+    # 大概率是停牌恢复；一大片标的同时出现同样的缺口，才是真正的批量管道故障。
+    existing_last_map = _prescan_existing_last(list(snapshot.keys()), SLICES_DIR)
+    candidates = {code: (last, today_ts) for code, last in existing_last_map.items()}
+    gapped, is_systemic = evaluate_gap_batch(candidates, market="XSHG")
+    if is_systemic:
+        sample = sorted(gapped)[:30]
+        print(f"  ⚠⚠ [断档护栏] {len(gapped)}/{len(candidates)} 只标的续接处同时出现日历缺口，"
+              f"占比/数量达到系统性阈值，疑似批量管道故障（参考现象B），本次全部拒绝写入: "
+              f"{sample}{' ...' if len(gapped) > 30 else ''}")
+    elif gapped:
+        print(f"  [断档护栏] {len(gapped)} 只标的续接处出现日历缺口，占比低于系统性阈值，"
+              f"判定为个别停牌恢复，正常放行写入")
 
     for code, row in snapshot.items():
         if state is not None and state.is_done(code):
+            continue
+        if is_systemic and code in gapped:
+            skipped += 1
+            if state is not None:
+                state.mark(code, "fail", reason="断档护栏:疑似批量管道故障")
             continue
         fp = os.path.join(SLICES_DIR, f"{code}.parquet")
 
@@ -300,7 +339,8 @@ def _write_snapshot_to_slices(snapshot, state=None):
                                             "最低": row["low"], "成交量": row["volume"],
                                             "成交额": row["amount"], "symbol": code}])
                     new_row = _reject_invalid_rows(new_row, f"daily_snapshot:{code}")
-                    if new_row.empty:
+                    new_row = validate_schema(new_row, "a_stock", symbol=code, source="daily_snapshot")
+                    if new_row is None or new_row.empty:
                         skipped += 1
                         if state is not None:
                             state.mark(code, "fail", reason="快照数据被写盘防御拒绝")
@@ -314,7 +354,8 @@ def _write_snapshot_to_slices(snapshot, state=None):
                                             "最低": row["low"], "成交量": row["volume"],
                                             "成交额": row["amount"], "symbol": code}])
                     new_row = _reject_invalid_rows(new_row, f"daily_snapshot:{code}")
-                    if new_row.empty:
+                    new_row = validate_schema(new_row, "a_stock", symbol=code, source="daily_snapshot")
+                    if new_row is None or new_row.empty:
                         skipped += 1
                         if state is not None:
                             state.mark(code, "fail", reason="快照数据被写盘防御拒绝")
@@ -564,12 +605,30 @@ def _write_index_snapshot_to_slices(snapshot, state=None):
     """
     today_str = datetime.datetime.now().strftime("%Y-%m-%d")
     today_ymd = datetime.datetime.now().strftime("%Y%m%d")
+    today_ts = pd.Timestamp(today_str)
     updated = skipped = 0
 
     os.makedirs(INDEX_SLICES_DIR, exist_ok=True)
 
+    # 断档护栏批量预评估（同 _write_snapshot_to_slices 的思路；指数极少停牌，
+    # 但同样是"全市场单日快照"写入模式，同一批量管道故障风险需要同样的保护）。
+    existing_last_map = _prescan_existing_last(list(snapshot.keys()), INDEX_SLICES_DIR)
+    idx_candidates = {sym: (last, today_ts) for sym, last in existing_last_map.items()}
+    idx_gapped, idx_is_systemic = evaluate_gap_batch(idx_candidates, market="XSHG")
+    if idx_is_systemic:
+        sample = sorted(idx_gapped)[:30]
+        print(f"  ⚠⚠ [断档护栏] {len(idx_gapped)}/{len(idx_candidates)} 只指数续接处同时出现日历缺口，"
+              f"疑似批量管道故障，本次全部拒绝写入: {sample}{' ...' if len(idx_gapped) > 30 else ''}")
+    elif idx_gapped:
+        print(f"  [断档护栏] {len(idx_gapped)} 只指数续接处出现日历缺口，占比低于系统性阈值，正常放行写入")
+
     for symbol, row in snapshot.items():
         if state is not None and state.is_done(symbol):
+            continue
+        if idx_is_systemic and symbol in idx_gapped:
+            skipped += 1
+            if state is not None:
+                state.mark(symbol, "fail", reason="断档护栏:疑似批量管道故障")
             continue
         fp = os.path.join(INDEX_SLICES_DIR, f"{symbol}.parquet")
         try:
@@ -586,7 +645,8 @@ def _write_index_snapshot_to_slices(snapshot, state=None):
                                         "最低": row["low"], "成交量": row["volume"],
                                         "成交额": row["amount"], "symbol": symbol}])
                 new_row = _reject_invalid_rows(new_row, f"index_snapshot:{symbol}")
-                if new_row.empty:
+                new_row = validate_schema(new_row, "a_index_etf", symbol=symbol, source="index_snapshot")
+                if new_row is None or new_row.empty:
                     skipped += 1
                     if state is not None:
                         state.mark(symbol, "fail", reason="快照数据被写盘防御拒绝")
@@ -836,6 +896,12 @@ def _write_a_slice(slice_path, existing, new_df, symbol=None, is_index=False):
     """
     new_df["日期"] = pd.to_datetime(new_df["日期"])
     new_df = _reject_invalid_rows(new_df, f"write_a_slice:{symbol or os.path.basename(slice_path)}")
+    kind = "a_index_etf" if is_index else "a_stock"
+    new_df = validate_schema(new_df, kind, symbol=symbol, source="write_a_slice")
+    if new_df is None:
+        # 缺必需列被拒绝，视同"清洗后无有效数据"：existing 为 None 时无事可做，
+        # 直接报错；existing 存在时退化为空表，交给下面的 concat（不新增任何行）。
+        new_df = pd.DataFrame(columns=(existing.columns if existing is not None else ["日期"]))
     if new_df.empty and existing is None:
         raise ValueError("清洗后无有效数据可写入（新数据全部被写盘防御拒绝）")
     combined = (pd.concat([existing, new_df], ignore_index=True)
@@ -1141,6 +1207,7 @@ def quarterly_backfill_update(pool_path=None, parquet_path=None, resume=True):
                                 break
                         if new_df is not None and not new_df.empty:
                             new_df = _reject_invalid_rows(new_df, f"quarterly_backfill:{code}")
+                            new_df = validate_schema(new_df, "a_stock", symbol=code, source="quarterly_backfill")
                         if new_df is None or new_df.empty:
                             _write_dlq(code, f"所有源失败 ({start_dt}~{target_date})")
                             failed += 1
@@ -1183,6 +1250,7 @@ def quarterly_backfill_update(pool_path=None, parquet_path=None, resume=True):
                     new_df = _fetch_range_from_tushare(symbol, start_dt, target_date, is_index=True)
                     if new_df is not None and not new_df.empty:
                         new_df = _reject_invalid_rows(new_df, f"quarterly_backfill_idx:{symbol}")
+                        new_df = validate_schema(new_df, "a_index_etf", symbol=symbol, source="quarterly_backfill_idx")
                     if new_df is not None and not new_df.empty:
                         combined = pd.concat([existing, new_df], ignore_index=True)
                         combined["日期"] = pd.to_datetime(combined["日期"])
@@ -1316,10 +1384,44 @@ def _batch_write_slices(updates, slices_dir, date_col="日期"):
     """将按 code 分组的更新批量写入切片，每只只读写一次。
     返回 (written, manifest_updates)，manifest_updates 为 {code: (earliest_ymd, latest_ymd)}，
     供调用方批量同步 manifest（避免逐只读写 json）。
+
+    断档护栏：本函数是 catch_up_update 按天调用的"全市场单日快照"写入模式，正是
+    现象B（2109 只 SH 股票 2026-05-14~06-15 同时静默失败）的实际发生场景。个别
+    标的续接处出现日历缺口大概率是停牌恢复，一大片标的同时出现同样的缺口才是
+    真正的批量管道故障——用 evaluate_gap_batch 的批次占比信号区分，只拦截后者。
     """
-    written = skipped = 0
+    written = skipped = gap_blocked = 0
     manifest_updates = {}
+
+    # 第一遍：只读日期列做断档护栏批量预评估（不影响后面正常合并所需的完整读取）
+    candidates = {}
     for code, rows in updates.items():
+        fp = os.path.join(slices_dir, f"{code}.parquet")
+        if not os.path.exists(fp):
+            continue
+        try:
+            d = pd.read_parquet(fp, columns=[date_col])
+            if d.empty:
+                continue
+            existing_last = pd.to_datetime(d[date_col]).max()
+        except Exception:
+            continue
+        new_first = min(pd.to_datetime(r[date_col]) for r in rows)
+        candidates[code] = (existing_last, new_first)
+    gapped, is_systemic = evaluate_gap_batch(candidates, market="XSHG")
+    if is_systemic:
+        sample = sorted(gapped)[:30]
+        print(f"  ⚠⚠ [断档护栏] {len(gapped)}/{len(candidates)} 只标的续接处同时出现日历缺口，"
+              f"疑似批量管道故障（参考现象B），本次这批标的全部拒绝写入: "
+              f"{sample}{' ...' if len(gapped) > 30 else ''}")
+    elif gapped:
+        print(f"  [断档护栏] {len(gapped)} 只标的续接处出现日历缺口，判定为个别停牌恢复，正常放行")
+
+    for code, rows in updates.items():
+        if is_systemic and code in gapped:
+            skipped += 1
+            gap_blocked += 1
+            continue
         fp = os.path.join(slices_dir, f"{code}.parquet")
         if not os.path.exists(fp):
             skipped += 1
@@ -1333,7 +1435,8 @@ def _batch_write_slices(updates, slices_dir, date_col="日期"):
                 continue
             new_df = pd.DataFrame(new_rows)
             new_df = _reject_invalid_rows(new_df, f"batch_write:{code}", date_col=date_col)
-            if new_df.empty:
+            new_df = validate_schema(new_df, "a_stock", symbol=code, source="catch_up_batch")
+            if new_df is None or new_df.empty:
                 skipped += 1
                 continue
             combined = pd.concat([existing, new_df], ignore_index=True)
@@ -1347,7 +1450,8 @@ def _batch_write_slices(updates, slices_dir, date_col="日期"):
             written += 1
         except Exception:
             skipped += 1
-    print(f"  写入 {os.path.basename(slices_dir)}: 更新={written} 跳过={skipped}")
+    gap_note = f" 断档护栏拦截={gap_blocked}" if gap_blocked else ""
+    print(f"  写入 {os.path.basename(slices_dir)}: 更新={written} 跳过={skipped}{gap_note}")
     return written, manifest_updates
 
 
@@ -1516,7 +1620,8 @@ def catch_up_update(pool_path=None, parquet_path=None, resume=True):
                         "symbol": symbol,
                     })
                 new_df = _reject_invalid_rows(pd.DataFrame(new_rows), f"catchup_idx:{symbol}")
-                if new_df.empty:
+                new_df = validate_schema(new_df, "a_index_etf", symbol=symbol, source="catchup_idx")
+                if new_df is None or new_df.empty:
                     idx_skip += 1
                     st.mark(symbol, "fail", reason="数据被写盘防御拒绝")
                     continue

@@ -37,6 +37,7 @@ os.environ.pop("https_proxy", None)
 import config as _cfg
 from a.etf_fetchers import fetch_range_multi, fetch_snapshot_tencent
 from update_state import UpdateState
+from slice_schema import validate_schema
 
 ETF_SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "etf_slices")
 ETF_MANIFEST = os.path.join(_cfg.QUANT_DATA, "etf_slice_manifest.json")
@@ -152,6 +153,13 @@ def update_one(code, target_date, full_backfill=False):
             return {"code": code, "status": "fail", "source": None,
                     "rows_added": 0, "latest_date": None,
                     "error": f"all_sources_failed {start_str}~{target_date}"}
+
+    new_df = validate_schema(new_df, "a_index_etf", symbol=code, source=source)
+    if new_df is None or new_df.empty:
+        reason = "schema_rejected（缺必需列）"
+        _write_dlq(code, reason)
+        return {"code": code, "status": "fail", "source": source,
+                "rows_added": 0, "latest_date": None, "error": reason}
 
     combined = pd.concat([existing, new_df], ignore_index=True) if existing is not None else new_df
     combined = _atomic_write_slice(code, combined)

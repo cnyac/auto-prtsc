@@ -17,6 +17,7 @@ ROOT = os.path.normpath(os.path.join(BASE_DIR, ".."))
 
 import config as _cfg
 from update_state import UpdateState
+from slice_schema import validate_schema
 SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "us", "slices")
 MANIFEST_PATH = os.path.join(_cfg.QUANT_DATA, "us", "slice_manifest.json")
 POOL_FILE = os.path.join(_cfg.US_DATA_DIR, "stock_pool_filtered.json")
@@ -261,13 +262,13 @@ def _merge_to_slices(data, pool_codes, clean_codes, max_date=None, state=None, s
         csym = clean_codes[i]
 
         if isinstance(data, pd.DataFrame) and "ticker" in data.columns:
+            # 列筛选交给下面统一的 validate_schema（共用低层），这里只按行筛该标的，
+            # 不再手动 keep=[...]——手动白名单会静默丢列，不符合"丢列必须告警"的要求。
             sd = data[data["ticker"] == csym].copy()
             if sd.empty:
                 if state is not None:
                     state.mark(sym, "fail", reason="not_in_batch")
                 continue
-            keep = [c for c in ["date", "open", "high", "low", "close", "volume"] if c in sd.columns]
-            sd = sd[keep].copy()
         else:
             if csym not in data.columns.get_level_values(0):
                 if state is not None:
@@ -285,6 +286,11 @@ def _merge_to_slices(data, pool_codes, clean_codes, max_date=None, state=None, s
                 state.mark(sym, "fail", reason="empty_after_filter")
             continue
         sd["symbol"] = sym
+        sd = validate_schema(sd, "us_stock", symbol=sym, source="us_daily_update")
+        if sd is None:
+            if state is not None:
+                state.mark(sym, "fail", reason="schema_rejected")
+            continue
 
         fp = os.path.join(SLICES_DIR, f"{sym}.parquet")
         try:
@@ -637,6 +643,12 @@ def _fetch_us_range_akshare(ticker, start_date, end_date):
 def _write_us_slice(slice_path, existing, new_df):
     """合并新旧数据并原子写入切片，返回合并后的 DataFrame。"""
     new_df = _normalize_date(new_df)
+    new_df = validate_schema(new_df, "us_stock",
+                              symbol=os.path.basename(slice_path), source="update_single_us")
+    if new_df is None:
+        if existing is None:
+            raise ValueError("清洗后无有效数据可写入（新数据缺少必需列，被写盘防御拒绝）")
+        new_df = pd.DataFrame(columns=existing.columns)
     combined = (pd.concat([existing, new_df], ignore_index=True)
                 if existing is not None else new_df)
     combined = combined.drop_duplicates(subset=["date"]).sort_values("date")
@@ -791,6 +803,16 @@ def quarterly_backfill_update_us(pool_path=None, resume=True):
                     state.mark(ticker, "fail", reason=reason)
                 else:
                     new_df = _normalize_date(new_df)
+                    new_df = validate_schema(new_df, "us_stock", symbol=ticker, source="quarterly_backfill_us")
+                    if new_df is None or new_df.empty:
+                        reason = "数据被写盘防御拒绝（缺必需列）"
+                        entry = json.dumps({"ticker": ticker, "reason": reason,
+                                            "ts": datetime.datetime.now().isoformat()})
+                        with open(US_DLQ_PATH, "a", encoding="utf-8") as f:
+                            f.write(entry + "\n")
+                        failed += 1
+                        state.mark(ticker, "fail", reason=reason)
+                        continue
                     if existing is not None:
                         combined = pd.concat([existing, new_df], ignore_index=True)
                     else:

@@ -34,6 +34,7 @@ import tdx_fetchers as tf
 import trade_cal
 import config as _cfg  # 封装态下 QUANT_DATA/DATA_DIR 指向 SONETTO_DATA_DIR；dev 态回落 ROOT
 from update_state import UpdateState
+from slice_schema import validate_schema
 
 REL_CLOSE_TOL = 1e-3    # 重叠校验收盘价相对容差（日线）
 REL_CLOSE_TOL_W = 5e-3  # 周线容差放宽（周K数据量小，全量重拉成本低，宁可多重拉）
@@ -108,6 +109,13 @@ def _date_col(market):
     return "date" if market == "US" else "日期"
 
 
+def _schema_kind(market, kind):
+    """market ('A'/'US') + kind ('stock'/'index'/'etf') -> slice_schema.py 里的 kind 名。"""
+    if market == "US":
+        return "us_stock"
+    return "a_stock" if kind == "stock" else "a_index_etf"
+
+
 def _drop_incomplete_today(df, market, target_day):
     """凡日期 > 目标交易日的行一律丢弃（防盘中半根 bar 落库）。"""
     if df is None or df.empty:
@@ -154,11 +162,14 @@ def update_one(code, market, kind, out_path, target_day, args):
 
     dc = _date_col(market)
 
+    schema_kind = _schema_kind(market, kind)
+
     if existing is None or existing.empty:
         # 新标的（tdx_db 无该切片）→ 全量拉取
         df = tf.fetch_daily(code, start="20100101", end=target_day.strftime("%Y%m%d"),
                              market=market, kind=kind)
         df = _drop_incomplete_today(df, market, target_day)
+        df = validate_schema(df, schema_kind, symbol=code, source="tdx_full")
         if df is None or df.empty:
             return "skip_empty", None
         atomic_write(df, out_path)
@@ -173,6 +184,7 @@ def update_one(code, market, kind, out_path, target_day, args):
     end = target_day.strftime("%Y%m%d")
     fresh = tf.fetch_daily(code, start=start, end=end, market=market, kind=kind)
     fresh = _drop_incomplete_today(fresh, market, target_day)
+    fresh = validate_schema(fresh, schema_kind, symbol=code, source="tdx_incremental")
     if fresh is None or fresh.empty:
         return "skip_empty", None
 
@@ -184,6 +196,7 @@ def update_one(code, market, kind, out_path, target_day, args):
     # 重叠校验不通过 → 全量重拉整体原子覆盖（除权/数据修正）
     full = tf.fetch_daily(code, start="20100101", end=end, market=market, kind=kind)
     full = _drop_incomplete_today(full, market, target_day)
+    full = validate_schema(full, schema_kind, symbol=code, source="tdx_refetch")
     if full is None or full.empty:
         return "fail", None
     atomic_write(full, out_path)
@@ -227,6 +240,7 @@ def update_one_weekly(code, kind, out_path, target_day, args):
     未完成周照常落盘，排除由匹配层负责（契约）。
     """
     tf_kind = "stock" if kind == "stock_weekly" else "index"
+    schema_kind = _schema_kind("A", tf_kind)
     if os.path.exists(out_path):
         try:
             existing = pd.read_parquet(out_path)
@@ -239,6 +253,7 @@ def update_one_weekly(code, kind, out_path, target_day, args):
     end = target_day.strftime("%Y%m%d")
     if existing is None or existing.empty:
         df = tf.fetch_weekly(code, start="20100101", end=end, market="A", kind=tf_kind)
+        df = validate_schema(df, schema_kind, symbol=code, source="tdx_weekly_full")
         if df is None or df.empty:
             return "skip_empty", None
         atomic_write(df, out_path)
@@ -253,6 +268,7 @@ def update_one_weekly(code, kind, out_path, target_day, args):
 
     start = (last_date - pd.Timedelta(weeks=8)).strftime("%Y%m%d")
     fresh = tf.fetch_weekly(code, start=start, end=end, market="A", kind=tf_kind)
+    fresh = validate_schema(fresh, schema_kind, symbol=code, source="tdx_weekly_incremental")
     if fresh is None or fresh.empty:
         return "skip_empty", None
 
@@ -263,6 +279,7 @@ def update_one_weekly(code, kind, out_path, target_day, args):
 
     # 重叠校验不通过 → 除权/数据修正 → 全量重拉整体原子覆盖
     full = tf.fetch_weekly(code, start="20100101", end=end, market="A", kind=tf_kind)
+    full = validate_schema(full, schema_kind, symbol=code, source="tdx_weekly_refetch")
     if full is None or full.empty:
         return "fail", None
     atomic_write(full, out_path)
