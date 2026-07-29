@@ -285,6 +285,33 @@ def _job_process_alive(job):
         return _crawl_job == job and _crawl_proc is not None and _crawl_proc.poll() is None
 
 
+_WARN_RE = re.compile(r'\bWARNING\b', re.I)
+
+
+def _count_log_warnings(job, prev=False):
+    """从 job 对应的运行日志里数 WARNING 行数，供 state 路径补 warnings 计数。
+
+    state 文件本身不记录"警告"（只有 done/skip/fail 计数与 failed 明细），
+    但子进程 stdout 始终会被 _start_crawl 转存到 CRAWL_LOG（与旧的正则路径读的是
+    同一份日志），所以走 state 路径时仍可以从这份日志里数 WARNING 行——语义与
+    legacy 路径完全一致，不是另造一个指标。
+
+    只有已知会写 CRAWL_LOG 的 job（UPDATE_JOB_NAMES 的值，即经 _start_crawl 启动
+    的 job）才有对应日志；其余 job（如尚未接入 update_state 的 tdx_update，日志在
+    TDX_UPDATE_LOG）返回 0，不瞎猜日志路径。"""
+    if job not in UPDATE_JOB_NAMES.values():
+        return 0
+    path = CRAWL_LOG_PREV if prev else CRAWL_LOG
+    if not os.path.exists(path):
+        return 0
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            content = f.read()
+    except Exception:
+        return 0
+    return len(_WARN_RE.findall(content))
+
+
 def _progress_from_state(job, prev=False):
     """优先读 update_state 的结构化进度；读不到 / 损坏 / 解析异常一律返回 None，
     调用方据此回落到旧的日志正则解析（`_parse_crawl_progress_legacy`）。绝不抛异常。
@@ -336,7 +363,7 @@ def _progress_from_state(job, prev=False):
         return {
             "phase": phase, "phase_label": phase_label, "progress_pct": pct,
             "current": current, "total": total,
-            "errors": errors, "warnings": 0,
+            "errors": errors, "warnings": _count_log_warnings(job, prev=prev),
             "counts": counts,
             "eta_seconds": int(state.get("eta_sec", 0) or 0),
             "elapsed_seconds": elapsed,
