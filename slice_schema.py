@@ -43,7 +43,11 @@ check_continuity() 复刻 us/update.py 的 _is_continuous_or_overlapping：只�
 """
 import logging
 
+import pandas as pd
+
 logger = logging.getLogger(__name__)
+
+REL_CLOSE_TOL = 1e-3  # 口径校准容差，与 scripts/tdx_update.py 的 REL_CLOSE_TOL 保持一致
 
 SCHEMAS = {
     "a_stock": {
@@ -138,3 +142,52 @@ def evaluate_gap_batch(candidates, market, systemic_threshold=0.1, systemic_floo
     frac = len(gapped) / len(candidates)
     is_systemic = len(gapped) >= systemic_floor or frac >= systemic_threshold
     return gapped, is_systemic
+
+
+def check_price_calibration(existing_df, new_df, date_col="日期", close_col="收盘", tol=REL_CLOSE_TOL):
+    """写盘前口径校准护栏：新数据与库内在"同一个日历日期"重叠处的收盘价必须吻合，
+    否则判定为复权口径不一致（如误用前复权/后复权源写入不复权库），拒绝写入。
+
+    判定边界（为什么不会误伤真实除权）：
+    真实除权改变的是"除权日之后"价格相对于"除权日之前"价格的比例关系——即相邻
+    交易日之间的价格变化——不会改写某一个具体历史日期本身的不复权收盘价数值。
+    换句话说，同一个交易日的不复权收盘价是历史事实，不论什么时候、用哪个不复权
+    数据源去查，结果都必须一致；如果两次查询的是同一天却对不上，只可能是：
+    (1) 口径不一致（前复权/后复权 vs 不复权），或 (2) 数据源本身的修正/错误，
+    这两种都应该被拒绝，不是本函数要放行的"合法除权跳变"。
+    本函数只比对"重叠日期"这一个点，从不比较不同日期之间的价格差，因此结构上
+    不可能把"除权造成的相邻日跳变"误判为"口径不一致"。
+
+    复用 scripts/tdx_update.py::overlap_check_and_merge 的比对方式（同一个相对容差
+    REL_CLOSE_TOL=1e-3），但本函数只负责"检查"，不负责合并——merge 语义由各调用方
+    自行决定（如 IroncladAShareCrawler 沿用 drop_duplicates(keep='first') 保留旧值）。
+
+    返回 (ok: bool, max_rel_diff: float 或 None)。
+      - 无重叠日期 → 无法判断，放行 (True, None)：不能因为没有比对基准就拒绝写入。
+      - 有重叠但任一侧收盘价缺失/无法转换为数值 → 视为不可信，拒绝 (False, None)。
+      - 有重叠且可比 → 按重叠日期中的最大相对偏差判定。
+    """
+    if existing_df is None or len(existing_df) == 0 or new_df is None or len(new_df) == 0:
+        return True, None
+    if date_col not in existing_df.columns or date_col not in new_df.columns:
+        return True, None
+    if close_col not in existing_df.columns or close_col not in new_df.columns:
+        return True, None
+
+    ex = existing_df.set_index(pd.to_datetime(existing_df[date_col]))
+    nw = new_df.set_index(pd.to_datetime(new_df[date_col]))
+    common = ex.index.intersection(nw.index)
+    if len(common) == 0:
+        return True, None
+
+    ex_close = pd.to_numeric(ex.loc[common, close_col], errors="coerce")
+    nw_close = pd.to_numeric(nw.loc[common, close_col], errors="coerce")
+    if ex_close.isna().any() or nw_close.isna().any():
+        return False, None
+
+    rel_diff = (ex_close - nw_close).abs() / ex_close.abs().replace(0, pd.NA)
+    if rel_diff.isna().any():
+        return False, None
+
+    max_diff = float(rel_diff.max())
+    return max_diff <= tol, max_diff

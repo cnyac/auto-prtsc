@@ -1,5 +1,6 @@
 """slice_schema.py 的单元测试：schema 校验（多余列丢弃/必需列缺失拒绝/合法数据不受影响）
-+ 断档护栏（尾部断层拦截/历史中间缺口回填放行/批量占比区分停牌与系统性故障）。
++ 断档护栏（尾部断层拦截/历史中间缺口回填放行/批量占比区分停牌与系统性故障）
++ 口径校准护栏（重叠日收盘价一致放行/前复权口径不一致拦截/真实除权不误伤）。
 
 纯本地对象测试，不读写任何 quant_data 下的真实文件，不调用任何网络/API。
 """
@@ -12,7 +13,13 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from slice_schema import SCHEMAS, check_continuity, evaluate_gap_batch, validate_schema  # noqa: E402
+from slice_schema import (  # noqa: E402
+    SCHEMAS,
+    check_continuity,
+    check_price_calibration,
+    evaluate_gap_batch,
+    validate_schema,
+)
 
 
 class ValidateSchemaTests(unittest.TestCase):
@@ -131,6 +138,85 @@ class ContinuityGuardTests(unittest.TestCase):
         gapped, is_systemic = evaluate_gap_batch({}, market="XSHG")
         self.assertEqual(gapped, set())
         self.assertFalse(is_systemic)
+
+
+class PriceCalibrationGuardTests(unittest.TestCase):
+    """check_price_calibration：口径一致放行 / 前复权等口径不一致拦截 / 真实除权不误伤。"""
+
+    def test_consistent_overlap_allowed(self):
+        """重叠日收盘价完全一致（同一口径）→ 放行。"""
+        existing = pd.DataFrame({
+            "日期": ["2026-07-20", "2026-07-21", "2026-07-22"],
+            "收盘": [10.0, 10.5, 10.2],
+        })
+        new = pd.DataFrame({
+            "日期": ["2026-07-22", "2026-07-23"],
+            "收盘": [10.2, 10.8],
+        })
+        ok, diff = check_price_calibration(existing, new)
+        self.assertTrue(ok)
+        self.assertAlmostEqual(diff, 0.0)
+
+    def test_qfq_mismatch_on_overlap_blocked(self):
+        """真实场景复现：库内不复权，新数据是前复权（qfq）——除权发生在重叠日之前，
+        因此重叠日本身的前复权价已经等于不复权价（qfq 锚定最新价），不会触发；
+        这里模拟除权发生在重叠窗口*内*的情形：重叠日的前复权价与不复权价出现偏差，
+        必须被拦截。"""
+        existing = pd.DataFrame({
+            "日期": ["2026-07-20", "2026-07-21", "2026-07-22"],
+            "收盘": [10.0, 10.5, 10.2],  # 库内不复权基准
+        })
+        # 新数据同一天的"前复权"价格被系统性缩放了 0.67 倍（对应 688012 实测的 qfq/raw 比例量级）
+        new = pd.DataFrame({
+            "日期": ["2026-07-21", "2026-07-22", "2026-07-23"],
+            "收盘": [10.5 * 0.67, 10.2 * 0.67, 10.8 * 0.67],
+        })
+        ok, diff = check_price_calibration(existing, new)
+        self.assertFalse(ok)
+        self.assertIsNotNone(diff)
+        self.assertGreater(diff, 0.1)
+
+    def test_real_exdiv_jump_between_different_dates_not_flagged(self):
+        """真实除权造成的是"相邻交易日之间"的价格跳变，不是"同一天"两次查询对不上。
+        本护栏只比对重叠日期本身，因此除权当天前后的合法价格跳变不会被误判。"""
+        existing = pd.DataFrame({
+            "日期": ["2026-07-20", "2026-07-21"],
+            "收盘": [40.0, 20.0],  # 20日到21日之间发生真实除权/送股，价格腰斩，完全合法
+        })
+        new = pd.DataFrame({
+            "日期": ["2026-07-21", "2026-07-22"],
+            "收盘": [20.0, 20.3],  # 21日（重叠日）两次查询得到的不复权收盘价完全一致
+        })
+        ok, diff = check_price_calibration(existing, new)
+        self.assertTrue(ok)
+        self.assertAlmostEqual(diff, 0.0)
+
+    def test_no_overlap_allowed(self):
+        """无重叠日期（正常的"从库内末日次日开始拉取"场景）→ 无法判断，放行。"""
+        existing = pd.DataFrame({"日期": ["2026-07-20"], "收盘": [10.0]})
+        new = pd.DataFrame({"日期": ["2026-07-21"], "收盘": [10.5]})
+        ok, diff = check_price_calibration(existing, new)
+        self.assertTrue(ok)
+        self.assertIsNone(diff)
+
+    def test_empty_inputs_allowed(self):
+        self.assertEqual(check_price_calibration(None, pd.DataFrame({"日期": [], "收盘": []})), (True, None))
+        self.assertEqual(check_price_calibration(pd.DataFrame({"日期": [], "收盘": []}), None), (True, None))
+
+    def test_missing_close_column_allowed(self):
+        """缺收盘价列时无法比对，不应报错，也不应误拒——交给 schema 校验去拦缺列问题。"""
+        existing = pd.DataFrame({"日期": ["2026-07-20"], "开盘": [10.0]})
+        new = pd.DataFrame({"日期": ["2026-07-20"], "开盘": [10.0]})
+        ok, diff = check_price_calibration(existing, new)
+        self.assertTrue(ok)
+        self.assertIsNone(diff)
+
+    def test_within_tolerance_allowed(self):
+        """微小浮点/精度误差（远小于容差）不应被拒绝。"""
+        existing = pd.DataFrame({"日期": ["2026-07-20"], "收盘": [10.000]})
+        new = pd.DataFrame({"日期": ["2026-07-20"], "收盘": [10.0005]})
+        ok, diff = check_price_calibration(existing, new)
+        self.assertTrue(ok)
 
 
 if __name__ == "__main__":

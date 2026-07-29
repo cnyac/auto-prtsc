@@ -62,7 +62,8 @@ def build_sina_foundation_database(save_path=None):
         try:
             sina_sym, pure_code = get_sina_symbol(code)
             # stock_zh_a_daily 返回的成交量已经是"股"，成交额已经是"元"，无需转换
-            hist = ak.stock_zh_a_daily(symbol=sina_sym, adjust="qfq")
+            # 不复权，与 quant_data/slices 现存口径（Tushare 不复权）一致
+            hist = ak.stock_zh_a_daily(symbol=sina_sym, adjust="")
 
             if hist is None or hist.empty:
                 continue

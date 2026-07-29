@@ -869,8 +869,9 @@ def _fetch_single_from_akshare(code, target_date):
     import akshare as ak
     try:
         date_ymd = target_date.replace("-", "")
+        # 不复权，与库内既有口径（Tushare 不复权）一致
         df = ak.stock_zh_a_hist(symbol=code, start_date=date_ymd, end_date=date_ymd,
-                                adjust="qfq")
+                                adjust="")
         if df is None or df.empty:
             return None
         r = df.iloc[0]
@@ -1097,10 +1098,11 @@ def _fetch_range_from_akshare(code, start_str, end_str):
     """akshare 区间日线 → DataFrame 或 None"""
     import akshare as ak
     try:
+        # 不复权，与库内既有口径（Tushare 不复权）一致，已实测 adjust="" 与 Tushare 基准逐日吻合
         df = ak.stock_zh_a_hist(symbol=code,
                                 start_date=start_str.replace("-", ""),
                                 end_date=end_str.replace("-", ""),
-                                adjust="qfq")
+                                adjust="")
         if df is None or df.empty:
             return None
         rows = []
