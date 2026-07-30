@@ -268,6 +268,21 @@ def _reject_invalid_rows(df, source, date_col="日期"):
     return df
 
 
+def _amplitude(r):
+    """由 pro.daily 一行算振幅：(最高-最低)/昨收×100。
+
+    昨收缺失或为 0（新股上市首日等）时返回 NaN——振幅在这些情形下本就无定义，
+    不用 0.0 顶替（0 是"当日无波动"这个具体断言，与"未知"不是一回事）。
+    """
+    try:
+        pre_close = float(r["pre_close"]) if pd.notna(r.get("pre_close")) else float("nan")
+        if not pre_close > 0:
+            return float("nan")
+        return (float(r["high"]) - float(r["low"])) / pre_close * 100
+    except (TypeError, ValueError, KeyError):
+        return float("nan")
+
+
 def _prescan_existing_last(codes, slices_dir, date_col="日期"):
     """轻量预扫描：只读日期列，返回 {code: existing_last_timestamp}（无切片/读取失败的
     code 不出现在结果里）。供断档护栏的批量评估用，不加载整个 DataFrame。"""
@@ -1561,10 +1576,14 @@ def catch_up_update(pool_path=None, parquet_path=None, resume=True):
                         "最高": float(r["high"]), "最低": float(r["low"]),
                         "成交量": float(r["vol"]) * 100,
                         "成交额": float(r["amount"]) * 1000,
-                        "振幅": float(r["pct_chg"]) if pd.notna(r.get("pct_chg")) else 0.0,
-                        "涨跌幅": float(r["pct_chg"]) if pd.notna(r.get("pct_chg")) else 0.0,
-                        "涨跌额": float(r["change"]) if pd.notna(r.get("change")) else 0.0,
-                        "换手率": 0.0, "symbol": code,
+                        # 振幅 = (最高-最低)/昨收×100，由 pro.daily 的 pre_close 精确算出。
+                        # 原先直接把 pct_chg 塞进振幅列（两者是不同指标），属写入已知错误值。
+                        "振幅": _amplitude(r),
+                        "涨跌幅": float(r["pct_chg"]) if pd.notna(r.get("pct_chg")) else float("nan"),
+                        "涨跌额": float(r["change"]) if pd.notna(r.get("change")) else float("nan"),
+                        # pro.daily 不含流通股本，换手率无法计算。填 NaN（未知）而非 0.0
+                        # （"零换手"是一个具体且错误的断言，会被下游当作真实值使用）。
+                        "换手率": float("nan"), "symbol": code,
                     })
                 print(f"  {day_ymd}: 个股 {len(df)}")
                 written, day_manifest_updates = _batch_write_slices(day_updates, SLICES_DIR)
