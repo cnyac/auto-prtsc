@@ -1,4 +1,4 @@
-import os, sys, json, signal, threading, time, webbrowser, subprocess, urllib.request, urllib.error, re
+import os, sys, json, signal, threading, time, webbrowser, subprocess, urllib.request, urllib.error, re, ast, datetime
 
 # UTF-8 兼容：嵌入式 Python 在中文路径 / 中文文件名下避免 GBK 报错
 os.environ.setdefault("PYTHONUTF8", "1")
@@ -9,6 +9,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # ── 路径常量与凭证加载（封装态：SONETTO_* 环境变量驱动；dev 态：回落项目根）──
 import config as _cfg
+import update_state as _ustate
 
 # ── 数据完整性检查 ──
 def _check_data_ready():
@@ -120,12 +121,18 @@ DATA_SCRIPTS = {
 UPDATE_SCRIPTS = {
     "A": os.path.join(BASE_DIR, "a", "update.py"),
     "US": os.path.join(BASE_DIR, "us", "update.py"),
+    "ETF": os.path.join(BASE_DIR, "a", "etf_update.py"),
 }
+# market -> update_state job 名（约定见 update_state.py / CLAUDE.md）；extend(build_universe.py)
+# 不接入 checkpoint，故不在此表中，_parse_crawl_progress 对它永远回落正则解析
+UPDATE_JOB_NAMES = {"A": "a_catchup", "US": "us_daily", "ETF": "a_etf"}
 _crawl_proc = None
 _crawl_start_time = 0
 _crawl_lock = threading.Lock()
 _crawl_timeout_thread = None
+_crawl_job = None  # 当前/上一次 _crawl_proc 对应的 update_state job 名（None=无 checkpoint，纯正则）
 CRAWL_LOG = os.path.join(BASE_DIR, "crawl_output.log")
+CRAWL_LOG_PREV = os.path.join(BASE_DIR, "crawl_output.prev.log")
 CRAWL_MAX_RUNTIME = 7200  # 2小时超时
 
 def _get_data_status(market="A"):
@@ -133,6 +140,9 @@ def _get_data_status(market="A"):
     if market == "A":
         manifest_path = os.path.join(_cfg.QUANT_DATA, "slice_manifest.json")
         slices_dir = os.path.join(_cfg.QUANT_DATA, "slices")
+    elif market == "ETF":
+        manifest_path = os.path.join(_cfg.QUANT_DATA, "etf_slice_manifest.json")
+        slices_dir = os.path.join(_cfg.QUANT_DATA, "etf_slices")
     else:
         manifest_path = os.path.join(_cfg.QUANT_DATA, "us", "slice_manifest.json")
         slices_dir = os.path.join(_cfg.QUANT_DATA, "us", "slices")
@@ -193,19 +203,29 @@ def _get_crawl_status():
             return "running"
     return "idle"
 
-def _read_crawl_log():
-    if not os.path.exists(CRAWL_LOG):
+def _read_crawl_log(path=None):
+    path = path or CRAWL_LOG
+    if not os.path.exists(path):
         return ""
-    with open(CRAWL_LOG, "r", encoding="utf-8", errors="replace") as f:
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
         return f.read()
 
-def _start_crawl(args, header, script_path=None):
+def _start_crawl(args, header, script_path=None, job=None):
     """启动后台爬虫子进程"""
-    global _crawl_proc, _crawl_start_time, _crawl_timeout_thread
+    global _crawl_proc, _crawl_start_time, _crawl_timeout_thread, _crawl_job
+    _crawl_job = job
     _crawl_start_time = time.time()
     script = script_path or DATA_SCRIPT
     env = os.environ.copy()
     env["PYTHONUNBUFFERED"] = "1"
+    # 轮转日志：覆盖前先把上一次记录转存，供前端"查看上次日志"
+    try:
+        if os.path.exists(CRAWL_LOG):
+            if os.path.exists(CRAWL_LOG_PREV):
+                os.remove(CRAWL_LOG_PREV)
+            os.replace(CRAWL_LOG, CRAWL_LOG_PREV)
+    except Exception:
+        pass
     with open(CRAWL_LOG, "w", encoding="utf-8") as f:
         f.write(header + "\n")
     # DLQ不再自动删除，由自动过期机制处理（7天）
@@ -257,8 +277,122 @@ def _start_crawl(args, header, script_path=None):
     _crawl_timeout_thread.start()
 
 
-def _parse_crawl_progress():
-    """解析爬虫日志为结构化进度数据"""
+def _job_process_alive(job):
+    """job 对应的进程当前是否仍在本 launcher 进程内存中被追踪为"运行中"。"""
+    if job == "tdx_update":
+        return _tdx_state.get("running", False)
+    with _crawl_lock:
+        return _crawl_job == job and _crawl_proc is not None and _crawl_proc.poll() is None
+
+
+_WARN_RE = re.compile(r'\bWARNING\b', re.I)
+
+
+def _count_log_warnings(job, prev=False):
+    """从 job 对应的运行日志里数 WARNING 行数，供 state 路径补 warnings 计数。
+
+    state 文件本身不记录"警告"（只有 done/skip/fail 计数与 failed 明细），
+    但子进程 stdout 始终会被 _start_crawl 转存到 CRAWL_LOG（与旧的正则路径读的是
+    同一份日志），所以走 state 路径时仍可以从这份日志里数 WARNING 行——语义与
+    legacy 路径完全一致，不是另造一个指标。
+
+    只有已知会写 CRAWL_LOG 的 job（UPDATE_JOB_NAMES 的值，即经 _start_crawl 启动
+    的 job）才有对应日志；其余 job（如尚未接入 update_state 的 tdx_update，日志在
+    TDX_UPDATE_LOG）返回 0，不瞎猜日志路径。"""
+    if job not in UPDATE_JOB_NAMES.values():
+        return 0
+    path = CRAWL_LOG_PREV if prev else CRAWL_LOG
+    if not os.path.exists(path):
+        return 0
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            content = f.read()
+    except Exception:
+        return 0
+    return len(_WARN_RE.findall(content))
+
+
+def _progress_from_state(job, prev=False):
+    """优先读 update_state 的结构化进度；读不到 / 损坏 / 解析异常一律返回 None，
+    调用方据此回落到旧的日志正则解析（`_parse_crawl_progress_legacy`）。绝不抛异常。
+
+    prev=True 读取 <job>.prev.json（上一次被新一轮运行覆盖前的终态，见 update_state.py
+    UpdateState.__init__ 的转存逻辑），用于前端"查看上次更新结果"——即使新一轮已经开始
+    覆盖了当前 state 文件，仍能看到上一次真正跑完/失败时的快照。"""
+    try:
+        state = _ustate.read_state(job, prev=prev)
+    except Exception:
+        state = None
+    if not state:
+        return None
+    try:
+        status = state.get("status", "running")
+        # prev 快照是已被取代的历史记录，不应参照"当前"进程是否存活来判定中断——
+        # 那只对当前 state 文件有意义；prev 快照本身 status=="running" 就已经说明
+        # 那一轮没有走到 finish()，直接判定为中断即可
+        proc_alive = False if prev else _job_process_alive(job)
+        interrupted = status == "running" and not proc_alive
+        current = int(state.get("current", 0) or 0)
+        total = int(state.get("total", 0) or 0)
+        counts = state.get("counts", {}) or {}
+        pct = min(100, round(current / total * 100)) if total else 0
+
+        if interrupted:
+            phase, phase_label = "interrupted", "上次更新异常中断（进程已退出，未正常收尾，可重新发起）"
+        elif status == "done":
+            phase, phase_label = "done", (state.get("message") or "更新完成")
+        elif status == "failed":
+            phase, phase_label = "failed", (state.get("message") or "更新失败")
+        else:
+            phase, phase_label = "updating", (state.get("phase") or "正在更新...")
+
+        elapsed = 0
+        try:
+            started_at = state.get("started_at")
+            updated_at = state.get("updated_at")
+            if started_at:
+                t0 = datetime.datetime.fromisoformat(started_at)
+                t1 = datetime.datetime.fromisoformat(updated_at) if updated_at else datetime.datetime.now()
+                elapsed = max(0, int((t1 - t0).total_seconds()))
+        except Exception:
+            elapsed = 0
+
+        failed_list = state.get("failed") or []
+        errors = [f"{it.get('code','?')}: {it.get('reason','')}" for it in failed_list[-10:]]
+
+        return {
+            "phase": phase, "phase_label": phase_label, "progress_pct": pct,
+            "current": current, "total": total,
+            "errors": errors, "warnings": _count_log_warnings(job, prev=prev),
+            "counts": counts,
+            "eta_seconds": int(state.get("eta_sec", 0) or 0),
+            "elapsed_seconds": elapsed,
+            "job": job, "source": "state_prev" if prev else "state", "interrupted": interrupted,
+        }
+    except Exception:
+        return None
+
+
+def _parse_crawl_progress(prev=False):
+    """优先用 update_state（结构化 checkpoint）读取当前/上一次 crawl job 的进度；
+    job 未知或状态文件不存在/损坏时，回落到旧的日志正则解析（`_parse_crawl_progress_legacy`，
+    仅在 prev=False 时可用——正则路径没有独立的"上一次"概念）。
+    a/build_universe.py 等未接入 checkpoint 的全量爬取路径，job 恒为 None，永远走正则。"""
+    job = _crawl_job
+    if job:
+        state_result = _progress_from_state(job, prev=prev)
+        if state_result is not None:
+            return state_result
+    if prev:
+        # job 未知，或该 job 从未产生过 state/prev 快照——没有可展示的"上一次"
+        return {"phase": "idle", "phase_label": "无上一次记录", "progress_pct": 0,
+                "current": 0, "total": 0, "errors": [], "warnings": 0,
+                "eta_seconds": 0, "elapsed_seconds": 0}
+    return _parse_crawl_progress_legacy()
+
+
+def _parse_crawl_progress_legacy():
+    """解析爬虫日志为结构化进度数据（正则兜底路径，字段契约与 _parse_crawl_progress 一致）"""
     crawl_running = _get_crawl_status() == "running"
     if not os.path.exists(CRAWL_LOG):
         if crawl_running:
@@ -467,12 +601,14 @@ def proxy_report(market, filename):
 def api_data_status():
     data_a = _get_data_status("A")
     data_us = _get_data_status("US")
+    data_etf = _get_data_status("ETF")
     data_a["crawl_status"] = _get_crawl_status()
-    return jsonify({"A": data_a, "US": data_us, "TDX": _get_tdx_status()})
+    return jsonify({"A": data_a, "US": data_us, "ETF": data_etf, "TDX": _get_tdx_status()})
 
 @app.route("/api/data/progress")
 def api_data_progress():
-    return jsonify(_parse_crawl_progress())
+    prev = request.args.get("prev") == "1"
+    return jsonify(_parse_crawl_progress(prev=prev))
 
 @app.route("/api/data/extend", methods=["POST"])
 def api_data_extend():
@@ -497,8 +633,9 @@ def api_data_extend():
 @app.route("/api/data/update", methods=["POST"])
 def api_data_update():
     market = request.args.get("market", "A")
-    # 端用户版（TDX_ONLY）豁免：美股增量更新走 yfinance，与 A 股 Tushare 全市场爬虫无关，
-    # 应保持可用；A 股在 TDX_ONLY 下走通达信库，Tushare 链路必须封死。
+    # 端用户版（TDX_ONLY）豁免：美股增量更新走 yfinance，与 Tushare 全市场链路无关，应保持可用。
+    # A 股在 TDX_ONLY 下走通达信库；ETF（a/etf_update.py）以 Tushare 为主源（akshare 兜底，见
+    # a/etf_fetchers.py fetch_range_multi），与 A 股同属必须封死的 Tushare 链路，不豁免。
     if _cfg.READONLY and not (_cfg.TDX_ONLY and market == "US"):
         return jsonify({"error": "客户版数据为静态快照，不支持全市场更新"}), 403
     with _crawl_lock:
@@ -509,14 +646,17 @@ def api_data_update():
         return jsonify({"error": f"不支持的市场: {market}"}), 400
     script = UPDATE_SCRIPTS[market]
     # A股缺口可能横跨多个交易日，plain daily 只抓当天填不了缺口 → 用 --catch-up 按日全市场快照补齐；
-    # 美股 us/update.py 无 --catch-up 参数，保持 plain 增量
+    # 美股 us/update.py、ETF a/etf_update.py 均无 --catch-up 参数，保持 plain 增量
     extra = ["--catch-up"] if market == "A" else []
-    _start_crawl(extra, f"启动 {market} 增量更新", script_path=script)
+    job = UPDATE_JOB_NAMES.get(market)
+    _start_crawl(extra, f"启动 {market} 增量更新", script_path=script, job=job)
     return jsonify({"status": "started", "message": f"已开始更新 {market} 缺口数据"})
 
 @app.route("/api/data/log")
 def api_data_log():
-    return jsonify({"log": _read_crawl_log(), "crawl_status": _get_crawl_status()})
+    which = request.args.get("which", "current")
+    path = CRAWL_LOG_PREV if which == "prev" else CRAWL_LOG
+    return jsonify({"log": _read_crawl_log(path), "crawl_status": _get_crawl_status()})
 
 @app.route("/api/proxy/report/<market>/list")
 def proxy_report_list(market):
@@ -569,14 +709,128 @@ def api_data_stop():
 
 # ========== 通达信库更新 ==========
 TDX_UPDATE_SCRIPT = os.path.join(BASE_DIR, "scripts", "tdx_update.py")
+TDX_UPDATE_LOG = os.path.join(BASE_DIR, "tdx_update.log")
+TDX_UPDATE_LOG_PREV = os.path.join(BASE_DIR, "tdx_update.prev.log")
 _tdx_lock = threading.Lock()
 _tdx_state = {"running": False, "exit_code": None, "started_at": None, "tail": []}
 _TDX_TAIL_MAX = 200
 
+# scripts/tdx_update.py 默认串行跑的 6 个 kind（TDX_ONLY 端用户版会在日志里打印跳过 us 的提示，解析时据此剔除）
+TDX_KIND_ORDER = ["stock", "index", "etf", "us", "stock_weekly", "index_weekly"]
+TDX_KIND_LABELS = {
+    "stock": "A股个股", "index": "A股指数", "etf": "A股ETF",
+    "us": "美股同步", "stock_weekly": "A股个股周K", "index_weekly": "A股指数周K",
+}
+_TDX_KIND_START_RE = re.compile(r'^\[TDX增量\]\s*kind=(\S+)\s*标的=(\d+)\s*输出=')
+_TDX_PROGRESS_RE = re.compile(r'^\s*(\d+)/(\d+)\s+(\{.*\})\s+([\d.]+)/s\s+eta=([\d.]+)min\s*$')
+_TDX_KIND_DONE_RE = re.compile(r'^\[(\S+)\]\s*完成\s*(\{.*\})\s*耗时=([\d.]+)s')
+_TDX_BUILD_RE = re.compile(r'^=+\s*重建宽表\s*=+')
+_TDX_ALL_DONE_RE = re.compile(r'^\[全部完成\]\s*耗时=([\d.]+)s\s*汇总=(.+)$')
+_TDX_SKIP_US_MARK = 'TDX_ONLY 模式：跳过美股镜像同步'
+_TDX_ERROR_MARK_RE = re.compile(r'^\[错误\]')
+
+
+def _parse_tdx_progress(tail):
+    """把 scripts/tdx_update.py 的输出行解析为结构化进度（当前 kind / 进度 / 已完成 kind / 是否在建宽表）。
+    纯字符串匹配，任何一行解析失败都不影响其余行，永不抛异常。"""
+    kinds = list(TDX_KIND_ORDER)
+    current_kind = None
+    current = {"cur": 0, "total": 0, "rate": 0.0, "eta_min": 0.0, "counts": {}}
+    completed = []
+    building = False
+    final_summary = None
+    errors = []
+
+    for line in tail:
+        try:
+            if _TDX_SKIP_US_MARK in line and "us" in kinds:
+                kinds.remove("us")
+                continue
+            m = _TDX_KIND_START_RE.match(line)
+            if m:
+                current_kind = m.group(1)
+                current = {"cur": 0, "total": int(m.group(2)), "rate": 0.0, "eta_min": 0.0, "counts": {}}
+                continue
+            m = _TDX_PROGRESS_RE.match(line)
+            if m and current_kind:
+                try:
+                    counts = ast.literal_eval(m.group(3))
+                except Exception:
+                    counts = {}
+                current.update(cur=int(m.group(1)), total=int(m.group(2)),
+                                rate=float(m.group(4)), eta_min=float(m.group(5)), counts=counts)
+                continue
+            m = _TDX_KIND_DONE_RE.match(line)
+            if m and m.group(1) in TDX_KIND_ORDER:
+                try:
+                    counts = ast.literal_eval(m.group(2))
+                except Exception:
+                    counts = {}
+                completed.append({"kind": m.group(1), "counts": counts, "elapsed_sec": float(m.group(3))})
+                continue
+            if _TDX_BUILD_RE.match(line):
+                building = True
+                continue
+            m = _TDX_ALL_DONE_RE.match(line)
+            if m:
+                final_summary = {"total_elapsed_sec": float(m.group(1)), "summary_path": m.group(2).strip()}
+                continue
+            if _TDX_ERROR_MARK_RE.match(line):
+                errors.append(line.strip())
+        except Exception:
+            continue
+
+    total_kinds = len(kinds)
+    completed_kinds_set = {c["kind"] for c in completed}
+    kind_index = None
+    if current_kind and current_kind in kinds:
+        kind_index = kinds.index(current_kind) + 1
+    elif completed:
+        last_done = completed[-1]["kind"]
+        if last_done in kinds:
+            kind_index = kinds.index(last_done) + 1
+
+    kind_pct = min(100, round(current["cur"] / current["total"] * 100)) if current["total"] else 0
+    overall_pct = 0
+    if total_kinds:
+        base = len(completed_kinds_set)
+        frac = (current["cur"] / current["total"]) if (current_kind and current["total"] and current_kind not in completed_kinds_set) else 0
+        overall_pct = min(100, round((base + frac) / total_kinds * 100))
+    if final_summary:
+        overall_pct = 100
+
+    return {
+        "kind": current_kind,
+        "kind_label": TDX_KIND_LABELS.get(current_kind, current_kind or ""),
+        "kind_index": kind_index,
+        "kind_total_num": total_kinds,
+        "current": current["cur"], "total": current["total"],
+        "kind_progress_pct": kind_pct,
+        "overall_progress_pct": overall_pct,
+        "rate": current["rate"], "eta_min": current["eta_min"],
+        "counts": current["counts"],
+        "completed_kinds": completed,
+        "building": building,
+        "final_summary": final_summary,
+        "errors": errors[-10:],
+    }
+
+
 def _run_tdx_update():
-    """后台线程：跑 scripts/tdx_update.py，捕获输出尾部与退出码。锁在 finally 释放。"""
+    """后台线程：跑 scripts/tdx_update.py，捕获输出尾部与退出码，并落盘到 tdx_update.log（锁在 finally 释放）。"""
     global _tdx_state
+    # 轮转日志：本次开始前把上一次记录转存，供前端"上次日志"查看；launcher 重启后内存 tail 会丢失，
+    # 但落盘的日志跨重启仍可读
     try:
+        if os.path.exists(TDX_UPDATE_LOG):
+            if os.path.exists(TDX_UPDATE_LOG_PREV):
+                os.remove(TDX_UPDATE_LOG_PREV)
+            os.replace(TDX_UPDATE_LOG, TDX_UPDATE_LOG_PREV)
+    except Exception:
+        pass
+    log_f = None
+    try:
+        log_f = open(TDX_UPDATE_LOG, "w", encoding="utf-8")
         env = os.environ.copy()
         env["PYTHONUTF8"] = "1"  # 子进程按 UTF-8 输出中文，避免 GBK 控制台编码下的乱码/解码异常
         proc = subprocess.Popen(
@@ -593,6 +847,11 @@ def _run_tdx_update():
                 _tdx_state["tail"].append(line)
                 if len(_tdx_state["tail"]) > _TDX_TAIL_MAX:
                     _tdx_state["tail"] = _tdx_state["tail"][-_TDX_TAIL_MAX:]
+            try:
+                log_f.write(line + "\n")
+                log_f.flush()
+            except Exception:
+                pass
         proc.wait()
         with _tdx_lock:
             _tdx_state["exit_code"] = proc.returncode
@@ -600,7 +859,17 @@ def _run_tdx_update():
         with _tdx_lock:
             _tdx_state["tail"].append(f"[launcher] 启动异常：{e}")
             _tdx_state["exit_code"] = -1
+        if log_f:
+            try:
+                log_f.write(f"[launcher] 启动异常：{e}\n")
+            except Exception:
+                pass
     finally:
+        if log_f:
+            try:
+                log_f.close()
+            except Exception:
+                pass
         with _tdx_lock:
             _tdx_state["running"] = False
 
@@ -621,12 +890,31 @@ def api_tdx_update():
 @app.route("/api/tdx/update/status")
 def api_tdx_update_status():
     with _tdx_lock:
-        return jsonify({
-            "running": _tdx_state["running"],
-            "exit_code": _tdx_state["exit_code"],
-            "started_at": _tdx_state["started_at"],
-            "tail": list(_tdx_state["tail"][-50:]),
-        })
+        tail_snapshot = list(_tdx_state["tail"])
+        running = _tdx_state["running"]
+        exit_code = _tdx_state["exit_code"]
+        started_at = _tdx_state["started_at"]
+    try:
+        progress = _parse_tdx_progress(tail_snapshot)
+    except Exception:
+        progress = None
+    # 契约读取侧：tdx_update job 名预留给未来的 update_state 写入方；当前脚本尚未接入，
+    # read_state 恒返回 None，此调用只是提前把读取侧准备好（见 CLAUDE.md job 命名约定）
+    state_progress = _progress_from_state("tdx_update")
+    return jsonify({
+        "running": running,
+        "exit_code": exit_code,
+        "started_at": started_at,
+        "tail": tail_snapshot[-50:],
+        "progress": progress,
+        "state_progress": state_progress,
+    })
+
+@app.route("/api/tdx/update/log")
+def api_tdx_update_log():
+    which = request.args.get("which", "current")
+    path = TDX_UPDATE_LOG_PREV if which == "prev" else TDX_UPDATE_LOG
+    return jsonify({"log": _read_crawl_log(path)})
 
 
 # ========== 日内数据匹配 ==========

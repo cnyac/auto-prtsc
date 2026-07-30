@@ -106,8 +106,9 @@ def _fetch_a_akshare(codes, start, end):
     result = {}
     for code in codes:
         try:
+            # 不复权，与库内既有口径（Tushare 不复权）一致
             df = ak.stock_zh_a_hist(symbol=code, period="daily",
-                                    start_date=start, end_date=end, adjust="qfq")
+                                    start_date=start, end_date=end, adjust="")
             if df is not None and not df.empty:
                 df["symbol"] = code
                 result[code] = df

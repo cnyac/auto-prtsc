@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 import os
+import sys
 import json
 import time
 import pandas as pd
@@ -8,6 +9,9 @@ import akshare as ak
 from datetime import datetime, timedelta
 from filelock import FileLock, Timeout
 import logging
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from slice_schema import check_price_calibration
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -142,7 +146,9 @@ class IroncladAShareCrawler:
     def fetch_single_with_retry(self, symbol, start_date, end_date, max_retries=3):
         for attempt in range(max_retries):
             try:
-                df = ak.stock_zh_a_hist(symbol=symbol, period="daily", start_date=start_date, end_date=end_date, adjust="qfq")
+                # 不复权，与 quant_data/slices 现存口径（Tushare pro.daily 不复权）一致，
+                # 已实测 adjust="" 与 Tushare 基准逐日吻合（见口径校准调研）
+                df = ak.stock_zh_a_hist(symbol=symbol, period="daily", start_date=start_date, end_date=end_date, adjust="")
                 if df is not None and not df.empty:
                     # 单位转换：stock_zh_a_hist 返回的成交量是"手"，需要×100转换为"股"
                     # 成交额已经是"元"，无需转换
@@ -189,12 +195,27 @@ class IroncladAShareCrawler:
                 if os.path.exists(fp):
                     try:
                         existing = pd.read_parquet(fp)
-                        df = pd.concat([existing, df], ignore_index=True)
-                        df["日期"] = pd.to_datetime(df["日期"])
-                        df = df.drop_duplicates(subset=["日期"]).sort_values("日期")
                     except Exception as e:
                         logger.warning(f"切片损坏检测: {symbol}, 错误: {e}")
                         self._backup_corrupted_slice(symbol)
+                        existing = None
+                    if existing is not None:
+                        # 口径校准护栏：start_date 传入的是库内 latest_date（含），与 existing
+                        # 天然有 1 天以上重叠，借此比对重叠日收盘价，拦截复权口径不一致
+                        # （如误用前复权/后复权源）写入不复权库。真实除权不会改写某个具体历史
+                        # 日期本身的收盘价，因此不会被此检查误伤（见 check_price_calibration 说明）。
+                        ok, diff = check_price_calibration(existing, df)
+                        if not ok:
+                            diff_str = "无法计算" if diff is None else f"{diff:.4%}"
+                            logger.error(
+                                f"{symbol} 口径校准失败：与库内重叠日收盘价偏差 {diff_str}，"
+                                f"超过容差，疑似复权口径不一致，拒绝写入"
+                            )
+                            self._write_to_dlq(symbol, f"口径校准失败(重叠日收盘价偏差{diff_str})")
+                            return False
+                        df = pd.concat([existing, df], ignore_index=True)
+                        df["日期"] = pd.to_datetime(df["日期"])
+                        df = df.drop_duplicates(subset=["日期"]).sort_values("日期")
 
                 # 原子写入
                 tmp = fp + ".tmp"

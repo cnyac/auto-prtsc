@@ -93,12 +93,14 @@ For multi-step tasks, state a brief plan:
 
 | 场景 | 命令 | 原理 | 耗时 |
 |---|---|---|---|
-| 工作日收盘后 | `python a/update.py` | 按日全市场快照（1 次 API） | ~2 分钟 |
-| **隔了几天/长假** | **`python a/update.py --catch-up`** | 按日快照 × N 天 + 指数区间查询 | **~2-3 分钟** |
+| **默认（任何情况先用这个）** | **`python a/update.py --catch-up`** | 按日快照 × N 天 + 指数区间查询 | **~2-3 分钟** |
+| 当天收盘后、且库昨天刚更新过 | `python a/update.py` | 按日全市场快照（1 次 API） | ~2 分钟 |
 | 首次建库/季度全量 | `python a/update.py --quarterly-backfill` | 逐股区间查询（5768 次 API） | 15-20 分钟 |
 | 匹配前自动 | `python a/update.py --single 000001` | 缺口扫描 + 单股拉取 | <5 秒 |
 
-**优先用 `--catch-up`**。核心优势：`pro.daily(trade_date=X)` 一次返回全市场 ~5500 只，N 天缺口 = N 次调用（非 5768×N）。指数用 `index_daily` 逐只区间查询（带 0.12s 节流防限频）。
+**默认用 `--catch-up`，它覆盖 plain 模式的全部场景**（库只落后 1 天时二者等价）。核心优势：`pro.daily(trade_date=X)` 一次返回全市场 ~5500 只，N 天缺口 = N 次调用（非 5768×N）。指数用 `index_daily` 逐只区间查询（带 0.12s 节流防限频）。
+
+⚠ **plain `python a/update.py` 在陈旧库上会被断档护栏整体拦截并退出**（护栏见 §8「写盘护栏」）。这是刻意行为：该模式只写目标日一天，在落后多日的库上运行会给全市场制造静默缺口——2026-05-14 那次 2109 只沪市股票断档 23 天正是这么来的。被拦到就改用 `--catch-up`，不要绕过护栏。
 
 ### 美股更新
 - `python us/update.py` — 日常增量（yfinance）
@@ -121,6 +123,9 @@ For multi-step tasks, state a brief plan:
 | `quant_data/us/slices/` | 美股（914 只） | volume=股, 无 amount |
 | `quant_data/etf_slices/` | A 股 ETF（39 只） | 成交量=股, 成交额=元 |
 
+✅ `slices/` 的成交量/成交额已于 2026-07-30 用 Tushare 原值全库重写对齐（`scripts/refetch_volume_from_tushare.py`），5766/5768 只逐值相符。两处例外见 `docs/数据待办.md` 第 3 条。
+
+⚠ **但 `slices/` 的历史价格是 akshare 前复权，不是不复权** —— 与 `3a7b6e5` 提交信息里的结论相反（那次只比对了边界重叠日，而前复权锚点就在当下，边界处 qfq 恒等于 raw，故结构上看不见深层历史）。当前写入路径已统一为不复权，所以**历史段(qfq) 与新增段(raw) 会随每次除权除息缓慢裂开**。详见 `docs/数据待办.md` 第 4 条。
 ### 指数切片命名
 - SH/SZ：`sh000001.parquet`、`sz399006.parquet`（前缀小写 + 6 位代码）
 - 国证 CNI：`980018.CNI.parquet`（直接用 ts_code）
@@ -130,6 +135,17 @@ For multi-step tasks, state a brief plan:
 
 ### 指数/ETF 切片 schema（8 列）
 `日期, 开盘, 收盘, 最高, 最低, 成交量, 成交额, symbol`
+
+### 写盘护栏（`slice_schema.py`，A股/美股/ETF/TDX 四条管道共用）
+1. **schema 校验** — 多余列丢弃并告警，缺必需列直接拒写。A 股 13 列拆为 8 必需（`日期/开盘/收盘/最高/最低/成交量/成交额/symbol`）+ 5 可选：只有 catch-up 产出全 13 列，daily/single/quarterly 历来只产 8 列核心列。
+2. **断档护栏** — 只挂在三个全市场单日快照写入点。单只标的分不清「停牌」与「管道故障」（72% 的 A 股有停牌型历史缺口），故改用批次横截面：缺口只影响批内少数标的→视为停牌放行；影响 ≥10% 或 ≥1000 只→判定系统性故障，**整批拒写并告警**。阈值按 2026-05-14 事故（2109/5768≈36.6%）与长尾发散人口（272 只）之间校准。
+3. **脏行防御** — `_reject_invalid_rows` 拒绝日期 NaT / OHLC 全 NaN 的行落盘。
+4. **价格校准闸** — `check_price_calibration()`，挂在 `build_universe` 的写入点（唯一天然存在重叠日的路径）：同一日期的既有值与新取值必须吻合，用于捕捉复权口径漂移。
+
+逐标的显式区间拉取路径**不挂**断档护栏：那里没有批次可比，硬拒会让停牌复牌的标的死锁（重复 fetch 永远返回同样的截断区间）。
+
+### 断点续传与进度（`update_state.py`）
+A股/美股/ETF/TDX 全部管道接入。同一状态文件既存 done 集合供续跑跳过，也供 launcher 读 current/total/counts/phase 渲染前端进度。`job + target_date` 双匹配才复用 checkpoint（防止拿旧日期记录跳过当日应更新标的）。终态转存 `.prev.json` 供前端「查看上次更新结果」。数据源返回空一律记 `fail` 而非 `skip`（分不清节假日与限频，宁可重试不可静默漏标的）。
 
 ### 宽表
 - A 股日线：`a/A_Share_Daily_Close_Wide.parquet` — 由 `a/build.py --from-universe` 从切片重建
@@ -155,7 +171,14 @@ TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标
 ### 日内匹配（`a/semi_daily_match.py`）
 前端「A 股/美股」+ 「日线/周线」切换 → `market`/`frequency` 参数 → `MARKET_CONFIG` 选路径。XLS 列名沿用同花顺中文（`日期/开盘/最高/最低/收盘/成交量/成交额`）。
 
-### 维护脚本（`scripts/`，一次性用途）
+### 维护脚本（`scripts/`）
+体检 / 修复类（可反复跑，默认 dry-run，`--apply` 才写盘）：
+- `verify_slices.py` — **全库体检**：扫 10 个切片库的尾部落后、内部缺口、manifest 一致性。`--check-suspension` 用 Tushare `suspend_d` 交叉验证，把缺口拆成「停牌可解释 / 真缺口 / 无法判定」三类
+- `refetch_volume_from_tushare.py` — 用 Tushare 原值重写个股切片的成交量/成交额两列（**只碰这两列，价格原封不动**）。带断点续传，`--limit N` 分段跑；幂等，重跑已一致的标的记 skip
+- `backfill_gap.py` — 定向补齐历史缺口（自行重扫切片定位，不依赖外部清单；只补真实缺失的日期，不覆盖既有行）
+- `clean_nat_rows.py` — 清理 NaT 脏行（写前强制备份 + 逐文件校验）
+
+一次性用途：
 - `check_volume_units.py` — 扫描切片成交量异常
 - `refetch_stocks_from_tushare.py` — 从 Tushare 全量重拉个股切片（修复历史单位 bug）
 - `refetch_index_from_tushare.py` — 重拉指数切片

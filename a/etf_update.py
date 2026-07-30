@@ -36,6 +36,8 @@ os.environ.pop("https_proxy", None)
 
 import config as _cfg
 from a.etf_fetchers import fetch_range_multi, fetch_snapshot_tencent
+from update_state import UpdateState
+from slice_schema import validate_schema
 
 ETF_SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "etf_slices")
 ETF_MANIFEST = os.path.join(_cfg.QUANT_DATA, "etf_slice_manifest.json")
@@ -152,6 +154,13 @@ def update_one(code, target_date, full_backfill=False):
                     "rows_added": 0, "latest_date": None,
                     "error": f"all_sources_failed {start_str}~{target_date}"}
 
+    new_df = validate_schema(new_df, "a_index_etf", symbol=code, source=source)
+    if new_df is None or new_df.empty:
+        reason = "schema_rejected（缺必需列）"
+        _write_dlq(code, reason)
+        return {"code": code, "status": "fail", "source": source,
+                "rows_added": 0, "latest_date": None, "error": reason}
+
     combined = pd.concat([existing, new_df], ignore_index=True) if existing is not None else new_df
     combined = _atomic_write_slice(code, combined)
     latest_ymd = pd.to_datetime(combined["日期"]).max().strftime("%Y%m%d")
@@ -160,8 +169,16 @@ def update_one(code, target_date, full_backfill=False):
             "rows_added": rows_added, "latest_date": latest_ymd, "error": None}
 
 
-def update_pool(pool_path=None, full_backfill=False):
-    """全池更新。返回汇总 dict。"""
+def update_pool(pool_path=None, full_backfill=False, resume=True):
+    """全池更新。返回汇总 dict。
+
+    resumed / resumed_skipped：本次因续传 checkpoint 判定"已确认完成"而跳过的
+    标的数量及是否发生续跑。加入这两个字段是为了不改变 ok/skip_latest/fail/total
+    的既有语义（etf_cc 对外契约不动）——对账关系变为：
+        ok + skip_latest + fail + resumed_skipped == total
+    续跑场景下 ok/skip_latest/fail 只统计本次实际处理的标的，不再等于 total，
+    读者需要加上 resumed_skipped 才能对上全池账。
+    """
     if pool_path is None:
         pool_path = DEFAULT_POOL_PATH
     codes = _load_pool(pool_path)
@@ -170,22 +187,40 @@ def update_pool(pool_path=None, full_backfill=False):
     print(f"  池: {pool_path}  共 {len(codes)} 只")
     print(f"  目标日: {target_date}  模式: {'全量回填' if full_backfill else '增量'}\n")
 
+    state = UpdateState(job="a_etf", target_date=target_date, total=len(codes), resume=resume)
+    if state.resumed:
+        print(f"  从上次中断处续跑，已完成 {state.done_count}/{len(codes)}，跳过已完成部分")
+
     results = []
     manifest_updates = {}
-    for i, code in enumerate(codes, 1):
-        print(f"  [{i}/{len(codes)}] {code} ...", end=" ", flush=True)
-        r = update_one(code, target_date, full_backfill=full_backfill)
-        results.append(r)
-        if r["status"] == "ok":
-            manifest_updates[code] = r["latest_date"]
-            print(f"OK ({r['source']}, +{r['rows_added']})")
-        elif r["status"] == "skip_latest":
-            print("已最新")
-        else:
-            print(f"FAIL ({r['error']})")
+    resumed_skipped = 0
+    try:
+        for i, code in enumerate(codes, 1):
+            if state.is_done(code):
+                resumed_skipped += 1
+                continue
+            print(f"  [{i}/{len(codes)}] {code} ...", end=" ", flush=True)
+            r = update_one(code, target_date, full_backfill=full_backfill)
+            results.append(r)
+            if r["status"] == "ok":
+                manifest_updates[code] = r["latest_date"]
+                print(f"OK ({r['source']}, +{r['rows_added']})")
+                state.mark(code, "ok")
+            elif r["status"] == "skip_latest":
+                print("已最新")
+                state.mark(code, "skip")
+            else:
+                print(f"FAIL ({r['error']})")
+                state.mark(code, "fail", reason=r["error"] or "")
 
-    if manifest_updates:
-        _update_manifest(manifest_updates)
+        if manifest_updates:
+            _update_manifest(manifest_updates)
+    except KeyboardInterrupt:
+        state.finish(status="stopped", message="用户中断")
+        raise
+    except Exception as e:
+        state.finish(status="failed", message=str(e)[:200])
+        raise
 
     summary = {
         "ts": datetime.datetime.now().isoformat(),
@@ -196,6 +231,8 @@ def update_pool(pool_path=None, full_backfill=False):
         "ok": sum(1 for r in results if r["status"] == "ok"),
         "skip_latest": sum(1 for r in results if r["status"] == "skip_latest"),
         "fail": sum(1 for r in results if r["status"] == "fail"),
+        "resumed": state.resumed,
+        "resumed_skipped": resumed_skipped,
         "results": results,
     }
     summary_path = os.path.join(SUMMARY_DIR, f"etf_update_summary_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.json")
@@ -205,6 +242,7 @@ def update_pool(pool_path=None, full_backfill=False):
     print(f"  详情: {summary_path}")
     if summary["fail"] > 0:
         print(f"  失败明细: {ETF_DLQ}")
+    state.finish(status="done", message="")
     return summary
 
 
@@ -213,6 +251,7 @@ def main():
     p.add_argument("--pool", default=DEFAULT_POOL_PATH, help="pool_a.yaml 路径")
     p.add_argument("--single", metavar="CODE", help="只更新单只 ETF")
     p.add_argument("--full-backfill", action="store_true", help="从 2010-01-01 全量回填")
+    p.add_argument("--no-resume", action="store_true", help="忽略断点续传 checkpoint，强制全量重跑")
     args = p.parse_args()
 
     if args.single:
@@ -221,7 +260,7 @@ def main():
         print(json.dumps(r, indent=2, ensure_ascii=False))
         sys.exit(0 if r["status"] in ("ok", "skip_latest") else 1)
     else:
-        s = update_pool(pool_path=args.pool, full_backfill=args.full_backfill)
+        s = update_pool(pool_path=args.pool, full_backfill=args.full_backfill, resume=not args.no_resume)
         sys.exit(0 if s["fail"] == 0 else 1)
 
 

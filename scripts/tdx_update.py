@@ -33,6 +33,8 @@ sys.path.insert(0, ROOT)
 import tdx_fetchers as tf
 import trade_cal
 import config as _cfg  # 封装态下 QUANT_DATA/DATA_DIR 指向 SONETTO_DATA_DIR；dev 态回落 ROOT
+from update_state import UpdateState
+from slice_schema import validate_schema
 
 REL_CLOSE_TOL = 1e-3    # 重叠校验收盘价相对容差（日线）
 REL_CLOSE_TOL_W = 5e-3  # 周线容差放宽（周K数据量小，全量重拉成本低，宁可多重拉）
@@ -64,6 +66,20 @@ WEEKLY_OUT_SUBDIR = {
     "index_weekly": os.path.join("quant_data", "index_slices_weekly"),
 }
 
+# update_one/update_one_weekly/sync_us_one 状态字符串 → UpdateState.mark() 的 ok/skip/fail 映射。
+# ok_new/append/refetch：确认写入成功 → ok。
+# skip_uptodate：确认已是最新（续跑护栏按 target_date 每日重置，同日内跳过安全）→ skip。
+# skip_empty：数据源本次返回空，无法判断是节假日无数据还是限频/网络抖动 → fail（下次重试）。
+# skip_provenance（run_kind 里单独处理，见下）同理按"已知无 TDX 数据"判为 skip。
+_STATUS_TO_MARK = {
+    "ok_new": "ok",
+    "append": "ok",
+    "refetch": "ok",
+    "skip_uptodate": "skip",
+    "skip_empty": "fail",
+    "fail": "fail",
+}
+
 
 def target_trading_day():
     """15:30 前 → 上一交易日；之后 → 今日若为交易日否则上一交易日。"""
@@ -91,6 +107,13 @@ def atomic_write(df, path):
 
 def _date_col(market):
     return "date" if market == "US" else "日期"
+
+
+def _schema_kind(market, kind):
+    """market ('A'/'US') + kind ('stock'/'index'/'etf') -> slice_schema.py 里的 kind 名。"""
+    if market == "US":
+        return "us_stock"
+    return "a_stock" if kind == "stock" else "a_index_etf"
 
 
 def _drop_incomplete_today(df, market, target_day):
@@ -139,11 +162,14 @@ def update_one(code, market, kind, out_path, target_day, args):
 
     dc = _date_col(market)
 
+    schema_kind = _schema_kind(market, kind)
+
     if existing is None or existing.empty:
         # 新标的（tdx_db 无该切片）→ 全量拉取
         df = tf.fetch_daily(code, start="20100101", end=target_day.strftime("%Y%m%d"),
                              market=market, kind=kind)
         df = _drop_incomplete_today(df, market, target_day)
+        df = validate_schema(df, schema_kind, symbol=code, source="tdx_full")
         if df is None or df.empty:
             return "skip_empty", None
         atomic_write(df, out_path)
@@ -158,6 +184,7 @@ def update_one(code, market, kind, out_path, target_day, args):
     end = target_day.strftime("%Y%m%d")
     fresh = tf.fetch_daily(code, start=start, end=end, market=market, kind=kind)
     fresh = _drop_incomplete_today(fresh, market, target_day)
+    fresh = validate_schema(fresh, schema_kind, symbol=code, source="tdx_incremental")
     if fresh is None or fresh.empty:
         return "skip_empty", None
 
@@ -169,6 +196,7 @@ def update_one(code, market, kind, out_path, target_day, args):
     # 重叠校验不通过 → 全量重拉整体原子覆盖（除权/数据修正）
     full = tf.fetch_daily(code, start="20100101", end=end, market=market, kind=kind)
     full = _drop_incomplete_today(full, market, target_day)
+    full = validate_schema(full, schema_kind, symbol=code, source="tdx_refetch")
     if full is None or full.empty:
         return "fail", None
     atomic_write(full, out_path)
@@ -212,6 +240,7 @@ def update_one_weekly(code, kind, out_path, target_day, args):
     未完成周照常落盘，排除由匹配层负责（契约）。
     """
     tf_kind = "stock" if kind == "stock_weekly" else "index"
+    schema_kind = _schema_kind("A", tf_kind)
     if os.path.exists(out_path):
         try:
             existing = pd.read_parquet(out_path)
@@ -224,6 +253,7 @@ def update_one_weekly(code, kind, out_path, target_day, args):
     end = target_day.strftime("%Y%m%d")
     if existing is None or existing.empty:
         df = tf.fetch_weekly(code, start="20100101", end=end, market="A", kind=tf_kind)
+        df = validate_schema(df, schema_kind, symbol=code, source="tdx_weekly_full")
         if df is None or df.empty:
             return "skip_empty", None
         atomic_write(df, out_path)
@@ -238,6 +268,7 @@ def update_one_weekly(code, kind, out_path, target_day, args):
 
     start = (last_date - pd.Timedelta(weeks=8)).strftime("%Y%m%d")
     fresh = tf.fetch_weekly(code, start=start, end=end, market="A", kind=tf_kind)
+    fresh = validate_schema(fresh, schema_kind, symbol=code, source="tdx_weekly_incremental")
     if fresh is None or fresh.empty:
         return "skip_empty", None
 
@@ -248,6 +279,7 @@ def update_one_weekly(code, kind, out_path, target_day, args):
 
     # 重叠校验不通过 → 除权/数据修正 → 全量重拉整体原子覆盖
     full = tf.fetch_weekly(code, start="20100101", end=end, market="A", kind=tf_kind)
+    full = validate_schema(full, schema_kind, symbol=code, source="tdx_weekly_refetch")
     if full is None or full.empty:
         return "fail", None
     atomic_write(full, out_path)
@@ -280,7 +312,7 @@ def sync_us_one(code, src_dir, out_dir):
     return "append"
 
 
-def run_kind(kind, args, db_root, target_day, provenance, dlq_path):
+def run_kind(kind, args, db_root, target_day, provenance, dlq_path, state):
     market, k = KIND_KEYS[kind]
     src_dir = SRC_SLICES[(market, k)]
     weekly = kind in WEEKLY_KINDS
@@ -292,6 +324,13 @@ def run_kind(kind, args, db_root, target_day, provenance, dlq_path):
     if args.limit > 0:
         codes = codes[:args.limit]
 
+    # done 集合的 key 带 kind 前缀（f"{kind}:{code}"）——同一代码在 stock/stock_weekly
+    # 等多个 kind 下都会出现，不带前缀会导致周K误判为日线已完成而被跳过。
+    state.set_phase(kind, total=len(codes))
+    resumed_skip = sum(1 for c in codes if state.is_done(f"{kind}:{c}"))
+    if state.resumed and resumed_skip:
+        print(f"  [{kind}] 从上次中断处续跑，已完成 {resumed_skip}/{len(codes)}，跳过已完成部分")
+
     counts = {"ok_new": 0, "append": 0, "refetch": 0, "skip_uptodate": 0,
               "skip_empty": 0, "skip_provenance": 0, "fail": 0}
     failed = []
@@ -299,24 +338,33 @@ def run_kind(kind, args, db_root, target_day, provenance, dlq_path):
     print(f"[TDX增量] kind={kind} 标的={len(codes)} 输出={out_dir}")
 
     for i, code in enumerate(codes, 1):
+        key = f"{kind}:{code}"
+        if state.is_done(key):
+            continue
+
         prov = provenance.get(code)
         if not args.codes and kind != "us" and prov not in (None, "tdx"):
             # legacy_fallback/existing_source 默认跳过（退市股，TDX 无数据）；
             # us 除外——US 副本 provenance 即为 existing_source，同步靠 mtime 判断
             counts["skip_provenance"] += 1
+            state.mark(key, "skip", reason="provenance")
             continue
 
         out_path = os.path.join(out_dir, f"{code}.parquet")
 
         if kind == "us":
+            reason = ""
             try:
                 status = sync_us_one(code, src_dir, out_dir)
             except Exception as e:
                 status = "fail"
-                failed.append({"code": code, "kind": kind, "reason": f"{type(e).__name__}: {e}"})
+                reason = f"{type(e).__name__}: {e}"
+                failed.append({"code": code, "kind": kind, "reason": reason})
             counts[status] = counts.get(status, 0) + 1
+            state.mark(key, _STATUS_TO_MARK.get(status, "fail"), reason=reason or status)
             continue
 
+        reason = ""
         try:
             if weekly:
                 status, new_prov = update_one_weekly(code, kind, out_path, target_day, args)
@@ -328,8 +376,10 @@ def run_kind(kind, args, db_root, target_day, provenance, dlq_path):
                 provenance[f"{code}@w" if weekly else code] = new_prov
         except Exception as e:
             status = "fail"
-            failed.append({"code": code, "kind": kind, "reason": f"{type(e).__name__}: {e}"})
+            reason = f"{type(e).__name__}: {e}"
+            failed.append({"code": code, "kind": kind, "reason": reason})
         counts[status] = counts.get(status, 0) + 1
+        state.mark(key, _STATUS_TO_MARK.get(status, "fail"), reason=reason or status)
 
         if i % 50 == 0 or i == len(codes):
             el = time.time() - t0
@@ -358,6 +408,7 @@ def main():
     ap.add_argument("--limit", type=int, default=0, help=">0 时每个 kind 只处理前 N 只（验证用）")
     ap.add_argument("--db-root", default=None, help="默认 DATA_DIR 下 tdx_db（dev 态=项目根）；测试时指向沙箱目录")
     ap.add_argument("--no-build", action="store_true", help="跳过宽表重建")
+    ap.add_argument("--no-resume", action="store_true", help="忽略断点续传 checkpoint，强制全量重跑")
     args = ap.parse_args()
 
     # 端用户版（TDX_ONLY）：美股走 default 源，tdx_db 不维护美股镜像副本
@@ -400,36 +451,51 @@ def main():
     target_day = target_trading_day()
     print(f"[TDX增量] 目标交易日={target_day.strftime('%Y-%m-%d')} db_root={db_root}")
 
+    state = UpdateState(job="tdx_update", target_date=target_day.strftime("%Y-%m-%d"),
+                         total=0, resume=not args.no_resume)
+    if state.resumed:
+        print(f"[TDX增量] 从上次中断处续跑，已完成 {state.done_count} 项（跨 kind 累计），跳过已完成部分")
+
     t0 = time.time()
     results = []
-    for kind in args.kinds:
-        results.append(run_kind(kind, args, db_root, target_day, provenance, dlq_path))
+    try:
+        for kind in args.kinds:
+            results.append(run_kind(kind, args, db_root, target_day, provenance, dlq_path, state))
+            # 每个 kind 结束后立即落盘 provenance（而非全部跑完才一次性写），
+            # 避免中途崩溃丢失本次已完成 kind 的 provenance 记录（已知缺陷修复）。
+            tf.atomic_write_json(provenance, prov_path, ensure_ascii=False, indent=0)
 
-    tf.atomic_write_json(provenance, prov_path, ensure_ascii=False, indent=0)
+        if not args.no_build:
+            print("\n===== 重建宽表 =====")
+            import tdx_build
+            build_targets = [("A", tdx_build.build_a), ("US", tdx_build.build_us), ("ETF", tdx_build.build_etf)]
+            if _cfg.TDX_ONLY:
+                build_targets = [t for t in build_targets if t[0] != "US"]  # 客户无 tdx_db 美股镜像
+            for name, fn in build_targets:
+                try:
+                    fn()
+                except Exception as e:
+                    print(f"[宽表重建失败] {name}: {type(e).__name__}: {e}")
 
-    if not args.no_build:
-        print("\n===== 重建宽表 =====")
-        import tdx_build
-        build_targets = [("A", tdx_build.build_a), ("US", tdx_build.build_us), ("ETF", tdx_build.build_etf)]
-        if _cfg.TDX_ONLY:
-            build_targets = [t for t in build_targets if t[0] != "US"]  # 客户无 tdx_db 美股镜像
-        for name, fn in build_targets:
-            try:
-                fn()
-            except Exception as e:
-                print(f"[宽表重建失败] {name}: {type(e).__name__}: {e}")
-
-    total_elapsed = round(time.time() - t0, 1)
-    summary = {
-        "ts": dt.datetime.now().isoformat(timespec="seconds"),
-        "target_trading_day": target_day.strftime("%Y-%m-%d"),
-        "db_root": db_root,
-        "results": results,
-        "total_elapsed_sec": total_elapsed,
-    }
-    sp = os.path.join(db_root, f"update_summary_{dt.datetime.now():%Y%m%d_%H%M%S}.json")
-    tf.atomic_write_json(summary, sp, ensure_ascii=False, indent=2)
-    print(f"\n[全部完成] 耗时={total_elapsed}s  汇总={sp}")
+        total_elapsed = round(time.time() - t0, 1)
+        summary = {
+            "ts": dt.datetime.now().isoformat(timespec="seconds"),
+            "target_trading_day": target_day.strftime("%Y-%m-%d"),
+            "db_root": db_root,
+            "results": results,
+            "total_elapsed_sec": total_elapsed,
+        }
+        sp = os.path.join(db_root, f"update_summary_{dt.datetime.now():%Y%m%d_%H%M%S}.json")
+        tf.atomic_write_json(summary, sp, ensure_ascii=False, indent=2)
+        print(f"\n[全部完成] 耗时={total_elapsed}s  汇总={sp}")
+    except KeyboardInterrupt:
+        state.finish(status="stopped", message="用户中断")
+        raise
+    except Exception as e:
+        state.finish(status="failed", message=str(e)[:200])
+        raise
+    else:
+        state.finish(status="done", message="")
 
 
 if __name__ == "__main__":

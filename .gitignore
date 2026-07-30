@@ -26,3 +26,6 @@ tdx_db/
 
 # 打包产物
 dist/
+
+# 更新 checkpoint 状态文件（运行时产物，见 update_state.py）
+.update_state/
