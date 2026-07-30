@@ -123,7 +123,9 @@ For multi-step tasks, state a brief plan:
 | `quant_data/us/slices/` | 美股（914 只） | volume=股, 无 amount |
 | `quant_data/etf_slices/` | A 股 ETF（39 只） | 成交量=股, 成交额=元 |
 
-⚠ **`slices/` 的「成交量=股」目前只对 2026-05-15 起的行成立。** 实测（抽样 300 只）约六成个股切片在 2026-05-14 及以前的历史段里成交量记的是**手**，与新数据之间存在 100× 接缝。收盘价不受影响（相似度匹配主路径安全），但任何用到成交量/换手率的逻辑跨过这道缝就是错的。处置方案未定，见 `docs/数据待办.md`。
+✅ `slices/` 的成交量/成交额已于 2026-07-30 用 Tushare 原值全库重写对齐（`scripts/refetch_volume_from_tushare.py`），5766/5768 只逐值相符。两处例外见 `docs/数据待办.md` 第 3 条。
+
+⚠ **但 `slices/` 的历史价格是 akshare 前复权，不是不复权** —— 与 `3a7b6e5` 提交信息里的结论相反（那次只比对了边界重叠日，而前复权锚点就在当下，边界处 qfq 恒等于 raw，故结构上看不见深层历史）。当前写入路径已统一为不复权，所以**历史段(qfq) 与新增段(raw) 会随每次除权除息缓慢裂开**。详见 `docs/数据待办.md` 第 4 条。
 ### 指数切片命名
 - SH/SZ：`sh000001.parquet`、`sz399006.parquet`（前缀小写 + 6 位代码）
 - 国证 CNI：`980018.CNI.parquet`（直接用 ts_code）
@@ -172,6 +174,7 @@ TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标
 ### 维护脚本（`scripts/`）
 体检 / 修复类（可反复跑，默认 dry-run，`--apply` 才写盘）：
 - `verify_slices.py` — **全库体检**：扫 10 个切片库的尾部落后、内部缺口、manifest 一致性。`--check-suspension` 用 Tushare `suspend_d` 交叉验证，把缺口拆成「停牌可解释 / 真缺口 / 无法判定」三类
+- `refetch_volume_from_tushare.py` — 用 Tushare 原值重写个股切片的成交量/成交额两列（**只碰这两列，价格原封不动**）。带断点续传，`--limit N` 分段跑；幂等，重跑已一致的标的记 skip
 - `backfill_gap.py` — 定向补齐历史缺口（自行重扫切片定位，不依赖外部清单；只补真实缺失的日期，不覆盖既有行）
 - `clean_nat_rows.py` — 清理 NaT 脏行（写前强制备份 + 逐文件校验）
 
