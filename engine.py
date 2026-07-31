@@ -22,15 +22,37 @@ def _validate_pattern(target_pattern, min_length=2):
 
     return True
 
+def _recency_weights(L, halflife_ratio=0.5):
+    """近因权重：越靠近末端（今天）的日子权重越大，按指数衰减。
+
+    halflife_ratio=0.5 表示半衰期为窗口长度的一半——末端与首端权重比约 4:1，
+    有效样本数保留约 87%。
+
+    归一化到 Σw = L，使加权距离与等权距离共用同一个上界 √L，
+    因此得分映射 (1 - dist/√L) * 100 无需改动，两种模式的分数可直接比较。
+    """
+    halflife = max(L * halflife_ratio, 1e-6)
+    lam = 0.5 ** (1.0 / halflife)
+    w = lam ** np.arange(L - 1, -1, -1, dtype=float)   # 末端指数最小 → 权重最大
+    return w * (L / w.sum())
+
+def _effective_n(w):
+    """有效样本数 (Σw)²/Σw²。压得太狠等于偷偷缩短窗口，需要盯住。"""
+    return float(w.sum() ** 2 / np.sum(w ** 2))
+
 def vectorized_matching(prices_matrix, target_pattern,
                         volume_matrix=None, target_volume=None,
                         ma_dev_matrix=None, target_ma=None,
-                        vol_weight=0.0, ma_weight=0.0):
+                        vol_weight=0.0, ma_weight=0.0,
+                        recency_w=None):
     _validate_pattern(target_pattern)
 
     L = len(target_pattern)
     if prices_matrix.shape[1] < L:
         raise ValueError(f"市场数据长度不足：需要至少{L}个交易日，实际{prices_matrix.shape[1]}个")
+
+    # 近因权重；None → 标量 1.0，逐点乘法为恒等运算，等权路径分数逐位不变
+    rw = 1.0 if recency_w is None else np.asarray(recency_w, dtype=float)
 
     t_min, t_max = np.min(target_pattern), np.max(target_pattern)
     norm_t = (target_pattern - t_min) / (t_max - t_min + 1e-9)
@@ -39,7 +61,7 @@ def vectorized_matching(prices_matrix, target_pattern,
     w_min = np.min(windows, axis=2, keepdims=True)
     w_max = np.max(windows, axis=2, keepdims=True)
     norm_w = (windows - w_min) / (w_max - w_min + 1e-9)
-    dist_price = np.sqrt(np.sum((norm_w - norm_t)**2, axis=2))
+    dist_price = np.sqrt(np.sum(rw * (norm_w - norm_t)**2, axis=2))
 
     dist_vol = np.zeros_like(dist_price)
     if volume_matrix is not None and target_volume is not None:
@@ -50,7 +72,7 @@ def vectorized_matching(prices_matrix, target_pattern,
         norm_vol_w = (log_vol_w - lv_min) / (lv_max - lv_min + 1e-9)
         log_vol_t = np.log1p(target_volume)
         norm_vol_t = (log_vol_t - log_vol_t.min()) / (log_vol_t.max() - log_vol_t.min() + 1e-9)
-        dist_vol = np.sqrt(np.sum((norm_vol_w - norm_vol_t)**2, axis=2))
+        dist_vol = np.sqrt(np.sum(rw * (norm_vol_w - norm_vol_t)**2, axis=2))
 
     dist_ma = np.zeros_like(dist_price)
     if ma_dev_matrix is not None and target_ma is not None:
@@ -62,7 +84,7 @@ def vectorized_matching(prices_matrix, target_pattern,
             norm_w_k = (ma_wins_k - mn) / (mx - mn + 1e-9)
             t_k = target_ma[:, k]
             norm_t_k = (t_k - t_k.min()) / (t_k.max() - t_k.min() + 1e-9)
-            dist_ma_list.append(np.sqrt(np.sum((norm_w_k - norm_t_k)**2, axis=2)))
+            dist_ma_list.append(np.sqrt(np.sum(rw * (norm_w_k - norm_t_k)**2, axis=2)))
         dist_ma = np.mean(dist_ma_list, axis=0)
 
     w_p = 1.0 - vol_weight - ma_weight
@@ -239,6 +261,7 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
                        target_close=None, target_dates=None, target_ohlcv_display=None,
                        slices_dir=None, index_slices_dir=None,
                        volume_matrix=None, use_volume=False, use_ma=False,
+                       use_recency=False, recency_halflife_ratio=0.5,
                        forecast_top_n=0):
     # 参数验证
     min_len, max_len = length_range
@@ -319,6 +342,12 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
 
         target_vol = target_vol_series[-L:] if target_vol_series is not None else None
         target_ma  = target_ma_full[-L:]    if target_ma_full is not None else None
+        # 权重随 L 变（半衰期是窗口长度的比例），故逐个长度重算
+        rec_w = _recency_weights(L, recency_halflife_ratio) if use_recency else None
+        if rec_w is not None:
+            print(f"  近因加权：半衰期={L * recency_halflife_ratio:.1f}日，"
+                  f"末端/首端权重比={rec_w[-1] / rec_w[0]:.2f}，"
+                  f"有效样本数={_effective_n(rec_w):.1f}/{L}")
         sim_matrix = vectorized_matching(
             market_matrix, target_pattern,
             volume_matrix=volume_matrix if use_vol_eff else None,
@@ -327,6 +356,7 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
             target_ma=target_ma,
             vol_weight=vol_weight,
             ma_weight=ma_weight,
+            recency_w=rec_w,
         )
         stock_idx, time_idx = np.where(sim_matrix >= 80)
 
