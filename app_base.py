@@ -703,6 +703,7 @@ def create_app(config):
 
         use_volume = bool(data.get("use_volume", False))
         use_ma     = bool(data.get("use_ma", False))
+        use_recency = bool(data.get("use_recency", False))
         frequency  = data.get("frequency", "D")
         if frequency not in ("D", "W", "W2D"):
             frequency = "D"
@@ -892,6 +893,7 @@ def create_app(config):
                 target_ohlcv_display=target_ohlcv,
                 slices_dir=src["slices"], index_slices_dir=index_slices_dir,
                 volume_matrix=volume_matrix, use_volume=use_volume, use_ma=use_ma,
+                use_recency=use_recency,
                 forecast_top_n=100,
             )
         except ValueError as e:
@@ -923,6 +925,9 @@ def create_app(config):
             mode_label = "纯价格匹配"
         if use_volume and vol_degraded:
             mode_label += "（成交额加权因日期缺失已禁用）"
+        # 近因加权作用于全部启用的通道，是正交修饰而非独立通道
+        if use_recency:
+            mode_label += " | 近因加权"
         if frequency == "W2D":
             mode_label += " | 周K→日K"
         if w2d_volume_note:

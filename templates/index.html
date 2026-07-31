@@ -410,6 +410,10 @@ body>nav,body>main,body>footer{position:relative;z-index:1}
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
         <input type="checkbox" id="useMa"> 均线偏离率
       </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer"
+             title="近因加权：越靠近今天的K线在相似度里占的分量越大（半衰期=窗口长度的一半，末端权重约为首端的4倍）。作用于已启用的全部通道。不勾选时匹配结果与以往完全一致。">
+        <input type="checkbox" id="useRecency"> 近因加权
+      </label>
     </div>
     <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px;font-size:14px;flex-wrap:wrap">
       <span style="color:var(--on-surface-variant)">K线周期：</span>
@@ -1424,7 +1428,7 @@ async function runMatch() {
   try {
     const r = await fetch('/api/proxy/' + matchMarket + '/api/run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: selectedRunCode, min_len: minLenVal, max_len: maxLenVal, use_volume: document.getElementById('useVolume').checked, use_ma: document.getElementById('useMa').checked, frequency: freq, data_source: dataSource, include_intraday: includeIntraday, include_partial_week: includePartialWeek })
+      body: JSON.stringify({ code: selectedRunCode, min_len: minLenVal, max_len: maxLenVal, use_volume: document.getElementById('useVolume').checked, use_ma: document.getElementById('useMa').checked, use_recency: document.getElementById('useRecency').checked, frequency: freq, data_source: dataSource, include_intraday: includeIntraday, include_partial_week: includePartialWeek })
     });
     const result = await r.json();
     clearInterval(waitTimer);
