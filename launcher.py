@@ -948,6 +948,8 @@ def api_semi_daily_run():
         max_len = int(request.form.get('max_len', 12))
         use_volume = request.form.get('use_volume') == 'true'
         use_ma = request.form.get('use_ma') == 'true'
+        use_recency = request.form.get('use_recency') == 'true'
+        include_partial_week = request.form.get('include_partial_week') == 'true'
         market = request.form.get('market', 'A').strip().upper()
         frequency = request.form.get('frequency', 'D').strip().upper()
 
@@ -974,6 +976,8 @@ def api_semi_daily_run():
             use_ma=use_ma,
             market=market,
             frequency=frequency,
+            use_recency=use_recency,
+            include_partial_week=include_partial_week,
         )
 
         if result["status"] == "ok":
@@ -982,6 +986,8 @@ def api_semi_daily_run():
                 "message": result.get("message", ""),
                 "match_count": result.get("match_count", 0),
             }
+            if result.get("partial_week_note"):
+                response["partial_week_note"] = result["partial_week_note"]
             if result.get("report_path"):
                 # 生成相对路径用于前端访问（按 market 分流）
                 report_name = os.path.basename(result["report_path"])

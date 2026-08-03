@@ -533,14 +533,20 @@ body>nav,body>main,body>footer{position:relative;z-index:1}
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
         <input type="checkbox" id="semiMa"> 均线偏离率
       </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="checkbox" id="semiRecency"> 近因加权
+      </label>
     </div>
-    <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px;font-size:14px">
+    <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px;font-size:14px;flex-wrap:wrap">
       <span style="color:var(--on-surface-variant)">K线周期：</span>
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="radio" name="semiFreqToggle" id="semiFreqD" value="D" checked> 日线
+        <input type="radio" name="semiFreqToggle" id="semiFreqD" value="D" checked onchange="onSemiFreqToggleChange()"> 日线
       </label>
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="radio" name="semiFreqToggle" id="semiFreqW" value="W"> 周线
+        <input type="radio" name="semiFreqToggle" id="semiFreqW" value="W" onchange="onSemiFreqToggleChange()"> 周线
+      </label>
+      <label style="display:none;align-items:center;gap:6px;cursor:pointer" id="semiPartialWeekLabel">
+        <input type="checkbox" id="semiIncludePartialWeek"> 包含未完成周K
       </label>
     </div>
     <div class="flex items-center gap-4">
@@ -1465,6 +1471,22 @@ async function runMatch() {
         appendLog('matchLog', 'matchLogBtn', 'ℹ ' + result.w2d_volume_note);
         showToast(result.w2d_volume_note, 'info');
       }
+      // 以下三条此前只出现在报告的 mode badge 里；badge 收窄为「只讲匹配方法」后
+      // 改由这里承接，避免数据来源/新鲜度信息彻底失去出口。
+      if (result.target_gap_warning) {
+        appendLog('matchLog', 'matchLogBtn', '⚠ ' + result.target_gap_warning);
+        showToast(result.target_gap_warning, 'warning');
+      }
+      if (result.data_completion && result.data_completion.added_count) {
+        const dcMsg = '目标末尾 ' + result.data_completion.added_count + ' 根日K为临时补齐（未写入本地库）';
+        appendLog('matchLog', 'matchLogBtn', 'ℹ ' + dcMsg);
+        showToast(dcMsg, 'info');
+      }
+      if (result.intraday && result.intraday.as_of) {
+        const idMsg = '含盘中数据，截至 ' + result.intraday.as_of;
+        appendLog('matchLog', 'matchLogBtn', 'ℹ ' + idMsg);
+        showToast(idMsg, 'info');
+      }
     } else {
       msg.textContent = '✗ ' + (result.message || '运行失败');
       msg.style.color = '#ef4444';
@@ -1766,6 +1788,13 @@ function setSemiMarket(m, btn) {
   }
 }
 
+// 日内 K线周期切换：仅周线时显示「包含未完成周K」开关。
+// XLS 末根本身是当日盘中的未完成 bar，降周线后末周几乎必然残缺，故默认剔除。
+function onSemiFreqToggleChange() {
+  const freq = (document.querySelector('input[name="semiFreqToggle"]:checked') || {value:'D'}).value;
+  document.getElementById('semiPartialWeekLabel').style.display = (freq === 'W') ? 'flex' : 'none';
+}
+
 async function runSemiDailyMatch() {
   const fileInput = document.getElementById('semiXlsFile');
   const codeInput = document.getElementById('semiCode').value.trim();
@@ -1774,7 +1803,9 @@ async function runSemiDailyMatch() {
   const maxLenInput = document.getElementById('semiMaxLen').value;
   const useVolume = document.getElementById('semiVolume').checked;
   const useMa = document.getElementById('semiMa').checked;
+  const useRecency = document.getElementById('semiRecency').checked;
   const semiFreq = (document.querySelector('input[name="semiFreqToggle"]:checked') || {value:'D'}).value;
+  const semiIncludePartialWeek = (semiFreq === 'W') && document.getElementById('semiIncludePartialWeek').checked;
 
   const resultDiv = document.getElementById('semiResult');
   const msg = document.getElementById('semiMsg');
@@ -1808,7 +1839,7 @@ async function runSemiDailyMatch() {
   btn.disabled = true;
 
   // 日志
-  appendLog('semiLog', 'semiLogBtn', '发起日内匹配：' + codeInput + (nameInput?' '+nameInput:'') + ' (' + selectedSemiMarket + '股) 长度=' + minLen + '–' + maxLen + ' 频率=' + semiFreq + ' 文件=' + fileInput.files[0].name);
+  appendLog('semiLog', 'semiLogBtn', '发起日内匹配：' + codeInput + (nameInput?' '+nameInput:'') + ' (' + selectedSemiMarket + '股) 长度=' + minLen + '–' + maxLen + ' 频率=' + semiFreq + (useRecency ? ' 近因=开' : '') + (semiIncludePartialWeek ? ' 未完成周=含' : '') + ' 文件=' + fileInput.files[0].name);
   const t0semi = Date.now();
   let semiWaitTimer = setInterval(() => {
     appendLog('semiLog', 'semiLogBtn', '服务端处理中... (已等待 ' + ((Date.now()-t0semi)/1000).toFixed(1) + 's)');
@@ -1823,8 +1854,10 @@ async function runSemiDailyMatch() {
   formData.append('max_len', maxLen.toString());
   formData.append('use_volume', useVolume.toString());
   formData.append('use_ma', useMa.toString());
+  formData.append('use_recency', useRecency.toString());
   formData.append('market', selectedSemiMarket);
   formData.append('frequency', semiFreq);
+  formData.append('include_partial_week', semiIncludePartialWeek.toString());
 
   try {
     const r = await fetch('/api/semi_daily/run', {
@@ -1846,6 +1879,10 @@ async function runSemiDailyMatch() {
         link.href = result.report_url;
         link.style.display = 'inline-block';
         appendLog('semiLog', 'semiLogBtn', '报告 URL：' + result.report_url);
+      }
+      if (result.partial_week_note) {
+        appendLog('semiLog', 'semiLogBtn', 'ℹ ' + result.partial_week_note);
+        showToast(result.partial_week_note, 'info');
       }
     } else {
       msg.textContent = '✗ ' + (result.error || '运行失败');

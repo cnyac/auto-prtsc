@@ -14,7 +14,10 @@ from datetime import datetime
 
 # 添加父目录到路径，以便导入 engine 模块
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from engine import run_pattern_search, generate_html_report, calc_ma_dict, resample_ohlcv_weekly
+from engine import (
+    run_pattern_search, generate_html_report, calc_ma_dict,
+    resample_ohlcv_weekly, drop_incomplete_last_week,
+)
 
 # ============================================================
 # 配置
@@ -243,12 +246,18 @@ def run_semi_daily_match(xls_path: str,
                          use_volume: bool = False,
                          use_ma: bool = False,
                          market: str = "A",
-                         frequency: str = "D") -> dict:
+                         frequency: str = "D",
+                         use_recency: bool = False,
+                         include_partial_week: bool = False) -> dict:
     """
     执行日内数据形态匹配。
 
     market: "A" / "US" —— 决定走 A 股池子还是美股池子
     frequency: "D"(日线) / "W"(周线) —— 周线时把 XLS 日线降采样后再匹配
+    use_recency: 近因加权，越靠近末端的 K 线在距离里权重越大（与主力匹配同一实现）
+    include_partial_week: 周线模式下是否保留尚未走完的最新一根周K。
+        日内 XLS 的末根本身就是当日盘中的未完成 bar，降周线后末周几乎必然残缺，
+        故默认剔除，与主力匹配语义一致。
     """
     if market not in MARKET_CONFIG:
         return {"status": "error", "message": f"未知 market: {market}"}
@@ -271,12 +280,28 @@ def run_semi_daily_match(xls_path: str,
         return {"status": "error", "message": f"XLS 解析失败：{str(e)}"}
 
     # 周线模式：把日线目标降采样到周线
+    partial_week_note = None
     if frequency == "W":
         try:
             target_close, target_dates, target_ohlcv = _resample_weekly(
                 target_close, target_dates, target_ohlcv
             )
             print(f"  周线降采样后：{len(target_dates)} 个周")
+
+            # XLS 末根是当日盘中的未完成 bar，降周线后末周几乎必然残缺。
+            # 默认剔除；勾选保留时如实提示，不静默让残缺周参与匹配。
+            if not include_partial_week:
+                target_close, target_dates, target_ohlcv, dropped = drop_incomplete_last_week(
+                    target_close, target_dates, target_ohlcv, market)
+                if dropped:
+                    partial_week_note = "已剔除未完成的最新一根周K"
+                    print(f"  {partial_week_note}，剩余 {len(target_dates)} 个周")
+            else:
+                _, _, _, would_drop = drop_incomplete_last_week(
+                    target_close, target_dates, target_ohlcv, market)
+                if would_drop:
+                    partial_week_note = "已保留未完成的最新一根周K（数据可能在本周内继续变化）"
+
             if len(target_dates) < max(length_range[0], 2):
                 return {"status": "error",
                         "message": f"XLS 数据不足以构成周线形态（需要 ≥{length_range[0]} 周，实际 {len(target_dates)} 周）"}
@@ -323,6 +348,7 @@ def run_semi_daily_match(xls_path: str,
             volume_matrix=None,  # 日内数据暂不支持成交额加权
             use_volume=use_volume,
             use_ma=use_ma,
+            use_recency=use_recency,
         )
     except ValueError as e:
         return {"status": "error", "message": f"匹配失败：{str(e)}"}
@@ -339,22 +365,26 @@ def run_semi_daily_match(xls_path: str,
 
     # 确定模式标签 —— 日内路径固定 volume_matrix=None，成交额加权实际恒不生效，
     # 标签不得声称"成交额加权"（即使 use_volume=True），如实反映。
-    freq_label = "周线" if frequency == "W" else "日线"
+    # 频率由独立的 freq badge 承载（generate_html_report(frequency=)），此处只留市场与通道
     market_label = "美股" if market == "US" else "A 股"
     if use_volume and use_ma:
-        mode_label = f"{market_label}/{freq_label} | 均线偏离率加权（成交额加权日内数据不支持，已忽略）"
+        mode_label = f"{market_label} | 均线偏离率加权（成交额加权日内数据不支持，已忽略）"
     elif use_volume:
-        mode_label = f"{market_label}/{freq_label} | 纯价格匹配（成交额加权日内数据不支持，已忽略）"
+        mode_label = f"{market_label} | 纯价格匹配（成交额加权日内数据不支持，已忽略）"
     elif use_ma:
-        mode_label = f"{market_label}/{freq_label} | 均线偏离率加权"
+        mode_label = f"{market_label} | 均线偏离率加权"
     else:
-        mode_label = f"{market_label}/{freq_label} | 纯价格匹配"
+        mode_label = f"{market_label} | 纯价格匹配"
+    # 近因加权作用于全部启用的通道，是正交修饰而非独立通道
+    if use_recency:
+        mode_label += " | 近因加权"
+    # mode badge 只承载「匹配用了什么方法」；未完成周这类数据处置说明走返回字段 → 前端提示
 
     os.makedirs(cfg["report_dir"], exist_ok=True)
     report_name = target_name if target_name else target_code
     file_path = generate_html_report(
         results, target_info, target_code, report_name,
-        output_dir=cfg["report_dir"], mode_label=mode_label
+        output_dir=cfg["report_dir"], mode_label=mode_label, frequency=frequency
     )
 
     print(f"[{datetime.now()}] 报告生成完毕：{file_path}")
@@ -364,7 +394,8 @@ def run_semi_daily_match(xls_path: str,
         "status": "ok",
         "report_path": file_path,
         "match_count": len(results),
-        "message": f"生成报告：{os.path.basename(file_path)}"
+        "message": f"生成报告：{os.path.basename(file_path)}",
+        "partial_week_note": partial_week_note,
     }
 
 
@@ -385,6 +416,9 @@ if __name__ == "__main__":
     parser.add_argument("--ma", action="store_true", help="启用均线偏离率加权")
     parser.add_argument("--market", choices=["A", "US"], default="A", help="市场（默认 A 股）")
     parser.add_argument("--frequency", choices=["D", "W"], default="D", help="K 线周期 D=日线 W=周线")
+    parser.add_argument("--recency", action="store_true", help="启用近因加权")
+    parser.add_argument("--include-partial-week", action="store_true",
+                        help="周线模式下保留未完成的最新一根周K（默认剔除）")
 
     args = parser.parse_args()
 
@@ -406,6 +440,8 @@ if __name__ == "__main__":
         use_ma=args.ma,
         market=args.market,
         frequency=args.frequency,
+        use_recency=args.recency,
+        include_partial_week=args.include_partial_week,
     )
 
     if result["status"] == "ok":
