@@ -698,7 +698,7 @@ def generate_html_report(matches, target_info, target_code, target_name, output_
   }).join('');
   box.innerHTML =
     '<div class="fc-head"><span class="fc-bar"></span>前向预测 · 显著性校准'
-    + '<span class="fc-sub">基于 '+F.analogCount+' 个类比窗口（上方展示前 15 条，统计用全部）</span></div>'
+    + '<span class="fc-sub">基于 '+F.analogCount+' 个类比窗口</span></div>'
     + '<div class="fc-tabs">'+tabs+'</div><div class="fc-body" id="fc-body"></div>';
 
   function conePoly(lo, hi, n, X, Y, fill){
@@ -763,7 +763,7 @@ def generate_html_report(matches, target_info, target_code, target_name, output_
     var bandTxt = fwd.band
       ? cov+'% 校准区间（'+h+'日）：<b style="color:'+col(fwd.band.lo)+'">'+pct(fwd.band.lo)+'</b> ~ <b style="color:'+col(fwd.band.hi)+'">'+pct(fwd.band.hi)+'</b>'
       : '样本不足，无校准区间';
-    var caveat = '<div class="fc-caveat">※ 该覆盖率在「目标未来与历史类比可交换」假设下才成立；市场换性格（危机 / 风格切换）时假设会破，区间仅供参考、非承诺。</div>';
+    var caveat = '<div class="fc-caveat">※ 区间由历史类比算出，市场风格切换时会失效，仅供参考。</div>';
     el.innerHTML = tiles + warn
       + '<div class="fc-sec">前向路径 · '+cov+'% 校准锥（浅）+ 中间 50%（深）+ 中位线</div>' + fan(fwd)
       + '<div class="fc-bandline">'+bandTxt+'</div>' + caveat
@@ -886,7 +886,7 @@ body {{ background: #000; color: #e2e8f0; font-family: 'Segoe UI','Microsoft YaH
 </div>
 
 <div class="tags-container">
-    <div class="tags-title">匹配结果列表 (点击切换)</div>
+    <div class="tags-title">匹配结果列表</div>
     <div class="tags-grid" id="tags-grid"></div>
 </div>
 

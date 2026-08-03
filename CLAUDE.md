@@ -182,6 +182,11 @@ TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标
 
 报告内另有独立的频率 badge（`_freq_badge_html`），区分 日线/周线/周K→日K。**不要把频率拼进 `mode_label`** —— mode badge 的配色是按整串精确查表的，拼接会让所有 badge 掉进灰色兜底。
 
+### mode badge 的职责边界
+`mode_label` **只讲「匹配用了什么方法」**（通道组合 + 近因加权），不再堆数据来源/新鲜度告警——用户明确要求报告正文保持干净。
+
+⚠ **告警改走 API 响应字段 → 前端 toast + 日志。删任何一条 badge 文本前，先确认前端接住了对应字段，否则等于静默丢失数据质量提示。** 2026-08-03 收窄 badge 时发现 `target_gap_warning`（临时补缺失败）、`data_completion`（尾部 N 根为补齐数据）、`intraday`（盘中截至时刻）三条此前**只**存在于 badge，前端从未接收，已一并补上前端展示。
+
 ### 近因加权匹配（可选项，默认关闭）
 前端复选框「近因加权」→ 请求体 `use_recency` → `run_pattern_search(use_recency=)` → `vectorized_matching(recency_w=)`。越靠近末端的 K 线在距离里权重越大，指数衰减，半衰期 = 窗口长度的一半（末端/首端 ≈ 3.9:1，有效样本约 87%）。**同时作用于价格/均线/成交量三条通道**，是正交修饰而非独立通道。
 

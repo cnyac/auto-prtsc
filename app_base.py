@@ -888,23 +888,9 @@ def create_app(config):
         # 近因加权作用于全部启用的通道，是正交修饰而非独立通道
         if use_recency:
             mode_label += " | 近因加权"
-        # 频率由独立的 freq badge 承载（generate_html_report(frequency=)），此处不再重复追加
-        if w2d_volume_note:
-            mode_label += f" | {w2d_volume_note}"
-        if intraday_time:
-            mode_label += f" | 盘中数据截至 {intraday_time}"
-        if target_completion:
-            mode_label += f" | 长桥临时补齐 {target_completion['added_count']} 根日K（未写TDX）"
-        if staleness_warning:
-            mode_label += f" | {staleness_warning}"
-        if target_gap_warning:
-            mode_label += f" | {target_gap_warning}"
-        if us_data_warning:
-            mode_label += f" | {us_data_warning}"
-        if weekly_source_warning:
-            mode_label += f" | {weekly_source_warning}"
-        if partial_week_note:
-            mode_label += f" | {partial_week_note}"
+        # mode badge 只承载「匹配用了什么方法」。频率归 freq badge；数据来源与新鲜度
+        # 告警（盘中拼接/临时补缺/库落后/降级）全部走 API 响应字段 → 前端 toast+日志，
+        # 不再堆进这条 badge。删告警前务必确认前端接住了对应字段，否则等于静默丢失。
 
         # 类比预测层（Phase 1）：用截断前的更全候选集，统计前向收益分布 + 全池随机零模型 p 值。
         # 与匹配同源同频（复用 active_parquet）；纯价格，不碰成交量/额。失败不阻断匹配。

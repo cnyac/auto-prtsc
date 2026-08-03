@@ -1471,6 +1471,22 @@ async function runMatch() {
         appendLog('matchLog', 'matchLogBtn', 'ℹ ' + result.w2d_volume_note);
         showToast(result.w2d_volume_note, 'info');
       }
+      // 以下三条此前只出现在报告的 mode badge 里；badge 收窄为「只讲匹配方法」后
+      // 改由这里承接，避免数据来源/新鲜度信息彻底失去出口。
+      if (result.target_gap_warning) {
+        appendLog('matchLog', 'matchLogBtn', '⚠ ' + result.target_gap_warning);
+        showToast(result.target_gap_warning, 'warning');
+      }
+      if (result.data_completion && result.data_completion.added_count) {
+        const dcMsg = '目标末尾 ' + result.data_completion.added_count + ' 根日K为临时补齐（未写入本地库）';
+        appendLog('matchLog', 'matchLogBtn', 'ℹ ' + dcMsg);
+        showToast(dcMsg, 'info');
+      }
+      if (result.intraday && result.intraday.as_of) {
+        const idMsg = '含盘中数据，截至 ' + result.intraday.as_of;
+        appendLog('matchLog', 'matchLogBtn', 'ℹ ' + idMsg);
+        showToast(idMsg, 'info');
+      }
     } else {
       msg.textContent = '✗ ' + (result.message || '运行失败');
       msg.style.color = '#ef4444';
@@ -1863,6 +1879,10 @@ async function runSemiDailyMatch() {
         link.href = result.report_url;
         link.style.display = 'inline-block';
         appendLog('semiLog', 'semiLogBtn', '报告 URL：' + result.report_url);
+      }
+      if (result.partial_week_note) {
+        appendLog('semiLog', 'semiLogBtn', 'ℹ ' + result.partial_week_note);
+        showToast(result.partial_week_note, 'info');
       }
     } else {
       msg.textContent = '✗ ' + (result.error || '运行失败');

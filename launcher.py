@@ -986,6 +986,8 @@ def api_semi_daily_run():
                 "message": result.get("message", ""),
                 "match_count": result.get("match_count", 0),
             }
+            if result.get("partial_week_note"):
+                response["partial_week_note"] = result["partial_week_note"]
             if result.get("report_path"):
                 # 生成相对路径用于前端访问（按 market 分流）
                 report_name = os.path.basename(result["report_path"])

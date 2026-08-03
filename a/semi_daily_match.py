@@ -378,8 +378,7 @@ def run_semi_daily_match(xls_path: str,
     # 近因加权作用于全部启用的通道，是正交修饰而非独立通道
     if use_recency:
         mode_label += " | 近因加权"
-    if partial_week_note:
-        mode_label += f" | {partial_week_note}"
+    # mode badge 只承载「匹配用了什么方法」；未完成周这类数据处置说明走返回字段 → 前端提示
 
     os.makedirs(cfg["report_dir"], exist_ok=True)
     report_name = target_name if target_name else target_code
@@ -395,7 +394,8 @@ def run_semi_daily_match(xls_path: str,
         "status": "ok",
         "report_path": file_path,
         "match_count": len(results),
-        "message": f"生成报告：{os.path.basename(file_path)}"
+        "message": f"生成报告：{os.path.basename(file_path)}",
+        "partial_week_note": partial_week_note,
     }
 
 
