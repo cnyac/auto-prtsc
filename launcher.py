@@ -948,6 +948,8 @@ def api_semi_daily_run():
         max_len = int(request.form.get('max_len', 12))
         use_volume = request.form.get('use_volume') == 'true'
         use_ma = request.form.get('use_ma') == 'true'
+        use_recency = request.form.get('use_recency') == 'true'
+        include_partial_week = request.form.get('include_partial_week') == 'true'
         market = request.form.get('market', 'A').strip().upper()
         frequency = request.form.get('frequency', 'D').strip().upper()
 
@@ -974,6 +976,8 @@ def api_semi_daily_run():
             use_ma=use_ma,
             market=market,
             frequency=frequency,
+            use_recency=use_recency,
+            include_partial_week=include_partial_week,
         )
 
         if result["status"] == "ok":

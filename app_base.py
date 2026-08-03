@@ -13,7 +13,8 @@ from cachetools import LRUCache
 from engine import (
     load_local_market_data, load_ohlcv_detail, get_stock_name,
     load_ohlcv_from_slice, run_pattern_search, generate_html_report, calc_ma_dict,
-    resample_ohlcv_weekly
+    resample_ohlcv_weekly,
+    drop_incomplete_last_week as _drop_incomplete_last_week,
 )
 from etf_extractor import (
     search_a_share_etfs, fetch_a_share_etf_constituents,
@@ -241,47 +242,6 @@ def create_app(config):
                 entry[f'ma{n}'] = ma_data[f'ma{n}'][i]
             ohlcv[dates[i]] = entry
         return closes, dates, ohlcv
-
-    def _drop_incomplete_last_week(target_close, target_dates, target_ohlcv, market):
-        """若目标周K序列最后一根所属周尚未走完（本周最后一个交易时段未收盘），
-        剔除最后一根。返回 (close, dates, ohlcv, dropped: bool)。
-        market: 'A' -> XSHG 日历；'US' -> XNYS 日历。
-        """
-        if len(target_dates) == 0:
-            return target_close, target_dates, target_ohlcv, False
-
-        import exchange_calendars as ec
-        cal_name = "XSHG" if market == "A" else "XNYS"
-        cal = ec.get_calendar(cal_name)
-
-        last_date = pd.Timestamp(target_dates[-1]).normalize()
-        period = last_date.to_period("W-FRI")
-        week_end = period.end_time.normalize()  # 该周自然周五（或更早，若跨月/年边界仍是周五）
-
-        # 该周最后一个交易日（可能因假期早于自然周五）
-        week_start = period.start_time.normalize()
-        week_sessions = cal.sessions_in_range(week_start, week_end)
-        if len(week_sessions) == 0:
-            # 当周无交易日（理论上不会发生），视为已完成，不剔除
-            return target_close, target_dates, target_ohlcv, False
-        last_session_of_week = week_sessions[-1]
-
-        now_utc = pd.Timestamp.now(tz="UTC")
-        if cal.is_session(last_session_of_week):
-            session_close = cal.session_close(last_session_of_week)
-            week_completed = now_utc >= session_close
-        else:
-            week_completed = True
-
-        if week_completed:
-            return target_close, target_dates, target_ohlcv, False
-
-        # 未走完：剔除最后一根
-        new_close = target_close[:-1]
-        new_dates = target_dates[:-1]
-        dropped_date = target_dates[-1]
-        new_ohlcv = {d: v for d, v in target_ohlcv.items() if d != dropped_date}
-        return new_close, new_dates, new_ohlcv, True
 
     def _splice_intraday_bar(target_code, target_close, target_dates, target_ohlcv):
         """盘中模式：把腾讯快照的当日未完成 bar 拼接到目标序列末尾（仅内存，不写盘）。
@@ -928,8 +888,7 @@ def create_app(config):
         # 近因加权作用于全部启用的通道，是正交修饰而非独立通道
         if use_recency:
             mode_label += " | 近因加权"
-        if frequency == "W2D":
-            mode_label += " | 周K→日K"
+        # 频率由独立的 freq badge 承载（generate_html_report(frequency=)），此处不再重复追加
         if w2d_volume_note:
             mode_label += f" | {w2d_volume_note}"
         if intraday_time:
@@ -957,7 +916,7 @@ def create_app(config):
         except Exception as e:
             print(f"[类比预测] 计算失败（不阻断匹配）：{str(e)[:200]}")
 
-        file_path = generate_html_report(results, target_info, target_code, target_name, output_dir=config.report_dir, mode_label=mode_label, forecast=forecast)
+        file_path = generate_html_report(results, target_info, target_code, target_name, output_dir=config.report_dir, mode_label=mode_label, forecast=forecast, frequency=frequency)
         file_name = os.path.basename(file_path)
 
         response = {

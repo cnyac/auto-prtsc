@@ -171,6 +171,17 @@ TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标
 ### 日内匹配（`a/semi_daily_match.py`）
 前端「A 股/美股」+ 「日线/周线」切换 → `market`/`frequency` 参数 → `MARKET_CONFIG` 选路径。XLS 列名沿用同花顺中文（`日期/开盘/最高/最低/收盘/成交量/成交额`）。
 
+已与主力匹配对齐：`use_recency`（近因加权，同一实现）、`include_partial_week`（周线模式默认剔除残缺末周——XLS 末根是当日盘中未完成 bar，降周线后末周几乎必然残缺）。
+
+**仍未对齐、且刻意不做的**：成交额加权（日内路径 `volume_matrix=None` 恒不生效，XLS 末根是盘中不完整成交量，与宽表全日量纲不可比，接上就是假精度）。**未做、可后续补的**：类比预测层（传 `forecast_top_n=100` 即可）、W2D、`default`/`tdx` 数据源切换（`MARKET_CONFIG` 目前是硬编码路径）。
+
+### 报告文件名的频率后缀
+`build_report_filename()`（`engine.py`）是唯一构造点：日线不加后缀（与历史报告逐字一致），`W`/`W2D` 都加 `_周线`。
+
+⚠ **Sonetto 报告管理器用 `/^(\d{8})_([^_]+)_(.+)\.html$/`（`report-manager/main.js:63`）解析文件名，解析失败的报告不会被收录。** 第 3 组贪婪、吃得下下划线，所以后缀只能加在第 3 段；第 2 段（代码）永远不得含下划线。契约由 `tests/test_report_freq_label.py` 钉死（测试里抄了一份同样的正则，改一边要改两边）。
+
+报告内另有独立的频率 badge（`_freq_badge_html`），区分 日线/周线/周K→日K。**不要把频率拼进 `mode_label`** —— mode badge 的配色是按整串精确查表的，拼接会让所有 badge 掉进灰色兜底。
+
 ### 近因加权匹配（可选项，默认关闭）
 前端复选框「近因加权」→ 请求体 `use_recency` → `run_pattern_search(use_recency=)` → `vectorized_matching(recency_w=)`。越靠近末端的 K 线在距离里权重越大，指数衰减，半衰期 = 窗口长度的一半（末端/首端 ≈ 3.9:1，有效样本约 87%）。**同时作用于价格/均线/成交量三条通道**，是正交修饰而非独立通道。
 

@@ -254,6 +254,48 @@ def resample_ohlcv_weekly(target_close, target_dates, target_ohlcv):
 
     return new_close_arr, new_dates, new_ohlcv
 
+
+def drop_incomplete_last_week(target_close, target_dates, target_ohlcv, market):
+    """若目标周K序列最后一根所属周尚未走完（本周最后一个交易时段未收盘），
+    剔除最后一根。返回 (close, dates, ohlcv, dropped: bool)。
+    market: 'A' -> XSHG 日历；'US' -> XNYS 日历。
+    """
+    if len(target_dates) == 0:
+        return target_close, target_dates, target_ohlcv, False
+
+    import exchange_calendars as ec
+    cal_name = "XSHG" if market == "A" else "XNYS"
+    cal = ec.get_calendar(cal_name)
+
+    last_date = pd.Timestamp(target_dates[-1]).normalize()
+    period = last_date.to_period("W-FRI")
+    week_end = period.end_time.normalize()  # 该周自然周五（或更早，若跨月/年边界仍是周五）
+
+    # 该周最后一个交易日（可能因假期早于自然周五）
+    week_start = period.start_time.normalize()
+    week_sessions = cal.sessions_in_range(week_start, week_end)
+    if len(week_sessions) == 0:
+        # 当周无交易日（理论上不会发生），视为已完成，不剔除
+        return target_close, target_dates, target_ohlcv, False
+    last_session_of_week = week_sessions[-1]
+
+    now_utc = pd.Timestamp.now(tz="UTC")
+    if cal.is_session(last_session_of_week):
+        session_close = cal.session_close(last_session_of_week)
+        week_completed = now_utc >= session_close
+    else:
+        week_completed = True
+
+    if week_completed:
+        return target_close, target_dates, target_ohlcv, False
+
+    # 未走完：剔除最后一根
+    new_close = target_close[:-1]
+    new_dates = target_dates[:-1]
+    dropped_date = target_dates[-1]
+    new_ohlcv = {d: v for d, v in target_ohlcv.items() if d != dropped_date}
+    return new_close, new_dates, new_ohlcv, True
+
 # ==========================================
 # 3. 主流程引擎
 # ==========================================
@@ -530,13 +572,41 @@ def _mode_badge_html(mode_label):
     bg, fg = colors.get(mode_label, ("#333", "#ccc"))
     return f'<span class="mode-badge" style="background:{bg};color:{fg};">{mode_label}</span>'
 
-def generate_html_report(matches, target_info, target_code, target_name, output_dir=None, mode_label=None, forecast=None):
+# 频率 badge 独立于 mode badge：mode badge 的配色是按整串精确查表的，
+# 把频率拼进 mode_label 会让所有 badge 掉进灰色兜底。
+_FREQ_BADGE_TEXT = {"D": "日线", "W": "周线", "W2D": "周K→日K"}
+
+def _freq_badge_html(frequency):
+    text = _FREQ_BADGE_TEXT.get(frequency)
+    if not text:
+        return ""
+    return f'<span class="mode-badge freq-badge">{text}</span>'
+
+# 报告文件名的频率后缀。Sonetto 报告管理器用
+# /^(\d{8})_([^_]+)_(.+)\.html$/ 解析文件名，第 3 组 (.+) 贪婪、吃得下下划线，
+# 因此追加 "_周线" 不会让管理器认不出报告（只是名称列多一段后缀）。
+# 日线刻意不加后缀 —— 保持历史报告的文件名逐字不变。
+# W2D（周K→日K）与 W 共用 "周线"：文件名只区分"看的是哪种K线"，
+# 池子用日线还是周线属于方法细节，由报告内的 mode badge 承载。
+_FREQ_FILENAME_SUFFIX = {"W": "周线", "W2D": "周线"}
+
+
+def build_report_filename(today_str, target_code, target_name, frequency=None):
+    """报告文件名。必须始终匹配 Sonetto 的 /^(\\d{8})_([^_]+)_(.+)\\.html$/ ——
+    即第 2 段（代码）不得含下划线，后缀只能加在第 3 段里。"""
+    suffix = _FREQ_FILENAME_SUFFIX.get(frequency)
+    if suffix:
+        return f"{today_str}_{target_code}_{target_name}_{suffix}.html"
+    return f"{today_str}_{target_code}_{target_name}.html"
+
+
+def generate_html_report(matches, target_info, target_code, target_name, output_dir=None, mode_label=None, forecast=None, frequency=None):
     if output_dir is None:
         output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "报告")
     os.makedirs(output_dir, exist_ok=True)
 
     today_str = datetime.date.today().strftime("%Y%m%d")
-    file_name = f"{today_str}_{target_code}_{target_name}.html"
+    file_name = build_report_filename(today_str, target_code, target_name, frequency)
     file_path = os.path.join(output_dir, file_name)
 
     data_json = json.dumps({
@@ -731,6 +801,7 @@ body {{ background: #000; color: #e2e8f0; font-family: 'Segoe UI','Microsoft YaH
 .header h1 {{ font-size: 22px; font-weight: 700; color: #3b82f6; }}
 .header .meta {{ font-size: 13px; color: #94a3b8; }}
 .mode-badge {{ display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.5px; }}
+.freq-badge {{ background: #1c1917; color: #fafafa; border: 1px solid #44403c; margin-right: 6px; }}
 .header .actions {{ display: flex; gap: 10px; }}
 .btn {{ display: flex; align-items: center; gap: 6px; padding: 8px 16px; background: #1a1a1a; border: 1px solid #333; border-radius: 6px; color: #cbd5e1; font-size: 13px; cursor: pointer; transition: all 0.2s; }}
 .btn:hover {{ border-color: #3b82f6; color: #fff; }}
@@ -771,7 +842,7 @@ body {{ background: #000; color: #e2e8f0; font-family: 'Segoe UI','Microsoft YaH
     <div>
         <h1>形态复盘引擎</h1>
         <div class="meta">Target: {target_code} {target_name} | Generated: {datetime.date.today()}</div>
-        {_mode_badge_html(mode_label)}
+        {_freq_badge_html(frequency)}{_mode_badge_html(mode_label)}
     </div>
     <div class="actions">
         <button class="btn btn-green" onclick="exportAllImagesAsZip()" id="zipBtn">📷 存图(ZIP)</button>
