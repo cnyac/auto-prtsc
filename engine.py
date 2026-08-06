@@ -255,6 +255,53 @@ def resample_ohlcv_weekly(target_close, target_dates, target_ohlcv):
     return new_close_arr, new_dates, new_ohlcv
 
 
+def resample_ohlcv_ndays(target_close, target_dates, target_ohlcv, n=3):
+    """把日级目标序列聚合为「N 个交易日一根」的 K 线：
+    open=组内首日开盘, high=组内最高, low=组内最低, close=组内末日收盘,
+    volume/amount=组内求和，日期标签取组内最后一个交易日。
+
+    与周线的关键差别：N 日线没有自然的日历锚点，故**从末端向前**切分，
+    最后一根永远是完整的 N 个交易日，开头不足 N 根的余数直接丢弃。
+    末端形态（匹配最看重的部分）因此不会被残缺 bar 污染，也就不需要
+    「包含未完成 bar」这类开关。丢掉的至多 N-1 天在序列最前端，
+    远在任何匹配窗口之外。
+    """
+    if n < 2:
+        raise ValueError(f"N 日线的 N 不能小于 2，当前值：{n}")
+    total = len(target_dates)
+    if total < n:
+        raise ValueError(f"数据不足以构成 {n} 日K：需要至少 {n} 个交易日，实际 {total} 个")
+
+    offset = total % n          # 前端余数，丢弃
+    new_dates = []
+    new_close, new_open, new_high, new_low, new_volume, new_amount = [], [], [], [], [], []
+    for s in range(offset, total, n):
+        grp = target_dates[s:s + n]
+        bars = [target_ohlcv.get(d, {}) for d in grp]
+        new_dates.append(grp[-1])
+        new_open.append(float(bars[0].get('open', 0)))
+        new_high.append(max(float(b.get('high', 0)) for b in bars))
+        new_low.append(min(float(b.get('low', 0)) for b in bars))
+        new_close.append(float(target_close[s + n - 1]))
+        new_volume.append(sum(float(b.get('volume', 0)) for b in bars))
+        new_amount.append(sum(float(b.get('amount', 0)) for b in bars))
+
+    new_close_arr = np.array(new_close, dtype=float)
+    ma_data = calc_ma_dict(new_close_arr)
+    new_ohlcv = {}
+    for i, d in enumerate(new_dates):
+        entry = {
+            'open': new_open[i], 'close': new_close[i],
+            'high': new_high[i], 'low': new_low[i],
+            'volume': new_volume[i], 'amount': new_amount[i],
+        }
+        for m in [5, 10, 20, 30, 60]:
+            entry[f'ma{m}'] = ma_data[f'ma{m}'][i]
+        new_ohlcv[d] = entry
+
+    return new_close_arr, new_dates, new_ohlcv
+
+
 def drop_incomplete_last_week(target_close, target_dates, target_ohlcv, market):
     """若目标周K序列最后一根所属周尚未走完（本周最后一个交易时段未收盘），
     剔除最后一根。返回 (close, dates, ohlcv, dropped: bool)。
@@ -574,7 +621,7 @@ def _mode_badge_html(mode_label):
 
 # 频率 badge 独立于 mode badge：mode badge 的配色是按整串精确查表的，
 # 把频率拼进 mode_label 会让所有 badge 掉进灰色兜底。
-_FREQ_BADGE_TEXT = {"D": "日线", "W": "周线", "W2D": "周K→日K"}
+_FREQ_BADGE_TEXT = {"D": "日线", "W": "周线", "W2D": "周K→日K", "3D2D": "3日K→日K"}
 
 def _freq_badge_html(frequency):
     text = _FREQ_BADGE_TEXT.get(frequency)
@@ -588,7 +635,8 @@ def _freq_badge_html(frequency):
 # 日线刻意不加后缀 —— 保持历史报告的文件名逐字不变。
 # W2D（周K→日K）与 W 共用 "周线"：文件名只区分"看的是哪种K线"，
 # 池子用日线还是周线属于方法细节，由报告内的 mode badge 承载。
-_FREQ_FILENAME_SUFFIX = {"W": "周线", "W2D": "周线"}
+# 3D2D（3日K→日K）同理只标"3日线"。
+_FREQ_FILENAME_SUFFIX = {"W": "周线", "W2D": "周线", "3D2D": "3日线"}
 
 
 def build_report_filename(today_str, target_code, target_name, frequency=None):

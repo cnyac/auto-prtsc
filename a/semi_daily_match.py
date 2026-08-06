@@ -16,7 +16,7 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from engine import (
     run_pattern_search, generate_html_report, calc_ma_dict,
-    resample_ohlcv_weekly, drop_incomplete_last_week,
+    resample_ohlcv_weekly, resample_ohlcv_ndays, drop_incomplete_last_week,
 )
 
 # ============================================================
@@ -253,7 +253,9 @@ def run_semi_daily_match(xls_path: str,
     执行日内数据形态匹配。
 
     market: "A" / "US" —— 决定走 A 股池子还是美股池子
-    frequency: "D"(日线) / "W"(周线) —— 周线时把 XLS 日线降采样后再匹配
+    frequency: "D"(日线) / "W"(周线) / "3D2D"(3日K→日K库)
+        —— W 时把 XLS 日线降采样为周K并打周线宽表；
+           3D2D 时聚合为 3 日K，池子仍是日线宽表（与 /api/run 同语义）
     use_recency: 近因加权，越靠近末端的 K 线在距离里权重越大（与主力匹配同一实现）
     include_partial_week: 周线模式下是否保留尚未走完的最新一根周K。
         日内 XLS 的末根本身就是当日盘中的未完成 bar，降周线后末周几乎必然残缺，
@@ -261,7 +263,7 @@ def run_semi_daily_match(xls_path: str,
     """
     if market not in MARKET_CONFIG:
         return {"status": "error", "message": f"未知 market: {market}"}
-    if frequency not in ("D", "W"):
+    if frequency not in ("D", "W", "3D2D"):
         frequency = "D"
     cfg = MARKET_CONFIG[market]
 
@@ -308,7 +310,21 @@ def run_semi_daily_match(xls_path: str,
         except Exception as e:
             return {"status": "error", "message": f"周线降采样失败：{str(e)}"}
 
-    # 步骤 2：选用宽表（按 frequency 切到日线 / 周线）
+    elif frequency == "3D2D":
+        # 3日K→日K库：目标聚合成 3 个交易日一根，池子仍是日线宽表。
+        # 从末端向前切分，末根恒含 3 根日K —— 其中最后一根是 XLS 的盘中未完成 bar，
+        # 语义与日线模式一致（日内匹配的意义就在于把当下这根算进去），故不做剔除。
+        try:
+            target_close, target_dates, target_ohlcv = resample_ohlcv_ndays(
+                target_close, target_dates, target_ohlcv, n=3)
+            print(f"  3日K聚合后：{len(target_dates)} 根")
+            if len(target_dates) < max(length_range[0], 2):
+                return {"status": "error",
+                        "message": f"XLS 数据不足以构成 3 日K形态（需要 ≥{length_range[0]} 根，实际 {len(target_dates)} 根）"}
+        except Exception as e:
+            return {"status": "error", "message": f"3日K聚合失败：{str(e)}"}
+
+    # 步骤 2：选用宽表（按 frequency 切到日线 / 周线；3D2D 用日线）
     parquet_path = cfg["weekly_parquet"] if frequency == "W" else cfg["parquet"]
     detail_path = cfg["detail"]
     if not os.path.exists(parquet_path):

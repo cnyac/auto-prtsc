@@ -11,6 +11,13 @@ POOL_FILE = os.path.join(BASE_DIR, "stock_pool.json")
 SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "us", "slices")
 SAVE_PATH = os.path.join(BASE_DIR, "US_Daily_Close_Wide.parquet")
 
+# 宽表/详情只保留 2010 年以后的历史，与 A 股 (a/build.py 同一条 WHERE) 对齐。
+# 切片仍保留全量原始历史，这里只截断派生产物 —— 需要更早的数据时改这个常量重建即可。
+# 动因：美股切片最早到 1972 年，宽表 13712 行 × 915 列，开「均线偏离率」时
+# MA 偏离矩阵与滑窗展开的内存/耗时随行数线性膨胀，^GSPC 这类标的单次匹配要 110s，
+# 撞上 launcher 代理的 120s 超时（launcher.py:109）表现为前端一直转圈后失败。
+HISTORY_START = "2010-01-01"
+
 def build_us_database(save_path):
     """从 yfinance 直接拉取（仅1年历史，兼容旧模式）"""
     import yfinance as yf
@@ -107,7 +114,7 @@ def build_from_universe(pool_path=None, save_path=None, slices_dir=None):
             CAST("low" AS DOUBLE) AS low,
             CAST("volume" AS DOUBLE) AS volume
         FROM read_parquet(['{file_list}'], union_by_name=true)
-        WHERE "date" IS NOT NULL
+        WHERE "date" IS NOT NULL AND CAST("date" AS DATE) >= DATE '{HISTORY_START}'
         ORDER BY symbol, date
     """).df()
 
