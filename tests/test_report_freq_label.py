@@ -39,9 +39,16 @@ class TestReportFilenameFrequency(unittest.TestCase):
         self.assertEqual(build_report_filename("20260803", "000001", "平安银行", "W"), expected)
         self.assertEqual(build_report_filename("20260803", "000001", "平安银行", "W2D"), expected)
 
+    def test_3d2d_gets_its_own_suffix(self):
+        """3日K→日K 标 "3日线"，与周线区分开。"""
+        self.assertEqual(
+            build_report_filename("20260803", "000001", "平安银行", "3D2D"),
+            "20260803_000001_平安银行_3日线.html",
+        )
+
     def test_all_frequencies_stay_parseable_by_sonetto(self):
         """加后缀后 Sonetto 仍须能解析出正确的日期与代码。"""
-        for freq in (None, "D", "W", "W2D"):
+        for freq in (None, "D", "W", "W2D", "3D2D"):
             with self.subTest(frequency=freq):
                 name = build_report_filename("20260803", "000001", "平安银行", freq)
                 m = SONETTO_PATTERN.match(name)

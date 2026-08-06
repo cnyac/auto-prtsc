@@ -13,7 +13,7 @@ from cachetools import LRUCache
 from engine import (
     load_local_market_data, load_ohlcv_detail, get_stock_name,
     load_ohlcv_from_slice, run_pattern_search, generate_html_report, calc_ma_dict,
-    resample_ohlcv_weekly,
+    resample_ohlcv_weekly, resample_ohlcv_ndays,
     drop_incomplete_last_week as _drop_incomplete_last_week,
 )
 from etf_extractor import (
@@ -665,7 +665,7 @@ def create_app(config):
         use_ma     = bool(data.get("use_ma", False))
         use_recency = bool(data.get("use_recency", False))
         frequency  = data.get("frequency", "D")
-        if frequency not in ("D", "W", "W2D"):
+        if frequency not in ("D", "W", "W2D", "3D2D"):
             frequency = "D"
         include_partial_week = bool(data.get("include_partial_week", False))
         include_intraday = bool(data.get("include_intraday", False))
@@ -673,13 +673,19 @@ def create_app(config):
         # 静默忽略而非报错）。默认源与 TDX 库均可用——连续性护栏
         # （_splice_intraday_bar 内）会在库未更新到位时响亮拦下，而不是静默放行。
         include_intraday = include_intraday and config.market == "A"
-        # W2D 强制禁用成交额加权：目标成交量是周总量，与日线宽表窗口的日成交量
-        # 量纲不一致，加权比对无意义。无论请求怎么传都关掉，并响亮告知。
+        # 聚合K线打日线库的模式（W2D / 3D2D）强制禁用成交额加权：目标成交量是
+        # 多日总量，与日线宽表窗口的日成交量量纲不一致，加权比对无意义。
+        # 无论请求怎么传都关掉，并响亮告知。响应字段名沿用 w2d_volume_note
+        # （前端已接住，见 templates/index.html:1470），文案按频率区分。
+        _AGG_TO_DAILY_VOL_NOTE = {
+            "W2D": "周K→日K模式下已自动关闭量价加权（周期量纲不一致）",
+            "3D2D": "3日K→日K模式下已自动关闭量价加权（周期量纲不一致）",
+        }
         w2d_volume_note = None
-        if frequency == "W2D" and use_volume:
+        if use_volume and frequency in _AGG_TO_DAILY_VOL_NOTE:
             use_volume = False
-            w2d_volume_note = "周K→日K模式下已自动关闭量价加权（周期量纲不一致）"
-        # W2D（周K→日K库）：池子固定用日线宽表，与 'D' 相同——只有目标序列降为周K。
+            w2d_volume_note = _AGG_TO_DAILY_VOL_NOTE[frequency]
+        # W2D / 3D2D：池子固定用日线宽表，与 'D' 相同——只有目标序列降为聚合K。
         active_parquet = (src["weekly"]
                           if frequency == "W" and src["weekly"]
                           and os.path.exists(src["weekly"])
@@ -791,7 +797,8 @@ def create_app(config):
                 use_volume = False
 
         # W2D 可能需要在保留 TDX 原生周线历史的同时，用补缺/盘中后的日线重建
-        # 受影响的尾部周，因此先保存此刻的完整日线目标。
+        # 受影响的尾部周，因此先保存此刻的完整日线目标。3D2D 无原生切片，
+        # 恒从这份日线聚合。
         daily_target_close = target_close
         daily_target_dates = target_dates
         daily_target_ohlcv = target_ohlcv
@@ -832,6 +839,15 @@ def create_app(config):
                 if config.market == "A" and not src["is_default"]:
                     # 仅 TDX 源缺原生周K切片时才告警；default 源/美股走 resample 是预期行为，不告警。
                     weekly_source_warning = "周K为日线拼接（通达信周线库未就绪）"
+        elif frequency == "3D2D":
+            # 3D2D（3日K→日K库）：目标序列按 3 个交易日一根聚合，池子仍是日线宽表。
+            # 长度语义同 W2D —— length_range 是「3日K的根数」，滑窗在日线宽表上按同样点数滑动。
+            # 从末端向前切分，末根恒为完整 3 根日K，故不走下面的「未完成周K」剔除分支。
+            try:
+                target_close, target_dates, target_ohlcv = resample_ohlcv_ndays(
+                    target_close, target_dates, target_ohlcv, n=3)
+            except ValueError as e:
+                return jsonify(ErrorMessage.pattern_validation_failed(str(e))), 400
 
         if frequency in ("W", "W2D") and not include_partial_week:
             target_close, target_dates, target_ohlcv, dropped = _drop_incomplete_last_week(

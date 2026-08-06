@@ -130,6 +130,18 @@ For multi-step tasks, state a brief plan:
 - SH/SZ：`sh000001.parquet`、`sz399006.parquet`（前缀小写 + 6 位代码）
 - 国证 CNI：`980018.CNI.parquet`（直接用 ts_code）
 
+⚠ **国证指数在 Tushare 裂成两个命名空间**：10 只只在 `.CNI` 下有行情，6 只
+（980016/980017/980018/980022/980027/980030）只在 `.SZ` 下有，而国证官网两批都认。
+切片文件名**统一用 `.CNI`**——通达信只认这个形式（`tdx_fetchers.to_tdx_code` 含点原样透传），
+改名会让 TDX 管道取不到数。兜底在取数侧：`a/update.py` 的 `_index_ts_codes()` /
+`_index_daily_try()` 对 `.CNI` 先试自己、空了再试 `.SZ`，四个取数点全走它。
+**删掉这条兜底 = 那 6 只静默停更**（2026-07 起冻结一个月才发现），契约见 `tests/test_index_ts_codes.py`。
+
+这 16 只的名称曾全部张冠李戴，已于 2026-08-06 按国证官网权威名修正
+（`scripts/fix_cni_index_names.py`，只改 manifest 的 name，不动行情）；
+`sz980017` 已并入 `980017.CNI` 并删除；22 条无切片的幽灵 manifest 条目已清理且根因已修。
+详见 `docs/数据待办.md` 第 6 条 —— **动指数 manifest / 改指数命名前必读**。
+
 ### 个股切片 schema（13 列）
 `日期, 股票代码, 开盘, 收盘, 最高, 最低, 成交量, 成交额, 振幅, 涨跌幅, 涨跌额, 换手率, symbol`
 
@@ -149,9 +161,15 @@ A股/美股/ETF/TDX 全部管道接入。同一状态文件既存 done 集合供
 
 ### 宽表
 - A 股日线：`a/A_Share_Daily_Close_Wide.parquet` — 由 `a/build.py --from-universe` 从切片重建
-- A 股周线：`a/A_Share_Weekly_Close_Wide.parquet` — `resample('W-FRI').last().ffill().fillna(0)`
+- A 股周线：`a/A_Share_Weekly_Close_Wide.parquet` — `resample('W-FRI').last().ffill().fillna(0)`，
+  由 `a/build.py` 的 `build_weekly_from_daily()` 产出（`--from-universe` 末尾自动跑，或单跑 `--weekly`）。
+  **2026-08-06 前它没有任何构建代码**，是个孤儿产物；日内匹配的周线路径读的就是它
 - 美股：`us/US_Daily_Close_Wide.parquet` + `US_Weekly_Close_Wide.parquet` — `us/build.py` 自动同步
 - 周线宽表只含收盘价，不含 OHLCV
+
+⚠ **宽表与 Detail 都只保留 2010 年以后的历史**（A 股在 `a/build.py` 的 SQL WHERE 里硬编码；美股在 `us/build.py` 的 `HISTORY_START` 常量）。**切片保留全量原始历史，只截断这两个派生产物** —— 要更早的数据就改常量重建，不要去动切片。
+
+美股 2026-08-06 补上这条截断：切片最早到 1972 年，宽表原为 13712 行 × 915 列。滑窗展开（`sliding_window_view`）与 MA 偏离矩阵的内存/耗时随行数线性膨胀，开「均线偏离率」时 `^GSPC` 单次匹配实测 **110s**，撞上 launcher 代理的 **120s 超时**（`launcher.py:109`），前端表现为一直转圈后失败。截断后宽表 4176 行，同一匹配降到 **27.8s**（纯价格 11.8s）。
 
 ### 美股股票池
 - `us/stock_pool_filtered.json`（914 只）：罗素 1000 + 主流 ETF + 大宗商品 + yfinance 原生指数
@@ -165,22 +183,33 @@ TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标
 
 长桥认证**以三件套为准**：`%APPDATA%\Sonetto\.env`（或项目根 `.env`）配 `LONGBRIDGE_APP_KEY/APP_SECRET/ACCESS_TOKEN`，开发者后台生成，Access Token 有效期 3 个月，过期报 401004 后去后台重置再填回。**不要配 OAuth**：本账户主体为长桥新加坡（token `ac=lb_sg`），OAuth 会话在行情后端未开通，全市场返回 500000 internal error（2026-07-12 实测，trace_id=9b9fc8ac33864be48901aa04a69f5e4e）；也不要设 `LONGBRIDGE_REGION=cn`（大陆网关同样 500000），SDK 默认端点 `openapi.longbridge.com` 即可。代码保留 OAuth-first 逻辑（`LONGBRIDGE_OAUTH_CLIENT_ID` 配置时优先），仅供长桥侧修复后启用。
 
-### 周线匹配
-前端「日线/周线」切换 → 请求体 `frequency: 'D'/'W'` → 后端切到 `weekly_parquet_file` + resample 降采样。
+### K线周期（`frequency`）四种模式
+前端「K线周期」单选 → 请求体 `frequency` → 后端选宽表 + 目标序列聚合方式。**长度语义永远是「目标序列的根数」**，滑窗在池子宽表上按同样点数滑动。
+
+| frequency | 目标序列 | 池子宽表 | 说明 |
+|---|---|---|---|
+| `D` | 日K原样 | 日线 | 默认 |
+| `W` | 周K（`resample_ohlcv_weekly`） | **周线** | 唯一用周线宽表的模式 |
+| `W2D` | 周K | 日线 | 周形态去日线库里找 |
+| `3D2D` | 3日K（`resample_ohlcv_ndays(n=3)`） | 日线 | 3日形态去日线库里找 |
+
+⚠ **`W2D` / `3D2D` 强制关闭成交额加权**（`app_base.py` 的 `_AGG_TO_DAILY_VOL_NOTE`）：目标是多日总量，池子窗口是日成交量，量纲不可比。响应字段沿用 `w2d_volume_note`（前端已接住），文案按频率区分。
+
+⚠ **3日K从末端向前切分**（周K靠 `W-FRI` 日历锚点，3日K没有自然锚点）：末根恒为完整 3 根日K，开头不足 3 根的余数丢弃。**这条正是「3日线不需要『包含未完成K』开关」的全部依据** —— 改成从头往后切，末根会残缺，前端那个开关就得补回来。契约钉在 `tests/test_resample_ndays.py`。
 
 ### 日内匹配（`a/semi_daily_match.py`）
-前端「A 股/美股」+ 「日线/周线」切换 → `market`/`frequency` 参数 → `MARKET_CONFIG` 选路径。XLS 列名沿用同花顺中文（`日期/开盘/最高/最低/收盘/成交量/成交额`）。
+前端「A 股/美股」+ 「K线周期」切换 → `market`/`frequency` 参数 → `MARKET_CONFIG` 选路径。XLS 列名沿用同花顺中文（`日期/开盘/最高/最低/收盘/成交量/成交额`）。支持 `D` / `W` / `3D2D`（**不支持 `W2D`**）。
 
-已与主力匹配对齐：`use_recency`（近因加权，同一实现）、`include_partial_week`（周线模式默认剔除残缺末周——XLS 末根是当日盘中未完成 bar，降周线后末周几乎必然残缺）。
+已与主力匹配对齐：`use_recency`（近因加权，同一实现）、`include_partial_week`（周线模式默认剔除残缺末周——XLS 末根是当日盘中未完成 bar，降周线后末周几乎必然残缺）、`3D2D`（同一个 `resample_ohlcv_ndays`）。3D2D 下末根含当日盘中未完成 bar，**刻意不剔除**——日内匹配的意义就在于把当下这根算进去，语义与日线模式一致。
 
 **仍未对齐、且刻意不做的**：成交额加权（日内路径 `volume_matrix=None` 恒不生效，XLS 末根是盘中不完整成交量，与宽表全日量纲不可比，接上就是假精度）。**未做、可后续补的**：类比预测层（传 `forecast_top_n=100` 即可）、W2D、`default`/`tdx` 数据源切换（`MARKET_CONFIG` 目前是硬编码路径）。
 
 ### 报告文件名的频率后缀
-`build_report_filename()`（`engine.py`）是唯一构造点：日线不加后缀（与历史报告逐字一致），`W`/`W2D` 都加 `_周线`。
+`build_report_filename()`（`engine.py`）是唯一构造点：日线不加后缀（与历史报告逐字一致），`W`/`W2D` 都加 `_周线`，`3D2D` 加 `_3日线`。
 
 ⚠ **Sonetto 报告管理器用 `/^(\d{8})_([^_]+)_(.+)\.html$/`（`report-manager/main.js:63`）解析文件名，解析失败的报告不会被收录。** 第 3 组贪婪、吃得下下划线，所以后缀只能加在第 3 段；第 2 段（代码）永远不得含下划线。契约由 `tests/test_report_freq_label.py` 钉死（测试里抄了一份同样的正则，改一边要改两边）。
 
-报告内另有独立的频率 badge（`_freq_badge_html`），区分 日线/周线/周K→日K。**不要把频率拼进 `mode_label`** —— mode badge 的配色是按整串精确查表的，拼接会让所有 badge 掉进灰色兜底。
+报告内另有独立的频率 badge（`_freq_badge_html`），区分 日线/周线/周K→日K/3日K→日K。**不要把频率拼进 `mode_label`** —— mode badge 的配色是按整串精确查表的，拼接会让所有 badge 掉进灰色兜底。
 
 ### mode badge 的职责边界
 `mode_label` **只讲「匹配用了什么方法」**（通道组合 + 近因加权），不再堆数据来源/新鲜度告警——用户明确要求报告正文保持干净。
@@ -205,6 +234,10 @@ TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标
 - `refetch_volume_from_tushare.py` — 用 Tushare 原值重写个股切片的成交量/成交额两列（**只碰这两列，价格原封不动**）。带断点续传，`--limit N` 分段跑；幂等，重跑已一致的标的记 skip
 - `backfill_gap.py` — 定向补齐历史缺口（自行重扫切片定位，不依赖外部清单；只补真实缺失的日期，不覆盖既有行）
 - `clean_nat_rows.py` — 清理 NaT 脏行（写前强制备份 + 逐文件校验）
+
+- `fix_cni_index_names.py` — 按国证官网权威名修正 `*.CNI` 指数 manifest 的 `name`（只改名，不碰行情；每次运行先联网核对内置快照，核对不过拒绝写盘）
+- `fix_null_symbol_rows.py` — 补回切片中 `symbol` 为空的行的标的标签（补标签不删行；修完须重建宽表，NaN 幽灵列才消失）
+- `dedup_index_980017.py` — 一次性：把 `sz980017` 并入 `980017.CNI` 并删除前者（含跨库单位差异的硬校验，已执行完毕）
 
 一次性用途：
 - `check_volume_units.py` — 扫描切片成交量异常

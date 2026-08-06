@@ -469,6 +469,41 @@ INDEX_SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "index_slices")
 INDEX_MANIFEST_PATH = os.path.join(_cfg.QUANT_DATA, "index_slice_manifest.json")
 
 
+def _index_ts_codes(symbol):
+    """指数切片裸名 → 依次尝试的 Tushare ts_code 列表。
+
+    sh000001 → ['000001.SH']；sz399006 → ['399006.SZ']
+    980017.CNI → ['980017.CNI', '980017.SZ']
+
+    ⚠ 国证指数在 Tushare 里裂成两个命名空间：一部分只在 CNI 下有行情
+    （980026/980029/980031/980033/980043/980059/980071/980086/980111/980112），
+    另一部分只在 SZSE 下有（980016/980017/980018/980022/980027/980030），
+    而国证官网两批都认、都是有效的国证代码。切片文件名统一用 `.CNI`
+    —— 通达信那边只认这个形式（`tdx_fetchers.to_tdx_code` 原样透传，
+    改成 sz98xxxx 会让 TDX 管道取不到数），所以只能在取数侧加 `.SZ` 兜底。
+
+    不加这条兜底，后一批会**静默停更**：查 98xxxx.CNI 恒返回空 →
+    每次都记 fail 但没人看 → 2026-07 起冻结整整一个月才被发现。
+    """
+    symbol = str(symbol)
+    if symbol[:2] in ("sh", "sz"):
+        return [f"{symbol[2:]}.{symbol[:2].upper()}"]
+    if symbol.upper().endswith(".CNI"):
+        return [symbol, symbol[:-4] + ".SZ"]
+    return [symbol]
+
+
+def _index_daily_try(pro, symbol, **kwargs):
+    """按 _index_ts_codes 的顺序调 pro.index_daily，返回第一个非空结果。
+    全部为空则返回 None（调用方语义不变：空 == 无数据）。"""
+    df = None
+    for ts_code in _index_ts_codes(symbol):
+        df = pro.index_daily(ts_code=ts_code, **kwargs)
+        if df is not None and not df.empty:
+            return df
+    return df
+
+
 def _fetch_index_snapshot_from_tushare():
     """Tushare Pro 指数日线快照 → {symbol: {open,close,high,low,volume,amount}}
     优先使用rt_idx_k实时接口，回退到index_daily历史接口"""
@@ -533,14 +568,9 @@ def _fetch_index_snapshot_from_tushare():
 
         print(f"  回退到index_daily接口，查询 {len(existing_indices)} 只指数...")
         for symbol in existing_indices:
-            # sh/sz开头: sh000001 → 000001.SH；否则直接用文件名作为ts_code (如 980018.CNI)
-            if symbol[:2] in ("sh", "sz"):
-                ts_code = f"{symbol[2:]}.{symbol[:2].upper()}"
-            else:
-                ts_code = symbol
-
             try:
-                df = pro.index_daily(ts_code=ts_code, trade_date=today_ymd)
+                # ts_code 由 _index_ts_codes 决定（国证 .CNI 会再试 .SZ，见该函数注释）
+                df = _index_daily_try(pro, symbol, trade_date=today_ymd)
                 if df is None or df.empty:
                     continue
 
@@ -622,6 +652,7 @@ def _write_index_snapshot_to_slices(snapshot, state=None):
     today_ymd = datetime.datetime.now().strftime("%Y%m%d")
     today_ts = pd.Timestamp(today_str)
     updated = skipped = 0
+    written = []          # 实际落盘成功的 symbol —— manifest 只认这一份，见下方注释
 
     os.makedirs(INDEX_SLICES_DIR, exist_ok=True)
 
@@ -679,6 +710,7 @@ def _write_index_snapshot_to_slices(snapshot, state=None):
             combined.to_parquet(tmp, engine="pyarrow")
             os.replace(tmp, fp)
             updated += 1
+            written.append(symbol)
             if state is not None:
                 state.mark(symbol, "ok")
         except Exception as e:
@@ -694,7 +726,12 @@ def _write_index_snapshot_to_slices(snapshot, state=None):
     except Exception:
         manifest = {}
     changed = 0
-    for symbol in snapshot:
+    # ⚠ 只遍历 written（真的落盘了的），不是整个 snapshot。
+    # 快照里包含大量库内没有切片的指数（上面走 "无历史切片" 分支 continue 掉了），
+    # 之前这里遍历 snapshot，会给它们凭空造出只有日期、没有 name/code、
+    # 磁盘上也没有对应文件的幽灵条目 —— 库里那 22 条 20260508~20260511 的空壳就是这么来的，
+    # 它们会进搜索下拉，选中后必然报"数据不存在"。详见 docs/数据待办.md 第 6.3 条。
+    for symbol in written:
         if symbol in manifest and manifest[symbol].get("latest_date", "") >= today_ymd:
             continue
         entry = manifest.get(symbol, {"earliest_date": today_ymd})
@@ -810,13 +847,7 @@ def _fetch_single_from_tushare(code, target_date, is_index=False):
         pro = ts.pro_api(TUSHARE_TOKEN)
         date_ymd = target_date.replace("-", "")
         if is_index:
-            if code.startswith("sh"):
-                ts_code = code[2:] + ".SH"
-            elif code.startswith("sz"):
-                ts_code = code[2:] + ".SZ"
-            else:
-                ts_code = code
-            df = pro.index_daily(ts_code=ts_code, start_date=date_ymd, end_date=date_ymd)
+            df = _index_daily_try(pro, code, start_date=date_ymd, end_date=date_ymd)
         else:
             prefix = "SH" if code.startswith(("6", "9")) else "SZ"
             ts_code = f"{code}.{prefix}"
@@ -1044,13 +1075,7 @@ def _fetch_range_from_tushare(code, start_str, end_str, is_index=False):
         pro = ts.pro_api(TUSHARE_TOKEN)
         s, e = start_str.replace("-", ""), end_str.replace("-", "")
         if is_index:
-            if code.startswith("sh"):
-                ts_code = code[2:] + ".SH"
-            elif code.startswith("sz"):
-                ts_code = code[2:] + ".SZ"
-            else:
-                ts_code = code
-            df = pro.index_daily(ts_code=ts_code, start_date=s, end_date=e)
+            df = _index_daily_try(pro, code, start_date=s, end_date=e)
         else:
             prefix = "SH" if code.startswith(("6", "9")) else "SZ"
             df = pro.daily(ts_code=f"{code}.{prefix}", start_date=s, end_date=e)
@@ -1619,12 +1644,9 @@ def catch_up_update(pool_path=None, parquet_path=None, resume=True):
                     st.mark(symbol, "skip", reason="已是最新")
                     continue
                 start_ymd = (pd.Timestamp(latest) + pd.Timedelta(days=1)).strftime("%Y%m%d")
-                if symbol[:2] in ("sh", "sz"):
-                    ts_code = f"{symbol[2:]}.{symbol[:2].upper()}"
-                else:
-                    ts_code = symbol
                 time.sleep(0.12)
-                df_idx = pro.index_daily(ts_code=ts_code, start_date=start_ymd, end_date=target_ymd)
+                # ts_code 由 _index_ts_codes 决定（国证 .CNI 会再试 .SZ，见该函数注释）
+                df_idx = _index_daily_try(pro, symbol, start_date=start_ymd, end_date=target_ymd)
                 if df_idx is None or df_idx.empty:
                     idx_skip += 1
                     # 数据源返回空：可能是节假日，也可能是限频/网络抖动，分不清 → fail 允许续跑重试

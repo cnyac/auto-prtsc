@@ -426,6 +426,10 @@ body>nav,body>main,body>footer{position:relative;z-index:1}
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
         <input type="radio" name="freqToggle" id="freqW2D" value="W2D" onchange="onFreqToggleChange()"> 周K→日K
       </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer"
+             title="3日K→日K：目标按 3 个交易日聚合成一根K线（从最新一根往前切，末根恒为完整 3 天），再拿这串形态去日线库里滑窗比对。">
+        <input type="radio" name="freqToggle" id="freq3D2D" value="3D2D" onchange="onFreqToggleChange()"> 3日K→日K
+      </label>
       <label style="display:none;align-items:center;gap:6px;cursor:pointer" id="partialWeekLabel">
         <input type="checkbox" id="includePartialWeek"> 包含未完成周K
       </label>
@@ -544,6 +548,10 @@ body>nav,body>main,body>footer{position:relative;z-index:1}
       </label>
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
         <input type="radio" name="semiFreqToggle" id="semiFreqW" value="W" onchange="onSemiFreqToggleChange()"> 周线
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer"
+             title="3日K→日K：XLS 按 3 个交易日聚合成一根K线（从最新一根往前切），再拿这串形态去日线库里滑窗比对。末根含当日盘中未完成 bar，与日线模式语义一致。">
+        <input type="radio" name="semiFreqToggle" id="semiFreq3D2D" value="3D2D" onchange="onSemiFreqToggleChange()"> 3日K→日K
       </label>
       <label style="display:none;align-items:center;gap:6px;cursor:pointer" id="semiPartialWeekLabel">
         <input type="checkbox" id="semiIncludePartialWeek"> 包含未完成周K
@@ -1158,17 +1166,19 @@ function onDsToggleChange() {
   updateIntradayToggle();
 }
 
-// K线周期切换：仅周线（W）/ 周K→日K（W2D）时显示「包含未完成周K」开关；
-// W2D 下量价加权量纲不一致（周量 vs 日量），置灰禁用（后端同步强制关闭）。
+// K线周期切换：仅周线（W）/ 周K→日K（W2D）时显示「包含未完成周K」开关
+// （3D2D 从末端向前切分，末根恒为完整 3 天，没有"未完成"这回事）；
+// 聚合K打日线库（W2D / 3D2D）下量价加权量纲不一致（多日量 vs 日量），
+// 置灰禁用（后端同步强制关闭）。
 function onFreqToggleChange() {
   const freq = (document.querySelector('input[name="freqToggle"]:checked') || {value:'D'}).value;
   const label = document.getElementById('partialWeekLabel');
   label.style.display = (freq === 'W' || freq === 'W2D') ? 'flex' : 'none';
   const useVol = document.getElementById('useVolume');
-  const isW2D = freq === 'W2D';
-  useVol.disabled = isW2D;
-  useVol.parentElement.style.opacity = isW2D ? '0.4' : '';
-  useVol.parentElement.style.cursor = isW2D ? 'not-allowed' : 'pointer';
+  const aggToDaily = (freq === 'W2D' || freq === '3D2D');
+  useVol.disabled = aggToDaily;
+  useVol.parentElement.style.opacity = aggToDaily ? '0.4' : '';
+  useVol.parentElement.style.cursor = aggToDaily ? 'not-allowed' : 'pointer';
 }
 
 // ========== 通达信库更新 ==========
@@ -1425,6 +1435,7 @@ async function runMatch() {
     : (document.querySelector('input[name="dsToggle"]:checked') || {value:'default'}).value;
   const includeIntraday = document.getElementById('includeIntraday').checked && matchMarket !== 'US';
   const includePartialWeek = (freq === 'W' || freq === 'W2D') && document.getElementById('includePartialWeek').checked;
+  // 3D2D 走日线库，量价加权已在 onFreqToggleChange 置灰；后端亦强制关闭，此处不额外处理
   appendLog('matchLog', 'matchLogBtn', '发起匹配请求：' + selectedRunCode + ' (' + matchMarket + '股) 长度=' + minLenVal + '–' + maxLenVal + ' 频率=' + freq + ' 数据源=' + (dataSource==='tdx'?'通达信':'现有') + (includeIntraday ? ' 盘中=开' : '') + (includePartialWeek ? ' 未完成周=含' : ''));
   const t0 = Date.now();
   let waitTimer = setInterval(() => {
