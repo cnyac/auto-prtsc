@@ -137,6 +137,17 @@ For multi-step tasks, state a brief plan:
 `_index_daily_try()` 对 `.CNI` 先试自己、空了再试 `.SZ`，四个取数点全走它。
 **删掉这条兜底 = 那 6 只静默停更**（2026-07 起冻结一个月才发现），契约见 `tests/test_index_ts_codes.py`。
 
+⚠ **中证指数同理裂在 `.CSI`**：`sh0008xx`(25) / `sh930xxx`(16) / `sz931800` 这些文件名的真身是
+`000801.CSI` / `930651.CSI` / `931800.CSI`，查 `.SH`/`.SZ` 恒空。**41 只曾静默停更**，其中
+16 只 `sh930xxx` 切片里只剩 1 行而 manifest 谎报 earliest 是 2015~2021（2026-08-13 发现）。
+兜底同样在 `_index_ts_codes()`：对 `sh`/`sz` 追加 `.CSI` 候选。**blanket 而非白名单**，依据是
+两命名空间**结构性不相交**（实测 SSE+SZSE 693 只 vs CSI 8000 只，裸代码交集 0）——
+**交集哪天不为 0 了，这条必须改回白名单**。补历史用 `scripts/thaw_csi_index_slices.py`。
+
+⚠ **整个 CSI 命名空间（8000 只，权益相关约 3800）与 SW 申万（950 只）仍未进库** ——
+`a/crawl_index.py::get_index_list()` 只查 CNI/SSE/SZSE。931008 汽车指数缺失就是这么来的。
+扩池范围待定，见 `docs/数据待办.md` 第 8 条。
+
 这 16 只的名称曾全部张冠李戴，已于 2026-08-06 按国证官网权威名修正
 （`scripts/fix_cni_index_names.py`，只改 manifest 的 name，不动行情）；
 `sz980017` 已并入 `980017.CNI` 并删除；22 条无切片的幽灵 manifest 条目已清理且根因已修。
@@ -236,6 +247,7 @@ TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标
 - `clean_nat_rows.py` — 清理 NaT 脏行（写前强制备份 + 逐文件校验）
 
 - `fix_cni_index_names.py` — 按国证官网权威名修正 `*.CNI` 指数 manifest 的 `name`（只改名，不碰行情；每次运行先联网核对内置快照，核对不过拒绝写盘）
+- `thaw_csi_index_slices.py` — 解冻真身在 `.CSI` 的中证指数切片并补回从未落盘的历史。自动探测「交易所后缀取不到数、但 `.CSI` 取得到」的切片；**重叠日收盘校准闸门 ≤0.5%**，对不上整只拒绝（`sz931800` 就是这么被拦的，差 52.6%）。单次拉全量不分批（分批会撞限频后静默返回残缺历史），任何异常整只放弃
 - `fix_null_symbol_rows.py` — 补回切片中 `symbol` 为空的行的标的标签（补标签不删行；修完须重建宽表，NaN 幽灵列才消失）
 - `dedup_index_980017.py` — 一次性：把 `sz980017` 并入 `980017.CNI` 并删除前者（含跨库单位差异的硬校验，已执行完毕）
 
