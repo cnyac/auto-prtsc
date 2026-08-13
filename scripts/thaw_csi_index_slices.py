@@ -175,7 +175,13 @@ def main():
     ap = argparse.ArgumentParser(description="解冻 CSI 命名空间的中证指数切片并补历史")
     ap.add_argument("--apply", action="store_true", help="实际写盘（默认只报告）")
     ap.add_argument("--only", nargs="*", help="只处理指定 symbol（如 sh930652）")
+    ap.add_argument("--drop-existing", action="store_true",
+                    help="丢弃切片既有行、完全以 CSI 重建（**绕过重叠日校准闸门**，"
+                         "只在人工判定既有行是脏数据后使用；必须配 --only）")
     args = ap.parse_args()
+    if args.drop_existing and not args.only:
+        print("--drop-existing 必须配 --only：它绕过校准闸门，绝不允许对全库生效", file=sys.stderr)
+        return 2
 
     import tushare as ts
     if not TUSHARE_TOKEN:
@@ -204,7 +210,14 @@ def main():
             failed.append(symbol)
             continue
 
+        if args.drop_existing:
+            # 人工已判定既有行是脏数据（如 sz931800 那唯一一行与 CSI 差 52.6%）。
+            # 丢弃后无重叠日可校准，故这条路径**必须**由人指名，不能自动触发。
+            print(f"    ⚠ --drop-existing：丢弃既有 {len(existing)} 行，完全以 {ts_code} 重建（跳过校准）")
+            existing = existing.iloc[0:0]
         ok, n_overlap, max_dev = calibrate(existing, fetched)
+        if args.drop_existing:
+            ok, n_overlap, max_dev = True, 0, 0.0
         if not ok:
             print(f"    ✗ 校准闸门拒绝：重叠 {n_overlap} 日，收盘最大偏差 {max_dev:.4f}% "
                   f"(阈值 {CLOSE_TOL_PCT}%) —— 两边不是同一条序列，不合并")
