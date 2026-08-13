@@ -15,6 +15,7 @@ from engine import (
     load_ohlcv_from_slice, run_pattern_search, generate_html_report, calc_ma_dict,
     resample_ohlcv_weekly, resample_ohlcv_ndays,
     drop_incomplete_last_week as _drop_incomplete_last_week,
+    drop_incomplete_last_ndays as _drop_incomplete_last_ndays,
 )
 from etf_extractor import (
     search_a_share_etfs, fetch_a_share_etf_constituents,
@@ -840,14 +841,23 @@ def create_app(config):
                     # 仅 TDX 源缺原生周K切片时才告警；default 源/美股走 resample 是预期行为，不告警。
                     weekly_source_warning = "周K为日线拼接（通达信周线库未就绪）"
         elif frequency == "3D2D":
-            # 3D2D（3日K→日K库）：目标序列按 3 个交易日一根聚合，池子仍是日线宽表。
+            # 3D2D（3日K→日K库）：目标序列按同花顺口径聚合成 3 日K，池子仍是日线宽表。
             # 长度语义同 W2D —— length_range 是「3日K的根数」，滑窗在日线宽表上按同样点数滑动。
-            # 从末端向前切分，末根恒为完整 3 根日K，故不走下面的「未完成周K」剔除分支。
+            # 末根按同花顺口径经常是残的（今天多半不是该组收官日），故与周线一样
+            # 走「包含未完成K」开关，见下方分支。
             try:
-                target_close, target_dates, target_ohlcv = resample_ohlcv_ndays(
+                target_close, target_dates, target_ohlcv, nday_sizes = resample_ohlcv_ndays(
                     target_close, target_dates, target_ohlcv, n=3)
             except ValueError as e:
                 return jsonify(ErrorMessage.pattern_validation_failed(str(e))), 400
+            if not include_partial_week:
+                target_close, target_dates, target_ohlcv, dropped_days = _drop_incomplete_last_ndays(
+                    target_close, target_dates, target_ohlcv, nday_sizes, n=3)
+                if dropped_days:
+                    partial_week_note = f"已剔除未完成的最新一根3日K（当时仅走完 {dropped_days} 个交易日）"
+            elif nday_sizes and nday_sizes[-1] < 3:
+                partial_week_note = (f"已保留未完成的最新一根3日K"
+                                     f"（当前仅走完 {nday_sizes[-1]} 个交易日，之后还会变化）")
 
         if frequency in ("W", "W2D") and not include_partial_week:
             target_close, target_dates, target_ohlcv, dropped = _drop_incomplete_last_week(

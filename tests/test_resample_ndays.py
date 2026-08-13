@@ -1,9 +1,14 @@
 # -*- coding: utf-8 -*-
-"""3日K聚合（resample_ohlcv_ndays）的承重契约。
+"""3日K聚合（resample_ohlcv_ndays）的承重契约 —— 同花顺口径。
 
-与周线的关键差别：N 日线没有日历锚点，故**从末端向前**切分。
-末根恒为完整 N 根日K —— 这条正是「不需要『包含未完成K』开关」的全部依据，
-一旦改成从头往后切，末根会残缺，前端那个开关就必须补回来。
+规则是 2026-08-13 用中际旭创 300308 的同花顺 3 日线导出反推出来的
+（1110 根标签逐根命中）。**改动这里之前先想清楚：老板看的是同花顺的图，
+口径一旦漂移，报告和他手上的 K 线就对不上了。**
+
+三条最容易被"顺手简化"掉、掉了就出错的：
+  1. 按自然年重新起算 —— 跨年不合并
+  2. 锚点是**标的自己**在该年的首个交易日，不是市场日历
+  3. 每年末根吃余数（可能 1~2 天），这是同花顺自己的口径，不是 bug
 """
 import os
 import sys
@@ -13,73 +18,96 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from engine import resample_ohlcv_ndays
+from engine import resample_ohlcv_ndays, drop_incomplete_last_ndays
 
 
-def _mk(n_days, start=1):
-    """造 n_days 根日K：第 i 天 close=i，high=i+0.5，low=i-0.5，量额=i。"""
-    dates = [f"2020-{1 + (i // 28):02d}-{1 + (i % 28):02d}" for i in range(n_days)]
-    close = np.arange(start, start + n_days, dtype=float)
+def _mk(dates, start=1.0):
+    """按给定日期列表造 (close, dates, ohlcv)：第 i 天 close=start+i。"""
+    close = np.arange(start, start + len(dates), dtype=float)
     ohlcv = {d: {"open": c - 0.2, "close": c, "high": c + 0.5, "low": c - 0.5,
                  "volume": c, "amount": c * 10}
              for d, c in zip(dates, close)}
-    return close, dates, ohlcv
+    return close, list(dates), ohlcv
 
 
-class TestResampleNDays(unittest.TestCase):
+class TestResampleNDaysTHS(unittest.TestCase):
 
-    def test_groups_are_anchored_at_the_end(self):
-        """11 天按 3 天一组 → 3 根，丢的是最前面 2 天，不是最后 2 天。"""
-        close, dates, ohlcv = _mk(11)
-        c, d, o = resample_ohlcv_ndays(close, dates, ohlcv, n=3)
-        self.assertEqual(len(c), 3)
-        # 末根末日必须是原序列最后一天
-        self.assertEqual(d[-1], dates[-1])
-        # 首根末日是第 5 个索引（丢弃 dates[0:2]）
-        self.assertEqual(d[0], dates[4])
+    def test_label_is_last_day_of_group(self):
+        dates = [f"2024-01-{d:02d}" for d in range(1, 10)]     # 9 天 → 3 根
+        c, d, o, sizes = resample_ohlcv_ndays(*_mk(dates), n=3)
+        self.assertEqual(d, ["2024-01-03", "2024-01-06", "2024-01-09"])
+        self.assertEqual(sizes, [3, 3, 3])
 
-    def test_exact_multiple_drops_nothing(self):
-        close, dates, ohlcv = _mk(9)
-        c, d, o = resample_ohlcv_ndays(close, dates, ohlcv, n=3)
-        self.assertEqual(len(c), 3)
-        self.assertEqual(d, [dates[2], dates[5], dates[8]])
+    def test_year_boundary_resets_the_grouping(self):
+        """跨年必须断开：2024 剩 2 天单独成根，2025 从头重新数。"""
+        dates = ["2024-12-30", "2024-12-31", "2025-01-02", "2025-01-03", "2025-01-06"]
+        c, d, o, sizes = resample_ohlcv_ndays(*_mk(dates), n=3)
+        self.assertEqual(d, ["2024-12-31", "2025-01-06"])
+        self.assertEqual(sizes, [2, 3])          # 年末残根 2 天，新年整根 3 天
+
+    def test_year_end_remainder_is_kept_not_dropped(self):
+        """每年末根吃余数是同花顺口径，必须保留（不是"未完成"）。"""
+        dates = ["2023-01-03", "2023-01-04", "2023-01-05", "2023-12-29",
+                 "2024-01-02", "2024-01-03", "2024-01-04"]
+        c, d, o, sizes = resample_ohlcv_ndays(*_mk(dates), n=3)
+        self.assertEqual(d, ["2023-01-05", "2023-12-29", "2024-01-04"])
+        self.assertEqual(sizes, [3, 1, 3])
+
+    def test_anchor_is_first_available_day_not_market_calendar(self):
+        """锚点是序列自己的首日：从 01-15 开始的序列，首根就是它自己的前 3 根，
+        而不是按市场年初对齐后的某个偏移。"""
+        dates = ["2024-01-15", "2024-01-16", "2024-01-17", "2024-01-18"]
+        c, d, o, sizes = resample_ohlcv_ndays(*_mk(dates), n=3)
+        self.assertEqual(d, ["2024-01-17", "2024-01-18"])
+        self.assertEqual(sizes, [3, 1])
 
     def test_ohlc_is_a_real_aggregation(self):
-        """open=组内首日开盘, high=max, low=min, close=末日收盘, 量额=求和。"""
-        close, dates, ohlcv = _mk(6)          # close = 1..6
-        c, d, o = resample_ohlcv_ndays(close, dates, ohlcv, n=3)
-        first = o[d[0]]                        # 覆盖 close 1,2,3
-        self.assertAlmostEqual(first["open"], 0.8)      # 第1天 open = 1-0.2
-        self.assertAlmostEqual(first["high"], 3.5)      # max(1.5,2.5,3.5)
-        self.assertAlmostEqual(first["low"], 0.5)       # min(0.5,1.5,2.5)
-        self.assertAlmostEqual(first["close"], 3.0)     # 末日收盘
-        self.assertAlmostEqual(first["volume"], 6.0)    # 1+2+3
-        self.assertAlmostEqual(first["amount"], 60.0)   # 10+20+30
+        dates = ["2024-01-01", "2024-01-02", "2024-01-03"]
+        c, d, o, sizes = resample_ohlcv_ndays(*_mk(dates), n=3)   # close = 1,2,3
+        bar = o["2024-01-03"]
+        self.assertAlmostEqual(bar["open"], 0.8)       # 首日开盘
+        self.assertAlmostEqual(bar["high"], 3.5)       # 组内最高
+        self.assertAlmostEqual(bar["low"], 0.5)        # 组内最低
+        self.assertAlmostEqual(bar["close"], 3.0)      # 末日收盘
+        self.assertAlmostEqual(bar["volume"], 6.0)     # 求和
+        self.assertAlmostEqual(bar["amount"], 60.0)
         self.assertAlmostEqual(c[0], 3.0)
 
-    def test_close_array_matches_ohlcv_close(self):
-        close, dates, ohlcv = _mk(20)
-        c, d, o = resample_ohlcv_ndays(close, dates, ohlcv, n=3)
-        for i, day in enumerate(d):
-            self.assertAlmostEqual(c[i], o[day]["close"])
-
-    def test_ma_is_recomputed_on_the_aggregated_series(self):
-        """MA 必须在聚合后的序列上重算，而不是沿用日线 MA。"""
-        close, dates, ohlcv = _mk(30)
-        c, d, o = resample_ohlcv_ndays(close, dates, ohlcv, n=3)
-        # close 序列为等差 3,6,9,... → 5 根的均线 = 中间那根
+    def test_ma_recomputed_on_aggregated_series(self):
+        dates = [f"2024-{1 + i // 28:02d}-{1 + i % 28:02d}" for i in range(30)]
+        c, d, o, sizes = resample_ohlcv_ndays(*_mk(dates), n=3)
         self.assertAlmostEqual(o[d[4]]["ma5"], float(np.mean(c[:5])), places=3)
-        self.assertIsNone(o[d[0]]["ma5"])   # 不足 5 根时为 None
+        self.assertIsNone(o[d[0]]["ma5"])
 
-    def test_too_short_series_is_a_loud_error(self):
-        close, dates, ohlcv = _mk(2)
+    def test_empty_and_bad_n_are_loud(self):
         with self.assertRaises(ValueError):
-            resample_ohlcv_ndays(close, dates, ohlcv, n=3)
+            resample_ohlcv_ndays(np.array([]), [], {}, n=3)
+        with self.assertRaises(ValueError):
+            resample_ohlcv_ndays(*_mk(["2024-01-01"] * 1), n=1)
 
-    def test_n_below_two_is_rejected(self):
-        close, dates, ohlcv = _mk(10)
-        with self.assertRaises(ValueError):
-            resample_ohlcv_ndays(close, dates, ohlcv, n=1)
+
+class TestDropIncompleteLastNDays(unittest.TestCase):
+
+    def test_drops_only_when_last_bar_is_short(self):
+        c, d, o = _mk(["2024-01-03", "2024-01-06", "2024-01-08"])
+        c2, d2, o2, dropped = drop_incomplete_last_ndays(c, d, o, [3, 3, 2], n=3)
+        self.assertEqual(dropped, 2)
+        self.assertEqual(d2, ["2024-01-03", "2024-01-06"])
+        self.assertNotIn("2024-01-08", o2)
+        self.assertEqual(len(c2), 2)
+
+    def test_complete_last_bar_is_untouched(self):
+        c, d, o = _mk(["2024-01-03", "2024-01-06", "2024-01-09"])
+        c2, d2, o2, dropped = drop_incomplete_last_ndays(c, d, o, [3, 3, 3], n=3)
+        self.assertEqual(dropped, 0)
+        self.assertEqual(d2, d)
+
+    def test_never_empties_the_series(self):
+        """只剩一根且是残根时不剔除 —— 剔了就没数据可匹配了。"""
+        c, d, o = _mk(["2024-01-02"])
+        c2, d2, o2, dropped = drop_incomplete_last_ndays(c, d, o, [1], n=3)
+        self.assertEqual(dropped, 0)
+        self.assertEqual(len(d2), 1)
 
 
 if __name__ == "__main__":

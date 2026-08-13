@@ -256,33 +256,49 @@ def resample_ohlcv_weekly(target_close, target_dates, target_ohlcv):
 
 
 def resample_ohlcv_ndays(target_close, target_dates, target_ohlcv, n=3):
-    """把日级目标序列聚合为「N 个交易日一根」的 K 线：
-    open=组内首日开盘, high=组内最高, low=组内最低, close=组内末日收盘,
-    volume/amount=组内求和，日期标签取组内最后一个交易日。
+    """按**同花顺口径**把日级目标序列聚合为「N 个交易日一根」的 K 线。
 
-    与周线的关键差别：N 日线没有自然的日历锚点，故**从末端向前**切分，
-    最后一根永远是完整的 N 个交易日，开头不足 N 根的余数直接丢弃。
-    末端形态（匹配最看重的部分）因此不会被残缺 bar 污染，也就不需要
-    「包含未完成 bar」这类开关。丢掉的至多 N-1 天在序列最前端，
-    远在任何匹配窗口之外。
+    规则（2026-08-13 用中际旭创 300308 的同花顺 3 日线导出实测反推，
+    1110 根标签逐根命中，聚合值逐列吻合）：
+
+    1. **按自然年重新起算** —— 每年从该标的**自己**在该年的第一个交易日开始数。
+       锚点是标的自己的交易日，不是市场日历：300308 于 2012-04-10 上市，是市场当年
+       第 62 个交易日；若按市场日历锚定首根应标 04-11，而同花顺标的是 04-12，
+       即它自己的第 1~3 根。停牌股因此与别的标的错开，这是符合同花顺口径的。
+    2. 年内每 N 个交易日聚成一根，**标签取组内最后一个交易日**。
+    3. **每年最后一根吃余数**，可能只含 1~N-1 天；跨年不合并。
+       （300308 十五年里有十年的年末根是残的，这是同花顺自己的口径，忠实复刻。）
+    4. open=组内首日开盘, high=max, low=min, close=末日收盘, volume/amount=求和。
+
+    返回 (close, dates, ohlcv, sizes)，`sizes[i]` 为第 i 根实际包含的交易日数。
+    末根 `sizes[-1] < n` 表示它还没走完（今天不是该组的收官日），
+    去留由调用方按「包含未完成K」开关决定 —— 见 drop_incomplete_last_ndays()。
     """
     if n < 2:
         raise ValueError(f"N 日线的 N 不能小于 2，当前值：{n}")
-    total = len(target_dates)
-    if total < n:
-        raise ValueError(f"数据不足以构成 {n} 日K：需要至少 {n} 个交易日，实际 {total} 个")
+    if not target_dates:
+        raise ValueError(f"数据为空，无法构成 {n} 日K")
 
-    offset = total % n          # 前端余数，丢弃
-    new_dates = []
+    # 按年切段 + 段内每 n 个一组；年一换就强制起新组
+    groups, cur_year = [], None
+    for i, d in enumerate(target_dates):
+        y = str(d)[:4]
+        if y != cur_year or len(groups[-1]) == n:
+            groups.append([])
+            cur_year = y
+        groups[-1].append(i)
+
+    new_dates, sizes = [], []
     new_close, new_open, new_high, new_low, new_volume, new_amount = [], [], [], [], [], []
-    for s in range(offset, total, n):
-        grp = target_dates[s:s + n]
+    for g in groups:
+        grp = [target_dates[i] for i in g]
         bars = [target_ohlcv.get(d, {}) for d in grp]
         new_dates.append(grp[-1])
+        sizes.append(len(g))
         new_open.append(float(bars[0].get('open', 0)))
         new_high.append(max(float(b.get('high', 0)) for b in bars))
         new_low.append(min(float(b.get('low', 0)) for b in bars))
-        new_close.append(float(target_close[s + n - 1]))
+        new_close.append(float(target_close[g[-1]]))
         new_volume.append(sum(float(b.get('volume', 0)) for b in bars))
         new_amount.append(sum(float(b.get('amount', 0)) for b in bars))
 
@@ -299,7 +315,21 @@ def resample_ohlcv_ndays(target_close, target_dates, target_ohlcv, n=3):
             entry[f'ma{m}'] = ma_data[f'ma{m}'][i]
         new_ohlcv[d] = entry
 
-    return new_close_arr, new_dates, new_ohlcv
+    return new_close_arr, new_dates, new_ohlcv, sizes
+
+
+def drop_incomplete_last_ndays(target_close, target_dates, target_ohlcv, sizes, n=3):
+    """若 N 日K 序列末根不足 n 个交易日（尚未走完），剔除之。
+    返回 (close, dates, ohlcv, dropped_days)，dropped_days=0 表示末根本来就是完整的。
+
+    只看末根：历史里每年末那根残根是同花顺的既定口径，照留不动。
+    """
+    if not sizes or sizes[-1] >= n or len(sizes) < 2:
+        return target_close, target_dates, target_ohlcv, 0
+    dropped = sizes[-1]
+    kept_dates = list(target_dates[:-1])
+    kept_ohlcv = {d: target_ohlcv[d] for d in kept_dates if d in target_ohlcv}
+    return np.asarray(target_close)[:-1], kept_dates, kept_ohlcv, dropped
 
 
 def drop_incomplete_last_week(target_close, target_dates, target_ohlcv, market):

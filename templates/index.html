@@ -431,7 +431,7 @@ body>nav,body>main,body>footer{position:relative;z-index:1}
         <input type="radio" name="freqToggle" id="freq3D2D" value="3D2D" onchange="onFreqToggleChange()"> 3日K→日K
       </label>
       <label style="display:none;align-items:center;gap:6px;cursor:pointer" id="partialWeekLabel">
-        <input type="checkbox" id="includePartialWeek"> 包含未完成周K
+        <input type="checkbox" id="includePartialWeek"> <span id="partialWeekText">包含未完成周K</span>
       </label>
     </div>
     <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px;font-size:14px;flex-wrap:wrap">
@@ -554,7 +554,7 @@ body>nav,body>main,body>footer{position:relative;z-index:1}
         <input type="radio" name="semiFreqToggle" id="semiFreq3D2D" value="3D2D" onchange="onSemiFreqToggleChange()"> 3日K→日K
       </label>
       <label style="display:none;align-items:center;gap:6px;cursor:pointer" id="semiPartialWeekLabel">
-        <input type="checkbox" id="semiIncludePartialWeek"> 包含未完成周K
+        <input type="checkbox" id="semiIncludePartialWeek"> <span id="semiPartialWeekText">包含未完成周K</span>
       </label>
     </div>
     <div class="flex items-center gap-4">
@@ -1166,14 +1166,18 @@ function onDsToggleChange() {
   updateIntradayToggle();
 }
 
-// K线周期切换：仅周线（W）/ 周K→日K（W2D）时显示「包含未完成周K」开关
-// （3D2D 从末端向前切分，末根恒为完整 3 天，没有"未完成"这回事）；
+// K线周期切换：周线（W）/ 周K→日K（W2D）/ 3日K→日K（3D2D）都要显示「包含未完成K」开关
+// —— 3D2D 按同花顺口径（每年从年内首个交易日起每3根一组）末根经常是残的，
+// 三天里有两天今天都不是收官日，所以这个开关对它同样必需。
 // 聚合K打日线库（W2D / 3D2D）下量价加权量纲不一致（多日量 vs 日量），
 // 置灰禁用（后端同步强制关闭）。
 function onFreqToggleChange() {
   const freq = (document.querySelector('input[name="freqToggle"]:checked') || {value:'D'}).value;
   const label = document.getElementById('partialWeekLabel');
-  label.style.display = (freq === 'W' || freq === 'W2D') ? 'flex' : 'none';
+  const needsPartial = (freq === 'W' || freq === 'W2D' || freq === '3D2D');
+  label.style.display = needsPartial ? 'flex' : 'none';
+  document.getElementById('partialWeekText').textContent =
+    (freq === '3D2D') ? '包含未完成3日K' : '包含未完成周K';
   const useVol = document.getElementById('useVolume');
   const aggToDaily = (freq === 'W2D' || freq === '3D2D');
   useVol.disabled = aggToDaily;
@@ -1434,7 +1438,7 @@ async function runMatch() {
     ? (matchMarket === 'US' ? 'default' : 'tdx')
     : (document.querySelector('input[name="dsToggle"]:checked') || {value:'default'}).value;
   const includeIntraday = document.getElementById('includeIntraday').checked && matchMarket !== 'US';
-  const includePartialWeek = (freq === 'W' || freq === 'W2D') && document.getElementById('includePartialWeek').checked;
+  const includePartialWeek = (freq === 'W' || freq === 'W2D' || freq === '3D2D') && document.getElementById('includePartialWeek').checked;
   // 3D2D 走日线库，量价加权已在 onFreqToggleChange 置灰；后端亦强制关闭，此处不额外处理
   appendLog('matchLog', 'matchLogBtn', '发起匹配请求：' + selectedRunCode + ' (' + matchMarket + '股) 长度=' + minLenVal + '–' + maxLenVal + ' 频率=' + freq + ' 数据源=' + (dataSource==='tdx'?'通达信':'现有') + (includeIntraday ? ' 盘中=开' : '') + (includePartialWeek ? ' 未完成周=含' : ''));
   const t0 = Date.now();
@@ -1799,11 +1803,16 @@ function setSemiMarket(m, btn) {
   }
 }
 
-// 日内 K线周期切换：仅周线时显示「包含未完成周K」开关。
-// XLS 末根本身是当日盘中的未完成 bar，降周线后末周几乎必然残缺，故默认剔除。
+// 日内 K线周期切换：周线与 3日K→日K 都要显示「包含未完成K」开关。
+// XLS 末根本身是当日盘中的未完成 bar，降周线后末周几乎必然残缺；3日K 按同花顺口径
+// 末根也经常没走完，两者都默认剔除。
+// 上传表格本身是日线还是3日线/周线由后端从日期列自动识别，用户无需声明。
 function onSemiFreqToggleChange() {
   const freq = (document.querySelector('input[name="semiFreqToggle"]:checked') || {value:'D'}).value;
-  document.getElementById('semiPartialWeekLabel').style.display = (freq === 'W') ? 'flex' : 'none';
+  const needsPartial = (freq === 'W' || freq === '3D2D');
+  document.getElementById('semiPartialWeekLabel').style.display = needsPartial ? 'flex' : 'none';
+  document.getElementById('semiPartialWeekText').textContent =
+    (freq === '3D2D') ? '包含未完成3日K' : '包含未完成周K';
 }
 
 async function runSemiDailyMatch() {
@@ -1816,7 +1825,7 @@ async function runSemiDailyMatch() {
   const useMa = document.getElementById('semiMa').checked;
   const useRecency = document.getElementById('semiRecency').checked;
   const semiFreq = (document.querySelector('input[name="semiFreqToggle"]:checked') || {value:'D'}).value;
-  const semiIncludePartialWeek = (semiFreq === 'W') && document.getElementById('semiIncludePartialWeek').checked;
+  const semiIncludePartialWeek = (semiFreq === 'W' || semiFreq === '3D2D') && document.getElementById('semiIncludePartialWeek').checked;
 
   const resultDiv = document.getElementById('semiResult');
   const msg = document.getElementById('semiMsg');

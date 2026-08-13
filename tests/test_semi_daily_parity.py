@@ -90,5 +90,66 @@ class TestSemiDailyForwarding(unittest.TestCase):
         self.assertEqual(gen.call_args.kwargs.get("frequency"), "W")
 
 
+class TestUploadedTableFrequency(unittest.TestCase):
+    """上传的表格自己是什么周期，界面上分不出来，只能从日期列反推。
+
+    没有这层识别，拿一份同花顺 3 日线导出去跑 3D2D，会被再聚合一次变成 9 日线 ——
+    静默出错，报告照出，没人看得出来。
+    """
+
+    def _run_with(self, dates, **kwargs):
+        from a import semi_daily_match as sdm
+
+        close, dates, ohlcv = _mk(dates)
+        captured = {}
+
+        def fake_search(*a, **kw):
+            captured.update(kw)
+            return [{"code": "000002", "score": 90}], {"dates": kw.get("target_dates")}
+
+        with patch.object(sdm, "parse_tonghuashun_xls", return_value=(close, dates, ohlcv)), \
+             patch.object(sdm, "generate_html_report", return_value="r.html"), \
+             patch.object(sdm, "run_pattern_search", side_effect=fake_search), \
+             patch("engine.load_ohlcv_detail", return_value={}), \
+             patch.object(os.path, "exists", return_value=True), \
+             patch.object(os, "makedirs"):
+            result = sdm.run_semi_daily_match(
+                xls_path="dummy.xls", target_code="000001", **kwargs)
+        return result, captured
+
+    @staticmethod
+    def _sessions(n, step=1):
+        """取真实 XSHG 交易日，每 step 个取一个（step=3 即模拟同花顺 3 日线导出）。"""
+        import exchange_calendars as ec
+        cal = ec.get_calendar("XSHG")
+        s = [d.strftime("%Y-%m-%d")
+             for d in cal.sessions_in_range("2024-01-01", "2025-12-31")]
+        return s[::step][-n:]
+
+    def test_detect_daily_vs_3day(self):
+        from a.semi_daily_match import detect_xls_frequency
+        self.assertEqual(detect_xls_frequency(self._sessions(120, 1)), "D")
+        self.assertEqual(detect_xls_frequency(self._sessions(60, 3)), "3D")
+
+    def test_3day_table_is_not_re_aggregated(self):
+        """表格已是 3 日线 → 直接用，根数不变（再聚合一次就会掉到约 1/3）。"""
+        dates = self._sessions(60, 3)
+        _, captured = self._run_with(dates, frequency="3D2D", include_partial_week=True)
+        self.assertEqual(len(captured["target_dates"]), len(dates))
+
+    def test_daily_table_is_aggregated_for_3d2d(self):
+        """表格是日线 → 必须聚合，根数约降到 1/3。"""
+        dates = self._sessions(120, 1)
+        _, captured = self._run_with(dates, frequency="3D2D", include_partial_week=True)
+        self.assertLess(len(captured["target_dates"]), len(dates) // 2)
+
+    def test_mismatched_period_is_rejected_loudly(self):
+        """3 日线的表配「日线」→ 必须响亮拒绝，不能静默当日线用。"""
+        dates = self._sessions(60, 3)
+        result, _ = self._run_with(dates, frequency="D")
+        self.assertEqual(result["status"], "error")
+        self.assertIn("3日线", result["message"])
+
+
 if __name__ == "__main__":
     unittest.main()

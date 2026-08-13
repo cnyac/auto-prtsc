@@ -16,7 +16,8 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from engine import (
     run_pattern_search, generate_html_report, calc_ma_dict,
-    resample_ohlcv_weekly, resample_ohlcv_ndays, drop_incomplete_last_week,
+    resample_ohlcv_weekly, resample_ohlcv_ndays,
+    drop_incomplete_last_week, drop_incomplete_last_ndays,
 )
 
 # ============================================================
@@ -134,7 +135,10 @@ def parse_tonghuashun_xls(xls_path: str, volume_unit_factor: int = 100) -> tuple
             return val
 
     # 对可能是数字的列进行清洗
-    numeric_cols = ['总手', '成交量', '成交额', '开盘', '收盘', '最高', '最低', 'amount']
+    # 注意「金额」必须在列——下面 col_map 把「金额」也映射成 amount，漏掉它就会
+    # 在 float('42,767') 处炸掉。同花顺的日线导出没有金额列，所以这个缺陷一直没暴露，
+    # 直到 2026-08-13 喂进一份带金额列的 3 日线导出才发现。
+    numeric_cols = ['总手', '成交量', '成交额', '金额', '开盘', '收盘', '最高', '最低', 'amount']
     for col in df.columns:
         if any(cn in col for cn in numeric_cols):
             df[col] = df[col].apply(clean_numeric)
@@ -232,6 +236,63 @@ def parse_tonghuashun_xls(xls_path: str, volume_unit_factor: int = 100) -> tuple
     return target_close, target_dates, target_ohlcv
 
 
+def detect_xls_frequency(target_dates, market="A"):
+    """从 XLS 自带的日期列反推**这份表格本身**是什么周期的 K 线。
+
+    返回 'D'（日线）/ '3D'（3日线）/ 'W'（周线）/ None（判不出）。
+
+    判据是相邻两行之间隔了几个**交易日**（用交易所日历数，不是自然日），取中位数
+    抗噪（年末残根、停牌、长假都只影响个别行）。实测：同花顺 3 日线导出 1110 行里
+    1095 行间隔恰为 3；各份日线导出恒为 1。
+
+    存在的意义：用户上传的表格既可能是日线也可能是 3 日线/周线，界面上分不出来，
+    盲目再聚合一次会把 3 日线变成 9 日线。有了它就能"表格已经是目标周期就直接用"。
+    """
+    if not target_dates or len(target_dates) < 5:
+        return None
+    # 只取尾部若干根来判：一来我们关心的就是"当前"周期，二来老导出可能从 2005 年起，
+    # 而 exchange_calendars 的 XSHG 日历只到 2006-08-14，整段传进去会 DateOutOfBounds。
+    tail = list(target_dates)[-60:]
+    try:
+        import exchange_calendars as ec
+        cal = ec.get_calendar("XSHG" if market == "A" else "XNYS")
+        lo = max(str(tail[0]), cal.first_session.strftime("%Y-%m-%d"))
+        hi = min(str(tail[-1]), cal.last_session.strftime("%Y-%m-%d"))
+        if lo > hi:
+            return None
+        sess = [d.strftime("%Y-%m-%d") for d in cal.sessions_in_range(lo, hi)]
+    except Exception:
+        return None
+    target_dates = tail
+    pos = {d: i for i, d in enumerate(sess)}
+    idx = [pos[d] for d in target_dates if d in pos]
+    if len(idx) < 5:
+        return None
+    gaps = sorted(b - a for a, b in zip(idx, idx[1:]))
+    med = gaps[len(gaps) // 2]
+    if med == 1:
+        return "D"
+    if med == 3:
+        return "3D"
+    if med in (4, 5, 6):
+        return "W"
+    return None
+
+
+def _last_ndays_bar_size(target_dates, market="A", n=3):
+    """表格本身已是 N 日K 时，用日历数出末根实际走完了几个交易日。
+    数不出来时返回 n（当作完整，不擅自剔除用户的数据）。"""
+    if len(target_dates) < 2:
+        return n
+    try:
+        import exchange_calendars as ec
+        cal = ec.get_calendar("XSHG" if market == "A" else "XNYS")
+        span = cal.sessions_in_range(target_dates[-2], target_dates[-1])
+        return max(1, len(span) - 1)      # 不含上一根的收官日
+    except Exception:
+        return n
+
+
 def _resample_weekly(target_close, target_dates, target_ohlcv):
     """把日级目标序列降采样到周线：真聚合（open=当周首日开盘/high=max/low=min/
     close=末日收盘/量额=sum），日期标签=当周最后一个交易日（非自然周五）。
@@ -281,14 +342,29 @@ def run_semi_daily_match(xls_path: str,
     except Exception as e:
         return {"status": "error", "message": f"XLS 解析失败：{str(e)}"}
 
+    # 表格自己是什么周期？界面上分不出来，只能从日期列反推——否则拿一份同花顺
+    # 3 日线导出去跑 3D2D，会被再聚合一次变成 9 日线。
+    native_freq = detect_xls_frequency(target_dates, market)
+    _FREQ_CN = {"D": "日线", "3D": "3日线", "W": "周线"}
+    print(f"  表格自带周期识别：{_FREQ_CN.get(native_freq, '判不出（按日线处理）')}")
+    _WANTED = {"D": "D", "W": "W", "3D2D": "3D"}[frequency]
+    if native_freq is not None and native_freq != _WANTED and native_freq != "D":
+        return {"status": "error",
+                "message": (f"上传的表格是{_FREQ_CN[native_freq]}数据，与所选「"
+                            f"{_FREQ_CN[_WANTED]}」不符。请改选对应周期，或换一份日线导出。")}
+    already_aggregated = (native_freq == _WANTED and _WANTED != "D")
+
     # 周线模式：把日线目标降采样到周线
     partial_week_note = None
     if frequency == "W":
         try:
-            target_close, target_dates, target_ohlcv = _resample_weekly(
-                target_close, target_dates, target_ohlcv
-            )
-            print(f"  周线降采样后：{len(target_dates)} 个周")
+            if already_aggregated:
+                print("  表格本身已是周线，直接使用，不再降采样")
+            else:
+                target_close, target_dates, target_ohlcv = _resample_weekly(
+                    target_close, target_dates, target_ohlcv
+                )
+                print(f"  周线降采样后：{len(target_dates)} 个周")
 
             # XLS 末根是当日盘中的未完成 bar，降周线后末周几乎必然残缺。
             # 默认剔除；勾选保留时如实提示，不静默让残缺周参与匹配。
@@ -311,13 +387,30 @@ def run_semi_daily_match(xls_path: str,
             return {"status": "error", "message": f"周线降采样失败：{str(e)}"}
 
     elif frequency == "3D2D":
-        # 3日K→日K库：目标聚合成 3 个交易日一根，池子仍是日线宽表。
-        # 从末端向前切分，末根恒含 3 根日K —— 其中最后一根是 XLS 的盘中未完成 bar，
-        # 语义与日线模式一致（日内匹配的意义就在于把当下这根算进去），故不做剔除。
+        # 3日K→日K库：目标按同花顺口径聚合成 3 日K，池子仍是日线宽表。
+        # 末根按该口径经常是残的（今天多半不是该组收官日），故与周线一样走开关。
         try:
-            target_close, target_dates, target_ohlcv = resample_ohlcv_ndays(
-                target_close, target_dates, target_ohlcv, n=3)
-            print(f"  3日K聚合后：{len(target_dates)} 根")
+            if already_aggregated:
+                # 表格本身就是同花顺 3 日线导出 —— 直接用它自己的聚合，最忠实。
+                nday_sizes = [3] * len(target_dates)
+                nday_sizes[-1] = _last_ndays_bar_size(target_dates, market, n=3)
+                print(f"  表格本身已是3日线（{len(target_dates)} 根），直接使用，"
+                      f"末根走完 {nday_sizes[-1]} 个交易日")
+            else:
+                target_close, target_dates, target_ohlcv, nday_sizes = resample_ohlcv_ndays(
+                    target_close, target_dates, target_ohlcv, n=3)
+                print(f"  3日K聚合后：{len(target_dates)} 根，末根走完 {nday_sizes[-1]} 个交易日")
+
+            if not include_partial_week:
+                target_close, target_dates, target_ohlcv, dropped_days = drop_incomplete_last_ndays(
+                    target_close, target_dates, target_ohlcv, nday_sizes, n=3)
+                if dropped_days:
+                    partial_week_note = f"已剔除未完成的最新一根3日K（当时仅走完 {dropped_days} 个交易日）"
+                    print(f"  {partial_week_note}，剩余 {len(target_dates)} 根")
+            elif nday_sizes and nday_sizes[-1] < 3:
+                partial_week_note = (f"已保留未完成的最新一根3日K"
+                                     f"（当前仅走完 {nday_sizes[-1]} 个交易日，之后还会变化）")
+
             if len(target_dates) < max(length_range[0], 2):
                 return {"status": "error",
                         "message": f"XLS 数据不足以构成 3 日K形态（需要 ≥{length_range[0]} 根，实际 {len(target_dates)} 根）"}
