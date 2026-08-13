@@ -187,6 +187,14 @@ A股/美股/ETF/TDX 全部管道接入。同一状态文件既存 done 集合供
 - `^` 前缀原生指数直接作 ticker，不做转换
 - `XAUUSD=X` 已不可用（yfinance 404），不要使用
 
+⚠ **`^`/`=F` 标的的兜底源覆盖不全**：`us/update.py` 的降级链是 yfinance → akshare(新浪)，
+而新浪不认 `^GSPC` 这种写法（直接 IndexError）。已建映射表 `_SINA_US_SYMBOLS`：
+`^GSPC→.INX`、`^DJI→.DJI`、`^IXIC→.IXIC`（三只实测与 yfinance 逐日 0.0000% 偏差）。
+**`^RUT`/`^VIX`/`^TNX`/`GC=F` 新浪无源，仍是 yfinance 单源**——一抖就 503 阻断匹配，
+属已知敞口。⚠ **不要凭代码形似往映射表里加**：`BZ=F` 在新浪确有 `BZ`，但那是 BOSS直聘
+（2021 上市，$16），不是布伦特原油（2007 年起，$89），加了等于把中概股写进原油切片。
+契约钉在 `tests/test_us_sina_symbols.py`。
+
 ### 单只前置更新（匹配前自动触发）
 每次形态匹配前，默认源由 `update_single_stock` 自动检测目标股票近一年缺口 + 尾部补齐。使用 `trade_cal.py`（`exchange-calendars`）精确判断交易日。无缺口 <5ms，有缺口 +2~10s。
 

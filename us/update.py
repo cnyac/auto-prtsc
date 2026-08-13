@@ -147,6 +147,29 @@ def _download_via_tushare(tickers):
         return None
 
 
+# yfinance 的 `^` 前缀指数代码 → 新浪美股代码。新浪不认 `^GSPC` 这种写法
+# （`ak.stock_us_daily(symbol="^GSPC")` 直接 IndexError: list index out of range），
+# 不映射的话 akshare 兜底对这批标的**恒等于不存在**，等于只剩 yfinance 单源：
+# yfinance 一抖（限频/代理/超时）→ update_single_stock_us 返回 False →
+# app_base 直接 503 阻断匹配。2026-08-12 用户跑 ^GSPC 撞的就是这个。
+#
+# ⚠ 只放已核实过的三只。**不要凭代码形似往里加**，尤其：
+#   BZ=F（布伦特原油）→ 新浪确有 `BZ`，但那是 2021-06-11 上市的 BOSS直聘
+#     （$16，1298 行），我们库里 BZ=F 是 2007 年起的原油（$89，4722 行），
+#     映射过去等于把中概股行情写进原油切片。
+#   ^RUT / ^VIX / ^TNX / GC=F → 新浪各种写法都取不到，实测无源。
+# 这四只仍是 yfinance 单源，属已知敞口，不是遗漏。
+_SINA_US_SYMBOLS = {
+    "^GSPC": ".INX",    # 标普500
+    "^DJI": ".DJI",     # 道琼斯工业
+    "^IXIC": ".IXIC",   # 纳斯达克综合
+}
+
+
+def _to_sina_symbol(ticker):
+    return _SINA_US_SYMBOLS.get(ticker, ticker)
+
+
 def _download_via_akshare(tickers):
     """AKShare 新浪源美股日线 — 并发下载，无需 VPN。
 
@@ -163,7 +186,9 @@ def _download_via_akshare(tickers):
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     def _fetch_one(tkr):
-        raw = ak.stock_us_daily(symbol=tkr, adjust="qfq")
+        # 用新浪代码取数，但 ticker 列必须写回**原始** ticker ——
+        # _merge_to_slices 是按 clean_codes 匹配这一列的，写 ".INX" 会匹配不上。
+        raw = ak.stock_us_daily(symbol=_to_sina_symbol(tkr), adjust="qfq")
         if raw is None or raw.empty:
             return None
         return pd.DataFrame({
@@ -625,7 +650,8 @@ def _fetch_us_range_akshare(ticker, start_date, end_date):
     """akshare 新浪源区间日线 → DataFrame 或 None"""
     try:
         import akshare as ak
-        raw = ak.stock_us_daily(symbol=ticker, adjust="qfq")
+        # 同 _download_via_akshare：新浪代码取数，symbol 列写回原始 ticker
+        raw = ak.stock_us_daily(symbol=_to_sina_symbol(ticker), adjust="qfq")
         if raw is None or raw.empty:
             return None
         raw["date"] = pd.to_datetime(raw["date"])
