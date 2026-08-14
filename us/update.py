@@ -218,6 +218,38 @@ def _download_via_akshare(tickers):
     return combined
 
 
+# 池内 ticker → akshare `futures_foreign_hist` 的外盘代码。
+# 这批标的在 yfinance 和新浪美股接口上**都取不到**，必须单开一条取数路径：
+#   XAUUSD（伦敦金现货）：yfinance 的 XAUUSD=X / XAU=X 均 404（"Quote not found"），
+#     新浪美股接口只认美股 ticker。ak.futures_foreign_hist(symbol="XAU") 是新浪外盘源，
+#     2010 至今 4315 根日 OHLC。库里已有的 GC=F 是 COMEX 期货连续合约，与现货
+#     日收益相关仅 0.903（收盘切点不同造成位移），**不是同一个标的**，不能互相顶替。
+#
+# ⚠ 该源 volume 恒为 0（外盘现货无集中撮合成交量）→ 成交额加权通道对它天然不生效。
+# ⚠ 与 _SINA_US_SYMBOLS 同款告诫：**不要凭代码形似往里加**。外盘代码空间与美股
+#   ticker 空间不相交，加错一个就是把别的品种写进切片（参见上面 BZ=F 的教训）。
+_FOREIGN_HIST_SYMBOLS = {
+    "XAUUSD": "XAU",    # 伦敦金现货
+}
+
+
+def _foreign_hist_frame(ticker, foreign_symbol):
+    """ak.futures_foreign_hist 单只 → 统一列名的 DataFrame 或 None。"""
+    import akshare as ak
+    raw = ak.futures_foreign_hist(symbol=foreign_symbol)
+    if raw is None or raw.empty:
+        return None
+    return pd.DataFrame({
+        "date": pd.to_datetime(raw["date"].values),
+        "open": raw["open"].values.astype(float),
+        "high": raw["high"].values.astype(float),
+        "low": raw["low"].values.astype(float),
+        "close": raw["close"].values.astype(float),
+        "volume": raw["volume"].values.astype(float),
+        "ticker": ticker,
+    }).dropna(subset=["close"])
+
+
 def _scan_oldest_slice_tail(pool_codes):
     """扫描池内切片的 latest_date，返回最老的一个 (pd.Timestamp) 或 None（无任何切片时）。
 
@@ -444,6 +476,12 @@ def us_daily_update(pool_path=None, resume=True):
         logger.error("Pool is empty")
         return
 
+    # 外盘标的（伦敦金等）不进批量管道：yfinance 与新浪美股都不认它们的代码，留在批次里
+    # 只会刷一串 "possibly delisted" 噪声、被记成 fail，还白白拉低断档护栏的横截面基数。
+    # 它们在写盘阶段之后单独走 update_single_stock_us 补齐。
+    foreign_codes = [c for c in pool_codes if c in _FOREIGN_HIST_SYMBOLS]
+    pool_codes = [c for c in pool_codes if c not in _FOREIGN_HIST_SYMBOLS]
+
     clean_codes = [c.replace(".", "-") for c in pool_codes]
     os.makedirs(SLICES_DIR, exist_ok=True)
 
@@ -571,6 +609,17 @@ def us_daily_update(pool_path=None, resume=True):
                     # ok（写入过但仍落后于 target，如轻量交易品种的滞后行情）
                     # 或 fail（批次里根本没有该标的数据），残差重试失败不改判。
 
+        # 外盘源标的（伦敦金等）在上面任何一条降级链里都取不到，逐只走单标的路径补齐。
+        # 不并进批量 data 再交给 _merge_to_slices：批量 yfinance 返回的是 MultiIndex
+        # 宽表、akshare 返回的是长表，两种形状拼不到一起；而 update_single_stock_us
+        # 本身就带 schema 校验 + 原子写，直接复用最省事也最一致。
+        for sym in foreign_codes:
+            try:
+                if not update_single_stock_us(sym):
+                    logger.warning("外盘标的 %s 更新失败", sym)
+            except Exception as e:
+                logger.warning("外盘标的 %s 更新异常: %s", sym, str(e)[:100])
+
         from us.build import build_from_universe
         logger.info("从切片重建宽表...")
         build_from_universe(pool_path=pool_path, save_path=WIDE_PATH)
@@ -685,8 +734,36 @@ def _write_us_slice(slice_path, existing, new_df):
     return combined
 
 
+def _fetch_us_range_foreign(ticker, start_date, end_date):
+    """外盘源区间日线 → DataFrame 或 None（symbol 列写回原始 ticker）。"""
+    try:
+        raw = _foreign_hist_frame(ticker, _FOREIGN_HIST_SYMBOLS[ticker])
+        if raw is None:
+            return None
+        mask = (raw["date"] >= pd.Timestamp(start_date)) & (raw["date"] <= pd.Timestamp(end_date))
+        df = raw[mask].copy()
+        if df.empty:
+            return None
+        df = df.rename(columns={"ticker": "symbol"})
+        return df[["date", "open", "high", "low", "close", "volume", "symbol"]]
+    except Exception as e:
+        logger.warning("外盘源区间失败 (%s): %s", ticker, str(e)[:80])
+        return None
+
+
 def _fetch_us_range(ticker, start_date, end_date):
-    """依次尝试 yfinance / akshare，返回 DataFrame 或 None。"""
+    """依次尝试 yfinance / akshare，返回 DataFrame 或 None。
+
+    _FOREIGN_HIST_SYMBOLS 里的标的走**独占**的外盘源：它们在 yfinance / 新浪美股上
+    都不存在，跑降级链只会白等两次超时，而且万一某天新浪美股恰好有了同名 ticker，
+    取回来的会是另一个品种。
+    """
+    if ticker in _FOREIGN_HIST_SYMBOLS:
+        df = _fetch_us_range_foreign(ticker, start_date, end_date)
+        if df is not None and not df.empty:
+            logger.info("[update_single_us] %s 成功 (%s ~ %s, 外盘源)", ticker, start_date, end_date)
+            return df
+        return None
     for fn, name in [(_fetch_us_range_yfinance, "yfinance"), (_fetch_us_range_akshare, "akshare")]:
         df = fn(ticker, start_date, end_date)
         if df is not None and not df.empty:

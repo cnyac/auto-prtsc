@@ -68,6 +68,37 @@ def build_us_database(save_path):
     print(f"Names: {len(name_map)}")
     print("Build complete.")
 
+def _lock_to_us_calendar(df_wide):
+    """把宽表的日期轴锁死在 XNYS 交易日上（只做过滤，绝不新增行）。
+
+    动因：池里有非美股日历的标的 —— ^KS11 走韩国日历、XAUUSD 伦敦金现货全球 24/5
+    交易。pivot 出来的 index 是所有标的日期的**并集**，这些外盘标的会把「美股休市
+    但它在交易」的日子（美国独立日、感恩节、马丁路德金日……）注入宽表：^KS11 注入
+    125 行、XAUUSD 注入 132 行。而下一行的 ffill 会在这些新行上把全部 900+ 只美股
+    拉成 0 收益平段 —— 落进匹配窗口就是凭空捏造的横盘 K 线，约占宽表 3%。
+
+    反过来「美股开市但外盘标的休市」（^KS11 有 222 天）只能靠 ffill 填平：宽表结构上
+    只允许一条日期轴，这个无解，是把外盘标的塞进美股宽表的固有代价。
+
+    只取交集、不 reindex 补全：XNYS 说是交易日但库里全员无数据的情况应当暴露为缺口，
+    不该由这里凭空造行掩盖掉。
+    """
+    if df_wide.empty:
+        return df_wide
+    try:
+        import exchange_calendars as ec
+        sessions = ec.get_calendar("XNYS").sessions_in_range(
+            df_wide.index.min(), df_wide.index.max()).normalize().tz_localize(None)
+    except Exception as e:
+        print(f"警告: XNYS 日历不可用({e})，跳过日历锁 —— 外盘标的可能注入平段行")
+        return df_wide
+    keep = df_wide.index.normalize().isin(sessions)
+    dropped = int((~keep).sum())
+    if dropped:
+        print(f"日历锁: 剔除 {dropped} 个非 XNYS 交易日（外盘标的独有的交易日）")
+    return df_wide[keep]
+
+
 def build_from_universe(pool_path=None, save_path=None, slices_dir=None):
     """从 universe 切片切割宽表，不调 yfinance"""
     if pool_path is None:
@@ -134,6 +165,7 @@ def build_from_universe(pool_path=None, save_path=None, slices_dir=None):
     df_wide = full_close.pivot(index='date', columns='code', values='close')
     df_wide.index = pd.to_datetime(df_wide.index)
     df_wide = df_wide.sort_index()
+    df_wide = _lock_to_us_calendar(df_wide)
     df_wide = df_wide.ffill().bfill().fillna(0)
     df_wide.to_parquet(save_path)
     print(f"收盘宽表已保存: {df_wide.shape}")
