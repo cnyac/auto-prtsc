@@ -4570,6 +4570,21 @@
       "code": "^TNX",
       "name": "10年期美国国债收益率",
       "market": "US"
+    },
+    {
+      "code": "^KS11",
+      "name": "韩国综合指数",
+      "market": "US"
+    },
+    {
+      "code": "DRAM",
+      "name": "Roundhill内存ETF",
+      "market": "US"
+    },
+    {
+      "code": "XAUUSD",
+      "name": "伦敦金现货",
+      "market": "US"
     }
   ]
 }

@@ -40,6 +40,36 @@ def _effective_n(w):
     """有效样本数 (Σw)²/Σw²。压得太狠等于偷偷缩短窗口，需要盯住。"""
     return float(w.sum() ** 2 / np.sum(w ** 2))
 
+# 分块匹配的单块临时数组预算。滑窗展开后每个通道的临时数组是
+# (标的数 × 窗口数 × L) float64，全量物化在美股池上就是 1.13 GiB
+# （917×4139×40×8），开均线偏离率还要再来 5 轮 —— 2026-08-14 用户实测
+# "Unable to allocate 1.13 GiB for an array with shape (917, 4139, 40)"。
+# 各标的之间完全独立（归一化与求和都只在 axis=2 上做），按标的分块后
+# 结果逐位不变，只是峰值内存被压到这个预算量级。
+_MATCH_CHUNK_BYTES = 128 * 1024 ** 2
+
+
+def _chunk_size(n_windows, L):
+    """一块能放多少只标的，至少 1 只（单只再大也只能硬算）。"""
+    per_stock = max(n_windows * L * 8, 1)
+    return max(1, int(_MATCH_CHUNK_BYTES // per_stock))
+
+
+def _norm_windows_dist(windows, norm_t, rw):
+    """滑窗按行 min-max 归一化后与目标形态的加权欧氏距离。
+
+    全程在同一个临时数组上原地运算：物化 1 份而不是 4 份
+    （原写法 `np.sum(rw * (norm_w - norm_t)**2)` 会连开 norm_w、差、平方、乘权重）。
+    """
+    mn = np.min(windows, axis=2, keepdims=True)
+    mx = np.max(windows, axis=2, keepdims=True)
+    buf = (windows - mn) / (mx - mn + 1e-9)
+    buf -= norm_t
+    buf **= 2
+    buf *= rw
+    return np.sqrt(buf.sum(axis=2))
+
+
 def vectorized_matching(prices_matrix, target_pattern,
                         volume_matrix=None, target_volume=None,
                         ma_dev_matrix=None, target_ma=None,
@@ -57,39 +87,54 @@ def vectorized_matching(prices_matrix, target_pattern,
     t_min, t_max = np.min(target_pattern), np.max(target_pattern)
     norm_t = (target_pattern - t_min) / (t_max - t_min + 1e-9)
 
-    windows = sliding_window_view(prices_matrix, window_shape=L, axis=1)
-    w_min = np.min(windows, axis=2, keepdims=True)
-    w_max = np.max(windows, axis=2, keepdims=True)
-    norm_w = (windows - w_min) / (w_max - w_min + 1e-9)
-    dist_price = np.sqrt(np.sum(rw * (norm_w - norm_t)**2, axis=2))
-
-    dist_vol = np.zeros_like(dist_price)
-    if volume_matrix is not None and target_volume is not None:
-        vol_windows = sliding_window_view(volume_matrix, window_shape=L, axis=1)
-        log_vol_w = np.log1p(vol_windows)
-        lv_min = np.min(log_vol_w, axis=2, keepdims=True)
-        lv_max = np.max(log_vol_w, axis=2, keepdims=True)
-        norm_vol_w = (log_vol_w - lv_min) / (lv_max - lv_min + 1e-9)
+    # 目标侧的归一化只依赖 target，循环外算一次
+    norm_vol_t = None
+    use_vol = volume_matrix is not None and target_volume is not None
+    if use_vol:
         log_vol_t = np.log1p(target_volume)
         norm_vol_t = (log_vol_t - log_vol_t.min()) / (log_vol_t.max() - log_vol_t.min() + 1e-9)
-        dist_vol = np.sqrt(np.sum(rw * (norm_vol_w - norm_vol_t)**2, axis=2))
 
-    dist_ma = np.zeros_like(dist_price)
-    if ma_dev_matrix is not None and target_ma is not None:
-        dist_ma_list = []
+    norm_t_ma = None
+    use_ma_ch = ma_dev_matrix is not None and target_ma is not None
+    if use_ma_ch:
+        norm_t_ma = []
         for k in range(5):
-            ma_wins_k = sliding_window_view(ma_dev_matrix[:, :, k], window_shape=L, axis=1)
-            mn = np.min(ma_wins_k, axis=2, keepdims=True)
-            mx = np.max(ma_wins_k, axis=2, keepdims=True)
-            norm_w_k = (ma_wins_k - mn) / (mx - mn + 1e-9)
             t_k = target_ma[:, k]
-            norm_t_k = (t_k - t_k.min()) / (t_k.max() - t_k.min() + 1e-9)
-            dist_ma_list.append(np.sqrt(np.sum(rw * (norm_w_k - norm_t_k)**2, axis=2)))
-        dist_ma = np.mean(dist_ma_list, axis=0)
+            norm_t_ma.append((t_k - t_k.min()) / (t_k.max() - t_k.min() + 1e-9))
 
+    n_stocks = prices_matrix.shape[0]
+    n_windows = prices_matrix.shape[1] - L + 1
     w_p = 1.0 - vol_weight - ma_weight
-    dist = np.sqrt(w_p * dist_price**2 + vol_weight * dist_vol**2 + ma_weight * dist_ma**2)
-    return np.clip((1 - dist / np.sqrt(L)) * 100, 0, 100)
+    out = np.empty((n_stocks, n_windows), dtype=float)
+
+    step = _chunk_size(n_windows, L)
+    for s in range(0, n_stocks, step):
+        e = min(s + step, n_stocks)
+
+        dist_price = _norm_windows_dist(
+            sliding_window_view(prices_matrix[s:e], window_shape=L, axis=1), norm_t, rw)
+
+        dist_vol = 0.0
+        if use_vol:
+            vol_windows = sliding_window_view(volume_matrix[s:e], window_shape=L, axis=1)
+            dist_vol = _norm_windows_dist(np.log1p(vol_windows), norm_vol_t, rw)
+
+        dist_ma = 0.0
+        if use_ma_ch:
+            acc = None
+            for k in range(5):
+                d_k = _norm_windows_dist(
+                    sliding_window_view(ma_dev_matrix[s:e, :, k], window_shape=L, axis=1),
+                    norm_t_ma[k], rw)
+                acc = d_k if acc is None else acc + d_k
+            dist_ma = acc / 5.0
+
+        dist = np.sqrt(w_p * dist_price ** 2
+                       + vol_weight * (dist_vol ** 2 if use_vol else 0.0)
+                       + ma_weight * (dist_ma ** 2 if use_ma_ch else 0.0))
+        out[s:e] = np.clip((1 - dist / np.sqrt(L)) * 100, 0, 100)
+
+    return out
 
 def apply_nms_per_stock(stock_df, window_len, top_n=5):
     if len(stock_df) == 0: return stock_df
