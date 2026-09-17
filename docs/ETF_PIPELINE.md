@@ -64,8 +64,8 @@ python a/etf_build.py
 
 1. **不要**把 ETF 切片合并进 `A_Share_Universe.parquet` 或 `A_Share_Daily_Close_Wide.parquet`
 2. **不要**把 ETF 加进 `stock_pool_filtered.json`
-3. **不要**让 `update_all.py` / `scheduler.py` 调 `etf_update` —— ETF 更新由 etf_cc 项目自行触发
-4. **不要**修改 fetchers 里的单位转换 —— 与 `a/DATA_SOURCE_UNITS.md` 已对齐
+3. **不要**从主项目的日常更新入口调用 `etf_update` —— ETF 更新由 etf_cc 项目自行触发
+4. **不要**修改 fetchers 里的单位转换 —— 与 `docs/数据口径.md` 已对齐
 
 如果未来要纳入统一调度，应该新增一条独立 cron，不要塞进现有 A 股个股流程。
 

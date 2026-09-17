@@ -437,8 +437,11 @@ def run_semi_daily_match(xls_path: str,
     name_map = {}
     if cfg["names"] and os.path.exists(cfg["names"]):
         import json
-        with open(cfg["names"], 'r', encoding='utf-8') as f:
-            name_map = json.load(f)
+        try:
+            with open(cfg["names"], 'r', encoding='utf-8') as f:
+                name_map = json.load(f)
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"  名称映射不可用，回退到代码显示: {str(exc)[:120]}")
 
     # 步骤 5：执行匹配
     try:

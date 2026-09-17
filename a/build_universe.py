@@ -5,27 +5,32 @@ import sys
 import json
 import time
 import pandas as pd
-import akshare as ak
 from datetime import datetime, timedelta
 from filelock import FileLock, Timeout
 import logging
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from slice_schema import check_price_calibration
+from backup_utils import available_backup_dir
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
+DEFAULT_BACKUP_DIR = os.environ.get("AUTO_PRTSC_BACKUP_DIR", r"F:\data back up")
+
+
 class IroncladAShareCrawler:
-    def __init__(self, base_dir="quant_data", start_date="20200101", end_date=None):
+    def __init__(self, base_dir="quant_data", start_date="20200101", end_date=None,
+                 backup_dir=None):
         self.base_dir = base_dir
         self.slices_dir = os.path.join(base_dir, "slices")
         self.manifest_path = os.path.join(base_dir, "A_Share_manifest.json")
         self.dlq_file = os.path.join(base_dir, "dlq.jsonl")
-        self.backup_dir = r"F:\data back up"
+        self.backup_dir = available_backup_dir(backup_dir, logger)
         self.lock_dir = os.path.join(base_dir, ".locks")
         os.makedirs(self.slices_dir, exist_ok=True)
-        os.makedirs(self.backup_dir, exist_ok=True)
+        if self.backup_dir:
+            os.makedirs(self.backup_dir, exist_ok=True)
         os.makedirs(self.lock_dir, exist_ok=True)
 
         self.start_date_str = start_date
@@ -75,7 +80,7 @@ class IroncladAShareCrawler:
                 self.manifest["_meta"]["last_updated"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
                 # 备份旧版本到 F: 盘
-                if os.path.exists(self.manifest_path):
+                if self.backup_dir and os.path.exists(self.manifest_path):
                     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                     backup_filename = f"A_Share_manifest.v{self.manifest['_meta']['version']-1}_{timestamp}.json"
                     backup_path = os.path.join(self.backup_dir, backup_filename)
@@ -97,6 +102,8 @@ class IroncladAShareCrawler:
 
     def _cleanup_old_manifest_versions(self):
         """清理旧的 manifest 备份，保留最近3个版本"""
+        if not self.backup_dir:
+            return
         try:
             import glob
             pattern = os.path.join(self.backup_dir, "A_Share_manifest.v*.json")
@@ -127,6 +134,8 @@ class IroncladAShareCrawler:
             return None, None
 
     def get_market_snapshot(self, max_retries=3):
+        import akshare as ak
+
         logger.info("正在拉取全市场基础快照...")
         for attempt in range(max_retries):
             try:
@@ -144,6 +153,8 @@ class IroncladAShareCrawler:
         return []
 
     def fetch_single_with_retry(self, symbol, start_date, end_date, max_retries=3):
+        import akshare as ak
+
         for attempt in range(max_retries):
             try:
                 # 不复权，与 quant_data/slices 现存口径（Tushare pro.daily 不复权）一致，
@@ -397,7 +408,11 @@ if __name__ == "__main__":
     p.add_argument("--end", default=None)
     args = p.parse_args()
 
-    crawler = IroncladAShareCrawler(start_date=args.start, end_date=args.end)
+    crawler = IroncladAShareCrawler(
+        start_date=args.start,
+        end_date=args.end,
+        backup_dir=DEFAULT_BACKUP_DIR,
+    )
 
     if args.mode == "build":
         crawler.crawl_all()

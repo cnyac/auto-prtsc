@@ -114,6 +114,8 @@ For multi-step tasks, state a brief plan:
 
 ## 8. Data Pipeline Reference
 
+成交量、成交额及各数据源转换的权威表见 `docs/数据口径.md`；本节保留事故背景和具体管道护栏。
+
 ### 数据目录结构
 
 | 目录 | 内容 | 单位约定 |
@@ -321,16 +323,11 @@ TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标
 体检 / 修复类（可反复跑，默认 dry-run，`--apply` 才写盘）：
 - `verify_slices.py` — **全库体检**：扫 10 个切片库的尾部落后、内部缺口、manifest 一致性。`--check-suspension` 用 Tushare `suspend_d` 交叉验证，把缺口拆成「停牌可解释 / 真缺口 / 无法判定」三类
 - `refetch_volume_from_tushare.py` — 用 Tushare 原值重写个股切片的成交量/成交额两列（**只碰这两列，价格原封不动**）。带断点续传，`--limit N` 分段跑；幂等，重跑已一致的标的记 skip
-- `backfill_gap.py` — 定向补齐历史缺口（自行重扫切片定位，不依赖外部清单；只补真实缺失的日期，不覆盖既有行）
 - `clean_nat_rows.py` — 清理 NaT 脏行（写前强制备份 + 逐文件校验）
 
 - `fix_cni_index_names.py` — 按国证官网权威名修正 `*.CNI` 指数 manifest 的 `name`（只改名，不碰行情；每次运行先联网核对内置快照，核对不过拒绝写盘）
 - `thaw_csi_index_slices.py` — 解冻真身在 `.CSI` 的中证指数切片并补回从未落盘的历史。自动探测「交易所后缀取不到数、但 `.CSI` 取得到」的切片；**重叠日收盘校准闸门 ≤0.5%**，对不上整只拒绝（`sz931800` 就是这么被拦的，差 52.6%）。单次拉全量不分批（分批会撞限频后静默返回残缺历史），任何异常整只放弃
-- `fix_null_symbol_rows.py` — 补回切片中 `symbol` 为空的行的标的标签（补标签不删行；修完须重建宽表，NaN 幽灵列才消失）
-- `dedup_index_980017.py` — 一次性：把 `sz980017` 并入 `980017.CNI` 并删除前者（含跨库单位差异的硬校验，已执行完毕）
-
-一次性用途：
-- `check_volume_units.py` — 扫描切片成交量异常
+灾难恢复 / 手工扩池：
 - `refetch_stocks_from_tushare.py` — 从 Tushare 全量重拉个股切片（修复历史单位 bug）
 - `refetch_index_from_tushare.py` — 重拉指数切片
 - `add_us_etf_index.py` — 向美股池增量补充 ticker（编辑 `ADD_LIST` 再运行）
@@ -350,7 +347,7 @@ TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标
 5. **DotField 持续 RAF** — 无头浏览器截图会超时，用 `preview_eval` 读 DOM 状态验证
 
 ### 打包同步
-前端改动后端用户版目录不自动跟随。正式打包：`python build_client.py all`（详见 `docs/打包发布指南.md`）。端用户版为 TDX_ONLY 模式（`SONETTO_TDX_ONLY=1`）：A 股历史库仅走通达信，无 Tushare 全库管道；如需当前目标临时补缺，长桥三件套 + `TUSHARE_TOKEN`（降级源）放 `%APPDATA%\Sonetto\.env`，baostock 免凭证兜底。`build_package.py` 已废弃。
+前端改动后端用户版目录不自动跟随。正式打包：`python build_client.py all`（详见 `docs/打包发布指南.md`）。端用户版为 TDX_ONLY 模式（`SONETTO_TDX_ONLY=1`）：A 股历史库仅走通达信，无 Tushare 全库管道；如需当前目标临时补缺，长桥三件套 + `TUSHARE_TOKEN`（降级源）放 `%APPDATA%\Sonetto\.env`，baostock 免凭证兜底。旧的单体打包流程已经退役。
 
 ## 10. TDX 通达信双库 — `tdx_db/`
 

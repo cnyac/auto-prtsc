@@ -21,7 +21,7 @@
     "appId": "com.sonetto.app",
     "productName": "Sonetto",
     "directories": {
-      "output": "C:\\Users\\chenc\\Desktop\\报告管理工具-build"
+      "output": "dist"
     },
     "files": [
       "main.js",

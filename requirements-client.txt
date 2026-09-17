@@ -8,7 +8,7 @@ cachetools>=5.3            # app_base.py LRUCache
 exchange-calendars>=4.13   # trade_cal.py / 单只更新 hook（CLAUDE.md §9）；<4.13 日历数据不含 2026，会 DateOutOfBounds
 duckdb>=1.5
 yfinance>=1.3
-longbridge==4.3.3        # TDX 当前目标按需临时补日K；不写 tdx_db
+longbridge==4.4.3        # TDX 当前目标按需临时补日K；4.3.3 已无法从包源重新安装
 tushare>=1.4               # 补缺降级源②（TUSHARE_TOKEN 在 %APPDATA%\Sonetto\.env）
 baostock>=0.8              # 补缺降级源④（免凭证兜底）
 requests>=2.31             # 补缺降级源③ 聚美智数（jumei_fetchers.py 直接 import；虽被 tushare 传递带入，仍显式声明）
