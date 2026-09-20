@@ -11,6 +11,27 @@
 
 ## 快速启动
 
+### 开发环境与测试
+
+项目使用独立 `.venv`，避免系统 Python、Anaconda 与打包运行时互相污染：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\bootstrap.ps1
+powershell -ExecutionPolicy Bypass -File scripts\test.ps1
+```
+
+`bootstrap.ps1` 会探测 F 盘但不会要求它在线。`test.ps1` 依次运行 Ruff、仓库卫生检查和 pytest，
+并禁用仓库内 pytest 缓存，
+不会读取或更新行情数据库。默认安装端用户运行时依赖；需要运行全量建库和维护脚本时使用
+`scripts\bootstrap.ps1 -FullRuntime` 安装完整数据源依赖。
+
+清理缓存默认只预览；构建产物和日志必须显式选择，行情库、报告、`.env` 与断点状态不在清理范围：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\clean_workspace.ps1
+powershell -ExecutionPolicy Bypass -File scripts\clean_workspace.ps1 -IncludeBuilds -IncludeLogs -Apply
+```
+
 ### 首次初始化
 
 ```bash
@@ -33,7 +54,7 @@ python us/build.py --from-universe
 ```bash
 python launcher.py                          # 启动服务
 python a/update.py --catch-up               # 补齐缺失交易日（推荐）
-python update_all.py                        # 工作日收盘后更新
+python us/update.py                         # 美股日常增量（按需）
 ```
 
 使用通达信库时，如果全库落后，匹配前会用长桥日 K 临时补齐当前目标到最近完整收盘日，再由腾讯接口拼接盘中当天。长桥数据不写入 `tdx_db`；价格、成交量和成交额必须先与 TDX 重叠日对账成功，否则会拒绝补缺并提示更新通达信库。
@@ -123,7 +144,7 @@ cd report-manager && npm run build                  # 打包 .exe
 
 `python build_client.py all` 一条命令生成端用户分发的两件套（匹配程序 zip + 数据包 7z），详见 `docs/打包发布指南.md`。
 
-`build_package.py`（旧的 Electron/NSIS 单体 exe 打包方案）**已废弃**，由 `build_client.py` 取代。
+旧的 Electron/NSIS 单体打包脚本已经退役；端用户分发统一使用 `build_client.py`。
 
 ---
 

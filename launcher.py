@@ -210,12 +210,12 @@ def _read_crawl_log(path=None):
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         return f.read()
 
-def _start_crawl(args, header, script_path=None, job=None):
+def _start_crawl(args, header, script_path, job=None):
     """启动后台爬虫子进程"""
     global _crawl_proc, _crawl_start_time, _crawl_timeout_thread, _crawl_job
     _crawl_job = job
     _crawl_start_time = time.time()
-    script = script_path or DATA_SCRIPT
+    script = script_path
     env = os.environ.copy()
     env["PYTHONUNBUFFERED"] = "1"
     # 轮转日志：覆盖前先把上一次记录转存，供前端"查看上次日志"

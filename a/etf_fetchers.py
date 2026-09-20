@@ -1,6 +1,6 @@
 """A 股 ETF 日线三源取数（Tushare 主 / 腾讯快照 备 / akshare 兜底）。
 
-单位约定（与 a/DATA_SOURCE_UNITS.md 一致）：
+单位约定（与 docs/数据口径.md 一致）：
   - 成交量统一为 股
   - 成交额统一为 元
 
@@ -83,7 +83,7 @@ def fetch_snapshot_tencent_raw(code, kind="stock"):
     """腾讯财经实时快照 → dict 或 None（个股/指数/ETF 通用底层实现）。
 
     kind: "stock"（个股）/ "index"（指数）/ "etf"（ETF）—决定符号格式与单位换算。
-    单位换算（对齐 a/DATA_SOURCE_UNITS.md）：
+    单位换算（对齐 docs/数据口径.md）：
       - 个股/ETF：vol × 100 (手→股)，amount × 10000 (万元→元)
       - 指数：vol 保持手（不转换），amount × 10 (万元→千元，对齐指数切片 Tushare 原值约定)
     腾讯字段：[3]=现价 [4]=昨收 [5]=今开 [30]=时间(YYYYMMDDHHMMSS) [33]=最高 [34]=最低 [36]=成交量(手) [37]=成交额(万元)

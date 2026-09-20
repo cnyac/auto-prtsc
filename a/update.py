@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from update_state import UpdateState
 from slice_schema import validate_schema, evaluate_gap_batch
+from storage_io import atomic_write_json
 
 os.environ.pop("HTTP_PROXY", None)
 os.environ.pop("HTTPS_PROXY", None)
@@ -209,10 +210,7 @@ def _sync_manifest_dates(manifest_path, date_updates, lock=None):
         if changed:
             if "_meta" in manifest:
                 manifest["_meta"]["last_updated"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            tmp = manifest_path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(manifest, f, indent=2, ensure_ascii=False)
-            os.replace(tmp, manifest_path)
+            atomic_write_json(manifest_path, manifest, indent=2, ensure_ascii=False)
         return changed
 
     if lock is not None:
@@ -850,103 +848,6 @@ def _target_trading_day():
             f"交易日历不可用，无法确定目标交易日：{e}。"
             f"请执行 pip install -U exchange-calendars 后重试。"
         ) from e
-
-
-def _fetch_single_from_tushare(code, target_date, is_index=False):
-    """Tushare 单股/指数日线 → dict 或 None"""
-    import tushare as ts
-    try:
-        pro = ts.pro_api(TUSHARE_TOKEN)
-        date_ymd = target_date.replace("-", "")
-        if is_index:
-            df = _index_daily_try(pro, code, start_date=date_ymd, end_date=date_ymd)
-        else:
-            prefix = "SH" if code.startswith(("6", "9")) else "SZ"
-            ts_code = f"{code}.{prefix}"
-            df = pro.daily(ts_code=ts_code, start_date=date_ymd, end_date=date_ymd)
-        if df is None or df.empty:
-            return None
-        r = df.iloc[0]
-        close = float(r["close"])
-        if close == 0:
-            return None
-        vol = float(r["vol"])
-        amt = float(r["amount"])
-        return {
-            "open": float(r["open"]),
-            "close": close,
-            "high": float(r["high"]),
-            "low": float(r["low"]),
-            "volume": vol if is_index else vol * 100,
-            "amount": amt if is_index else amt * 1000,
-        }
-    except Exception as e:
-        print(f"  [update_single] Tushare 失败 ({code}): {str(e)[:80]}")
-        return None
-
-
-def _fetch_single_from_baostock(code, target_date):
-    """baostock 单股日线 → dict 或 None（仅股票）"""
-    import baostock as bs
-    try:
-        lg = bs.login()
-        if lg.error_code != '0':
-            return None
-        prefix = "sh" if code.startswith(("6", "9")) else "sz"
-        rs = bs.query_history_k_data_plus(
-            f"{prefix}.{code}", "date,open,close,high,low,volume,amount",
-            start_date=target_date, end_date=target_date,
-            frequency="d", adjustflag="3")
-        bs.logout()
-        if rs.error_code != '0':
-            return None
-        rows = []
-        while rs.next():
-            rows.append(rs.get_row_data())
-        if not rows:
-            return None
-        row = rows[0]
-        close = float(row[2]) if row[2] else 0
-        if close == 0:
-            return None
-        return {
-            "open": float(row[1]) if row[1] else close,
-            "close": close,
-            "high": float(row[3]) if row[3] else close,
-            "low": float(row[4]) if row[4] else close,
-            "volume": float(row[5]) if row[5] else 0,   # baostock vol 单位已是股
-            "amount": float(row[6]) if row[6] else 0,   # baostock amount 单位已是元
-        }
-    except Exception as e:
-        print(f"  [update_single] baostock 失败 ({code}): {str(e)[:80]}")
-        return None
-
-
-def _fetch_single_from_akshare(code, target_date):
-    """akshare 单股日线 → dict 或 None"""
-    import akshare as ak
-    try:
-        date_ymd = target_date.replace("-", "")
-        # 不复权，与库内既有口径（Tushare 不复权）一致
-        df = ak.stock_zh_a_hist(symbol=code, start_date=date_ymd, end_date=date_ymd,
-                                adjust="")
-        if df is None or df.empty:
-            return None
-        r = df.iloc[0]
-        close = float(r.get("收盘", 0))
-        if close == 0:
-            return None
-        return {
-            "open": float(r.get("开盘", close)),
-            "close": close,
-            "high": float(r.get("最高", close)),
-            "low": float(r.get("最低", close)),
-            "volume": float(r.get("成交量", 0)) * 100,
-            "amount": float(r.get("成交额", 0)),
-        }
-    except Exception as e:
-        print(f"  [update_single] akshare 失败 ({code}): {str(e)[:80]}")
-        return None
 
 
 def _write_a_slice(slice_path, existing, new_df, symbol=None, is_index=False):

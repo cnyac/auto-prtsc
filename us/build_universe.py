@@ -2,7 +2,7 @@
 import yfinance as yf
 import pandas as pd
 import duckdb
-import os, json, logging, argparse, time, random
+import os, sys, json, logging, argparse, time, random
 from datetime import datetime
 from filelock import FileLock, Timeout
 
@@ -11,6 +11,8 @@ logger = logging.getLogger(__name__)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(BASE_DIR, ".."))
+sys.path.insert(0, ROOT)
+from backup_utils import available_backup_dir
 SLICES_DIR = os.path.join(ROOT, "quant_data", "us", "slices")
 UNIVERSE_PATH = os.path.join(ROOT, "quant_data", "us", "US_Universe.parquet")
 MANIFEST_PATH = os.path.join(ROOT, "quant_data", "us", "slice_manifest.json")
@@ -19,12 +21,14 @@ POOL_FILE = os.path.join(BASE_DIR, "stock_pool.json")
 START_DATE = "2010-01-01"
 DLQ_FILE = os.path.join(ROOT, "quant_data", "us", "failed_dead_letters.txt")
 LOCK_DIR = os.path.join(ROOT, "quant_data", "us", ".locks")
+DEFAULT_BACKUP_DIR = os.environ.get("AUTO_PRTSC_BACKUP_DIR", r"F:\data back up")
 
 class USMarketCrawler:
-    def __init__(self):
+    def __init__(self, backup_dir=None):
         os.makedirs(SLICES_DIR, exist_ok=True)
-        self.backup_dir = r"F:\data back up"
-        os.makedirs(self.backup_dir, exist_ok=True)
+        self.backup_dir = available_backup_dir(backup_dir, logger)
+        if self.backup_dir:
+            os.makedirs(self.backup_dir, exist_ok=True)
         os.makedirs(LOCK_DIR, exist_ok=True)
         self.manifest = {}
         if os.path.exists(MANIFEST_PATH):
@@ -67,7 +71,7 @@ class USMarketCrawler:
                 self.manifest["_meta"]["last_updated"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
                 # 备份旧版本到 F: 盘
-                if os.path.exists(MANIFEST_PATH):
+                if self.backup_dir and os.path.exists(MANIFEST_PATH):
                     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                     backup_filename = f"US_manifest.v{self.manifest['_meta']['version']-1}_{timestamp}.json"
                     backup_path = os.path.join(self.backup_dir, backup_filename)
@@ -89,6 +93,8 @@ class USMarketCrawler:
 
     def _cleanup_old_versions(self):
         """清理旧的 manifest 版本，只保留最近3个"""
+        if not self.backup_dir:
+            return
         try:
             import glob
             pattern = os.path.join(self.backup_dir, "US_manifest.v*.json")
@@ -103,22 +109,6 @@ class USMarketCrawler:
                         logger.warning(f"清理失败 {old_backup}: {e}")
         except Exception as e:
             logger.warning(f"清理旧版本时出错: {e}")
-
-        # 查找所有版本文件
-        versions = []
-        for fname in os.listdir(manifest_dir):
-            if fname.startswith(base_name + ".v") and fname.endswith(".json"):
-                full_path = os.path.join(manifest_dir, fname)
-                versions.append((os.path.getmtime(full_path), full_path))
-
-        # 按时间排序，删除最旧的
-        versions.sort(reverse=True)
-        for _, old_path in versions[3:]:
-            try:
-                os.remove(old_path)
-                logger.info(f"清理旧版本: {os.path.basename(old_path)}")
-            except Exception as e:
-                logger.warning(f"清理失败 {old_path}: {e}")
 
     def _get_symbols(self):
         path = STOCK_LIST_FILE if os.path.exists(STOCK_LIST_FILE) else POOL_FILE
@@ -451,7 +441,7 @@ if __name__ == "__main__":
     p.add_argument("--extend-to", type=str, help="向后扩展到指定日期 YYYYMMDD")
     p.add_argument("--limit", type=int, help="限制股票数量（测试用）")
     args = p.parse_args()
-    crawler = USMarketCrawler()
+    crawler = USMarketCrawler(backup_dir=DEFAULT_BACKUP_DIR)
     if args.limit:
         symbols = crawler._get_symbols()[:args.limit]
         logger.info(f"测试模式: 仅爬取 {len(symbols)} 只")

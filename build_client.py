@@ -48,24 +48,22 @@ REQ_FILE = os.path.join(BASE_DIR, "requirements-client.txt")
 PYTHON_EMBED_URL = "https://www.python.org/ftp/python/3.14.4/python-3.14.4-embed-amd64.zip"
 GET_PIP_URL = "https://bootstrap.pypa.io/get-pip.py"
 
-# ─────────────────────────── 代码复制清单（目录 glob + 排除） ───────────────────────────
-# 根目录 .py 排除清单（其余全部进包）：
-#   构建/维护脚本、mirror 瘦膜（/api/mirror 懒 import 无调用方）、
-#   端用户无 Tushare/ETF 管道相关模块
-ROOT_PY_EXCLUDE = {
-    "build_package.py", "build_client.py", "clean.py", "run_engine.py",
-    "update_all.py", "gap_fill.py", "pool_filter.py",
-    "etf_data_api.py", "etf_weight_monitor.py",
+# ─────────────────────────── 代码复制清单（显式运行时白名单） ───────────────────────────
+# 新增维护/实验脚本不会自动进入客户包。新增运行时模块时必须在这里显式登记，
+# 缺失的登记文件会让打包立即失败，而不是静默产出不完整包。
+ROOT_PY_INCLUDE = {
+    "analog_forecast.py", "app_base.py", "config.py", "engine.py",
+    "error_messages.py", "etf_extractor.py", "fallback_fetchers.py",
+    "jumei_fetchers.py", "launcher.py", "longbridge_fetchers.py",
     "mirror_membrane.py",
+    "slice_schema.py", "storage_io.py", "target_gap_fill.py", "tdx_fetchers.py",
+    "trade_cal.py", "update_state.py",
 }
-# a/ 排除：一次性维护/爬虫脚本 + ETF 独立管道更新（etf_build 保留：scripts/tdx_build.py import 它）
-A_PY_EXCLUDE = {
-    "build_universe.py", "crawl_csi_industry.py", "crawl_index.py",
-    "fix_volume_units.py", "refine_pool.py", "retry_failed.py",
-    "test_akshare_units.py", "etf_update.py",
+A_PY_INCLUDE = {
+    "app.py", "build.py", "etf_build.py", "etf_fetchers.py",
+    "semi_daily_match.py", "update.py",
 }
-# us/ 排除：一次性建库脚本
-US_PY_EXCLUDE = {"build_universe.py"}
+US_PY_INCLUDE = {"app.py", "build.py", "update.py"}
 # scripts/ 例外用白名单：该目录绝大多数是一次性维护脚本，排除清单反而更长更脆
 SCRIPTS_INCLUDE = {"tdx_update.py", "tdx_build.py", "longbridge_oauth_register.py", "longbridge_oauth_setup.py"}  # 不带 tdx_backfill.py：数据包已含全量库
 
@@ -205,7 +203,7 @@ def _build_runtime(py_dir):
 
 
 def _slim_site_packages(sp):
-    """瘦身：删 tests / include / 源码格式（黑名单照搬 build_package.py）"""
+    """瘦身：删 tests / include / 源码格式。"""
     _print_step("[runtime] 瘦身依赖")
     if not os.path.isdir(sp):
         return
@@ -256,21 +254,22 @@ def _ensure_runtime():
 # ════════════ SOFTWARE ═══════════════════════════════════════════════════════
 
 def _copy_code():
-    _print_step("[software] 复制源码（目录 glob + 排除清单）")
+    _print_step("[software] 复制源码（显式运行时白名单）")
     # 根目录 .py
-    for f in glob.glob(os.path.join(BASE_DIR, "*.py")):
-        name = os.path.basename(f)
-        if name in ROOT_PY_EXCLUDE:
-            continue
-        shutil.copy2(f, os.path.join(CLIENT_DIR, name))
+    for name in sorted(ROOT_PY_INCLUDE):
+        src = os.path.join(BASE_DIR, name)
+        if not os.path.isfile(src):
+            raise FileNotFoundError(f"运行时白名单文件不存在: {src}")
+        shutil.copy2(src, os.path.join(CLIENT_DIR, name))
     # a/ us/
-    for sub, exclude in (("a", A_PY_EXCLUDE), ("us", US_PY_EXCLUDE)):
+    for sub, include in (("a", A_PY_INCLUDE), ("us", US_PY_INCLUDE)):
         dst = os.path.join(CLIENT_DIR, sub)
         os.makedirs(dst, exist_ok=True)
-        for f in glob.glob(os.path.join(BASE_DIR, sub, "*.py")):
-            if os.path.basename(f) in exclude:
-                continue
-            shutil.copy2(f, dst)
+        for name in sorted(include):
+            src = os.path.join(BASE_DIR, sub, name)
+            if not os.path.isfile(src):
+                raise FileNotFoundError(f"运行时白名单文件不存在: {src}")
+            shutil.copy2(src, dst)
     # scripts/（白名单，理由见清单注释）
     sdst = os.path.join(CLIENT_DIR, "scripts")
     os.makedirs(sdst, exist_ok=True)
@@ -278,12 +277,11 @@ def _copy_code():
         src = os.path.join(BASE_DIR, "scripts", name)
         if os.path.exists(src):
             shutil.copy2(src, sdst)
-    # templates/ 整目录；static/ 整目录排除 STZHONGS.TTF（11MB 无引用死文件）
+    # templates/ 与 static/ 整目录
     shutil.copytree(os.path.join(BASE_DIR, "templates"),
                     os.path.join(CLIENT_DIR, "templates"), ignore=_IGNORE)
     shutil.copytree(os.path.join(BASE_DIR, "static"),
-                    os.path.join(CLIENT_DIR, "static"),
-                    ignore=shutil.ignore_patterns("__pycache__", "STZHONGS.TTF"))
+                    os.path.join(CLIENT_DIR, "static"), ignore=_IGNORE)
 
 
 def _write_launch_bat():

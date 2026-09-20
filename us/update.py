@@ -18,6 +18,7 @@ ROOT = os.path.normpath(os.path.join(BASE_DIR, ".."))
 import config as _cfg
 from update_state import UpdateState
 from slice_schema import validate_schema
+from storage_io import atomic_write_json, atomic_write_parquet
 SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "us", "slices")
 MANIFEST_PATH = os.path.join(_cfg.QUANT_DATA, "us", "slice_manifest.json")
 POOL_FILE = os.path.join(_cfg.US_DATA_DIR, "stock_pool_filtered.json")
@@ -373,9 +374,7 @@ def _merge_to_slices(data, pool_codes, clean_codes, max_date=None, state=None, s
             continue
 
         try:
-            tmp = fp + ".tmp"
-            sd.to_parquet(tmp, engine="pyarrow", compression="snappy")
-            os.replace(tmp, fp)
+            atomic_write_parquet(fp, sd, engine="pyarrow", compression="snappy")
             updated += 1
             manifest[sym] = {
                 "earliest_date": sd["date"].min().strftime("%Y%m%d"),
@@ -399,8 +398,7 @@ def _merge_to_slices(data, pool_codes, clean_codes, max_date=None, state=None, s
                 manifest["_meta"] = {"version": 0}
             manifest["_meta"]["version"] = manifest["_meta"].get("version", 0) + 1
             manifest["_meta"]["last_updated"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            with open(MANIFEST_PATH, "w", encoding="utf-8") as f:
-                json.dump(manifest, f, indent=2)
+            atomic_write_json(MANIFEST_PATH, manifest, indent=2)
             logger.info("manifest 已更新 (version %d)", manifest["_meta"]["version"])
         except Exception as e:
             logger.warning("manifest 保存失败: %s", str(e)[:80])
