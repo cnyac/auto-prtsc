@@ -56,7 +56,7 @@ ROOT_PY_INCLUDE = {
     "error_messages.py", "etf_extractor.py", "fallback_fetchers.py",
     "jumei_fetchers.py", "launcher.py", "longbridge_fetchers.py",
     "mirror_membrane.py",
-    "slice_schema.py", "target_gap_fill.py", "tdx_fetchers.py",
+    "slice_schema.py", "storage_io.py", "target_gap_fill.py", "tdx_fetchers.py",
     "trade_cal.py", "update_state.py",
 }
 A_PY_INCLUDE = {

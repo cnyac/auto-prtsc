@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from update_state import UpdateState
 from slice_schema import validate_schema, evaluate_gap_batch
+from storage_io import atomic_write_json
 
 os.environ.pop("HTTP_PROXY", None)
 os.environ.pop("HTTPS_PROXY", None)
@@ -209,10 +210,7 @@ def _sync_manifest_dates(manifest_path, date_updates, lock=None):
         if changed:
             if "_meta" in manifest:
                 manifest["_meta"]["last_updated"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            tmp = manifest_path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(manifest, f, indent=2, ensure_ascii=False)
-            os.replace(tmp, manifest_path)
+            atomic_write_json(manifest_path, manifest, indent=2, ensure_ascii=False)
         return changed
 
     if lock is not None:

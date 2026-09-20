@@ -22,20 +22,18 @@ import json
 import numpy as np
 import pandas as pd
 
+from storage_io import atomic_write_json as _atomic_write_json
+from storage_io import atomic_write_parquet as _atomic_write_parquet
+
 
 def atomic_write_parquet(df, path, **kwargs):
     """写同目录 .tmp 临时文件 + os.replace 原子改名（同目录保证跨卷非原子的坑不会踩到）。"""
-    tmp = path + ".tmp"
-    df.to_parquet(tmp, **kwargs)
-    os.replace(tmp, path)
+    _atomic_write_parquet(path, df, **kwargs)
 
 
 def atomic_write_json(obj, path, **kwargs):
     """json.dump 的原子版本：写 .tmp + os.replace。"""
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(obj, f, **kwargs)
-    os.replace(tmp, path)
+    _atomic_write_json(path, obj, **kwargs)
 
 # ---- tqcenter 接入（跨目录 import）----
 _TQ_DIR = os.environ.get("TDX_PYPLUGINS_USER", r"D:\tdx\PYPlugins\user")

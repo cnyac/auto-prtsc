@@ -38,6 +38,7 @@ import config as _cfg
 from a.etf_fetchers import fetch_range_multi, fetch_snapshot_tencent
 from update_state import UpdateState
 from slice_schema import validate_schema
+from storage_io import atomic_write_json, atomic_write_parquet
 
 ETF_SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "etf_slices")
 ETF_MANIFEST = os.path.join(_cfg.QUANT_DATA, "etf_slice_manifest.json")
@@ -81,9 +82,7 @@ def _atomic_write_slice(code, df):
     df = df.copy()
     df["日期"] = pd.to_datetime(df["日期"])
     df = df.drop_duplicates(subset=["日期"]).sort_values("日期").reset_index(drop=True)
-    tmp = fp + ".tmp"
-    df.to_parquet(tmp, engine="pyarrow")
-    os.replace(tmp, fp)
+    atomic_write_parquet(fp, df, engine="pyarrow")
     return df
 
 
@@ -109,8 +108,7 @@ def _update_manifest(updates):
         if entry.get("latest_date", "") < latest:
             entry["latest_date"] = latest
         manifest[code] = entry
-    with open(ETF_MANIFEST, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2, ensure_ascii=False)
+    atomic_write_json(ETF_MANIFEST, manifest, indent=2, ensure_ascii=False)
 
 
 def _find_fetch_start(existing, target_ts, full_backfill):

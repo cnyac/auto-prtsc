@@ -10,6 +10,7 @@ import time
 import datetime
 
 from config import DATA_DIR
+from storage_io import atomic_write_json
 
 STATE_DIR = os.path.join(DATA_DIR, ".update_state")
 
@@ -32,10 +33,7 @@ def _now_iso():
 
 def _atomic_write_json(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False)
-    os.replace(tmp, path)
+    atomic_write_json(path, data, ensure_ascii=False)
 
 
 def read_state(job, prev=False):
