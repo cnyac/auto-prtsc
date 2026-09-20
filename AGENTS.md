@@ -25,6 +25,7 @@ When two documents conflict, verify the live code and tests, then update or reti
 ## Repository hygiene
 
 - Generated caches, logs, reports, build directories, and market data never belong in Git.
+- `scripts/check_repo_hygiene.py` blocks generated artifacts, tracked-and-ignored files, and new tracked files over 5 MiB.
 - One-time repair scripts must state their incident, safe default, owner, and removal condition. Delete them after the repair is verified; Git history is the archive.
 - Compatibility code must name the legacy version or consumer and its removal condition.
 - Prefer one supported command for each workflow. Retire superseded wrappers instead of documenting multiple near-equivalent entrypoints.

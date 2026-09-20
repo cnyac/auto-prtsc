@@ -15,6 +15,14 @@ if (-not (Test-Path -LiteralPath $venvPython)) {
 $env:PYTHONDONTWRITEBYTECODE = "1"
 Push-Location $repoRoot
 try {
+    & $venvPython -m ruff check . --exclude .venv
+    if ($LASTEXITCODE -ne 0) {
+        exit $LASTEXITCODE
+    }
+    & $venvPython scripts\check_repo_hygiene.py
+    if ($LASTEXITCODE -ne 0) {
+        exit $LASTEXITCODE
+    }
     & $venvPython -m pytest @PytestArgs
     exit $LASTEXITCODE
 }
