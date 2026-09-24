@@ -47,7 +47,7 @@ proc_lock = threading.Lock()
 # /api/status 12 秒无心跳自杀，会在长耗时任务（如通达信库全量更新，可能
 # 超过 10 分钟且未必持续轮询 /api/status）运行期间把 launcher 误杀，
 # 导致子进程更新中断。现在 launcher 只在 Ctrl+C 或关闭控制台窗口时退出。
-# /api/ping、/api/status 端点保留（前端仍按原节奏轮询，仅不再驱动自杀）。
+# /api/status 端点保留（前端轮询引擎状态用）；/api/ping 心跳已无用，2026-09 连同前端轮询一起删除。
 
 def start_app(market):
     info = APPS[market]
@@ -106,7 +106,8 @@ def _proxy_request(market, subpath, method='GET', data=None, query_string=b''):
     if data:
         req.add_header("Content-Type", "application/json")
     try:
-        resp = urllib.request.urlopen(req, timeout=120)
+        # 形态匹配可能超过 2 分钟（美股 30~40 根 + 均线偏离率实测 116s），单独放宽
+        resp = urllib.request.urlopen(req, timeout=300 if subpath == "api/run" else 120)
         return Response(resp.read(), status=resp.status, content_type=resp.headers.get("Content-Type", "application/json"))
     except urllib.error.HTTPError as e:
         return Response(e.read(), status=e.code, content_type="application/json")
@@ -548,10 +549,6 @@ app = Flask(__name__)
 @app.route("/")
 def index():
     return render_template('index.html', tdx_only=_cfg.TDX_ONLY)
-
-@app.route("/api/ping")
-def api_ping():
-    return jsonify({"pong": True})
 
 @app.route("/api/status")
 def api_status():

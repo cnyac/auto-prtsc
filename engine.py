@@ -193,16 +193,45 @@ def load_local_market_data(parquet_path):
 
     return market_matrix, stock_list, date_list
 
+class DetailStore:
+    """Detail 长表的紧凑只读视图，接口同 {code: DataFrame}（只支持 `in` 与 `[]`）。
+
+    旧实现是 groupby 出几千个 DataFrame 常驻内存（美股 689MB、A 股通达信 448MB），
+    而每次匹配只画 15 只。这里只存一块 float64 数组 + 日期数组 + 每只的行区间，
+    取数时现造 DataFrame，取值与旧实现逐位相同（契约见 tests/test_detail_store.py）。
+    """
+
+    def __init__(self, df):
+        cols = [c for c in ['open', 'close', 'high', 'low', 'volume', 'amount'] if c in df.columns]
+        df = df.sort_values(['code', 'date'], kind='stable', ignore_index=True)
+        codes = df['code'].to_numpy()
+        # 旧实现按标的各自 ffill().fillna(0)，这里按组 ffill，不跨标的
+        self._values = df[cols].groupby(codes, sort=False).ffill().fillna(0).to_numpy(dtype=float)
+        self._dates = pd.to_datetime(df['date']).to_numpy()
+        self._cols = cols
+        starts = np.flatnonzero(np.r_[True, codes[1:] != codes[:-1]])
+        ends = np.r_[starts[1:], len(codes)]
+        self._rows = {codes[s]: (s, e) for s, e in zip(starts, ends)}
+
+    def __contains__(self, code):
+        return code in self._rows
+
+    def __getitem__(self, code):
+        s, e = self._rows[code]
+        return pd.DataFrame(self._values[s:e], columns=self._cols,
+                            index=pd.DatetimeIndex(self._dates[s:e], name='date'))
+
+
 def load_ohlcv_detail(detail_path):
     print(f"[{datetime.datetime.now()}] 正在加载K线详情数据...")
-    df = pd.read_parquet(detail_path)
-    result = {}
-    for code, grp in df.groupby('code'):
-        grp = grp.set_index('date').sort_index()
-        grp.index = pd.to_datetime(grp.index)
-        cols = [c for c in ['open', 'close', 'high', 'low', 'volume', 'amount'] if c in grp.columns]
-        result[code] = grp[cols].ffill().fillna(0)
-    return result
+    store = DetailStore(pd.read_parquet(detail_path))
+    # pyarrow 内存池读完不还给系统：美股实测不释放常驻 +600MB，释放后 +186MB
+    try:
+        import pyarrow as pa
+        pa.default_memory_pool().release_unused()
+    except Exception:
+        pass
+    return store
 
 def get_stock_name(target_code, names_path=None):
     if names_path and os.path.exists(names_path):
@@ -427,6 +456,38 @@ def drop_incomplete_last_week(target_close, target_dates, target_ohlcv, market, 
     dropped_date = target_dates[-1]
     new_ohlcv = {d: v for d, v in target_ohlcv.items() if d != dropped_date}
     return new_close, new_dates, new_ohlcv, True
+
+def trim_partial_last_bar(target_close, target_dates, target_ohlcv, frequency, market,
+                          include_partial, nday_sizes=None):
+    """聚合K末根未走完时的统一处理（/api/run 与日内匹配共用）。
+
+    周/月（W、W2D、M、M2D）按交易所日历判断本期是否收盘；3日K（3D2D）看末组天数
+    （需传 resample_ohlcv_ndays 返回的 sizes）。include_partial=False 剔除残根，
+    True 保留并提示。返回 (close, dates, ohlcv, note)，末根完整或日线时 note=None。
+    """
+    if frequency in ("W", "W2D", "M", "M2D"):
+        period_freq, unit = ("M", "月") if frequency in ("M", "M2D") else ("W-FRI", "周")
+        c, d, o, incomplete = drop_incomplete_last_week(
+            target_close, target_dates, target_ohlcv, market, period_freq=period_freq)
+        if not incomplete:
+            return target_close, target_dates, target_ohlcv, None
+        if include_partial:
+            return (target_close, target_dates, target_ohlcv,
+                    f"已保留未完成的最新一根{unit}K（数据可能在本{unit}内继续变化）")
+        return c, d, o, f"已剔除未完成的最新一根{unit}K"
+    if frequency == "3D2D":
+        if include_partial:
+            note = None
+            if nday_sizes and nday_sizes[-1] < 3:
+                note = (f"已保留未完成的最新一根3日K"
+                        f"（当前仅走完 {nday_sizes[-1]} 个交易日，之后还会变化）")
+            return target_close, target_dates, target_ohlcv, note
+        c, d, o, dropped_days = drop_incomplete_last_ndays(
+            target_close, target_dates, target_ohlcv, nday_sizes, n=3)
+        note = f"已剔除未完成的最新一根3日K（当时仅走完 {dropped_days} 个交易日）" if dropped_days else None
+        return c, d, o, note
+    return target_close, target_dates, target_ohlcv, None
+
 
 def _aggregate_detail(cd, dates, period_freq):
     """把日线 detail 聚合成周期K，并以宽表日期作标签（宽表每个日期代表它所在的那一期）。
@@ -766,11 +827,18 @@ def generate_html_report(matches, target_info, target_code, target_name, output_
     file_name = build_report_filename(today_str, target_code, target_name, frequency)
     file_path = os.path.join(output_dir, file_name)
 
+    # K 线值只保留 4 位小数（显示用，价格/均线/量都用不到更多位），JSON 用紧凑分隔符：
+    # 报告数据体积约 -22%。预测层的 p 值等统计量不在此列，保持原精度。
+    def _round_bars(ohlcv):
+        return {d: {k: (None if v is None else round(float(v), 4)) for k, v in bar.items()}
+                for d, bar in ohlcv.items()}
+    target_out = dict(target_info, ohlcv=_round_bars(target_info.get('ohlcv', {})))
+    matches_out = [dict(m, ohlcv=_round_bars(m.get('ohlcv', {}))) for m in matches]
     data_json = json.dumps({
-        'target': target_info,
-        'matches': matches,
+        'target': target_out,
+        'matches': matches_out,
         'forecast': forecast
-    }, ensure_ascii=False, cls=NpEncoder)
+    }, ensure_ascii=False, cls=NpEncoder, separators=(',', ':'))
 
     # ECharts 离线内嵌：客户机器若无 CDN 网络访问时仍能渲染 K 线。
     # 找 INSTALL_DIR/static/lib/echarts.min.js（dev=项目根；封装=python-backend/）

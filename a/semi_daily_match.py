@@ -16,8 +16,7 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from engine import (
     run_pattern_search, generate_html_report, calc_ma_dict,
-    resample_ohlcv_weekly, resample_ohlcv_ndays,
-    drop_incomplete_last_week, drop_incomplete_last_ndays,
+    resample_ohlcv_weekly, resample_ohlcv_ndays, trim_partial_last_bar,
 )
 
 # ============================================================
@@ -293,11 +292,18 @@ def _last_ndays_bar_size(target_dates, market="A", n=3):
         return n
 
 
-def _resample_weekly(target_close, target_dates, target_ohlcv):
-    """把日级目标序列降采样到周线：真聚合（open=当周首日开盘/high=max/low=min/
-    close=末日收盘/量额=sum），日期标签=当周最后一个交易日（非自然周五）。
-    委托 engine.resample_ohlcv_weekly，与 /api/run 周线路径同一实现。"""
-    return resample_ohlcv_weekly(target_close, target_dates, target_ohlcv)
+_detail_cache = {}
+
+
+def _cached_detail(detail_path):
+    """只缓存最近用过的一份 Detail（A 股或美股），按文件 mtime 失效，重建宽表后自动重读。"""
+    from engine import load_ohlcv_detail
+    key = (detail_path, os.path.getmtime(detail_path))
+    if key not in _detail_cache:
+        _detail_cache.clear()
+        print(f"[{datetime.now()}] 正在加载详情数据...")
+        _detail_cache[key] = load_ohlcv_detail(detail_path)
+    return _detail_cache[key]
 
 
 def run_semi_daily_match(xls_path: str,
@@ -361,24 +367,17 @@ def run_semi_daily_match(xls_path: str,
             if already_aggregated:
                 print("  表格本身已是周线，直接使用，不再降采样")
             else:
-                target_close, target_dates, target_ohlcv = _resample_weekly(
+                target_close, target_dates, target_ohlcv = resample_ohlcv_weekly(
                     target_close, target_dates, target_ohlcv
                 )
                 print(f"  周线降采样后：{len(target_dates)} 个周")
 
             # XLS 末根是当日盘中的未完成 bar，降周线后末周几乎必然残缺。
             # 默认剔除；勾选保留时如实提示，不静默让残缺周参与匹配。
-            if not include_partial_week:
-                target_close, target_dates, target_ohlcv, dropped = drop_incomplete_last_week(
-                    target_close, target_dates, target_ohlcv, market)
-                if dropped:
-                    partial_week_note = "已剔除未完成的最新一根周K"
-                    print(f"  {partial_week_note}，剩余 {len(target_dates)} 个周")
-            else:
-                _, _, _, would_drop = drop_incomplete_last_week(
-                    target_close, target_dates, target_ohlcv, market)
-                if would_drop:
-                    partial_week_note = "已保留未完成的最新一根周K（数据可能在本周内继续变化）"
+            target_close, target_dates, target_ohlcv, partial_week_note = trim_partial_last_bar(
+                target_close, target_dates, target_ohlcv, "W", market, include_partial_week)
+            if partial_week_note:
+                print(f"  {partial_week_note}，剩余 {len(target_dates)} 个周")
 
             if len(target_dates) < max(length_range[0], 2):
                 return {"status": "error",
@@ -401,15 +400,11 @@ def run_semi_daily_match(xls_path: str,
                     target_close, target_dates, target_ohlcv, n=3)
                 print(f"  3日K聚合后：{len(target_dates)} 根，末根走完 {nday_sizes[-1]} 个交易日")
 
-            if not include_partial_week:
-                target_close, target_dates, target_ohlcv, dropped_days = drop_incomplete_last_ndays(
-                    target_close, target_dates, target_ohlcv, nday_sizes, n=3)
-                if dropped_days:
-                    partial_week_note = f"已剔除未完成的最新一根3日K（当时仅走完 {dropped_days} 个交易日）"
-                    print(f"  {partial_week_note}，剩余 {len(target_dates)} 根")
-            elif nday_sizes and nday_sizes[-1] < 3:
-                partial_week_note = (f"已保留未完成的最新一根3日K"
-                                     f"（当前仅走完 {nday_sizes[-1]} 个交易日，之后还会变化）")
+            target_close, target_dates, target_ohlcv, partial_week_note = trim_partial_last_bar(
+                target_close, target_dates, target_ohlcv, "3D2D", market,
+                include_partial_week, nday_sizes)
+            if partial_week_note:
+                print(f"  {partial_week_note}，剩余 {len(target_dates)} 根")
 
             if len(target_dates) < max(length_range[0], 2):
                 return {"status": "error",
@@ -425,11 +420,9 @@ def run_semi_daily_match(xls_path: str,
     if not os.path.exists(detail_path):
         return {"status": "error", "message": f"详情文件不存在：{detail_path}"}
 
-    # 步骤 3：加载详情数据
+    # 步骤 3：加载详情数据（跑在 launcher 进程里，原先每次调用都全量重读）
     try:
-        from engine import load_ohlcv_detail
-        print(f"[{datetime.now()}] 正在加载详情数据...")
-        detail_by_code = load_ohlcv_detail(detail_path)
+        detail_by_code = _cached_detail(detail_path)
     except Exception as e:
         return {"status": "error", "message": f"加载详情数据失败：{str(e)}"}
 
