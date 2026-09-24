@@ -1,7 +1,7 @@
 """双库交叉验证（Phase 4 闸门）：tdx_db vs 现有库。
 
 对账：宽表列覆盖、Close 同日一致性、切片计数、provenance、宽表可加载。
-用法：python scripts/tdx_validate_db.py
+用法：python scripts/tdx/tdx_validate_db.py
 """
 import os
 import json
@@ -9,7 +9,7 @@ import glob
 import random
 import pandas as pd
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TDX = os.path.join(ROOT, "tdx_db")
 
 

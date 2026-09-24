@@ -7,7 +7,7 @@
 页面新增/修改了 Tailwind 类名后，运行（需要 node/npm）：
 
 ```bash
-cd "scripts/tailwind"
+cd "scripts/dev/tailwind"
 npm install
 npm run build
 ```

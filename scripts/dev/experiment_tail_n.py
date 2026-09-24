@@ -38,17 +38,17 @@
 3. 目标股自身排除出类比池，避免自相关把 IC 顶起来。
 4. 每只类比股只取其最佳窗口，防止单只股票刷满 Top-K。
 
-用法：python scripts/experiment_tail_n.py [--quick]
+用法：python scripts/dev/experiment_tail_n.py [--quick]
 """
 import argparse
 import os
 import sys
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from engine import load_local_market_data, vectorized_matching
 
-PARQUET = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+PARQUET = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                        "a", "A_Share_Daily_Close_Wide.parquet")
 N_GRID = (3, 5, 8, 10, 15, 20, 30)
 HORIZONS = (5, 10, 20)

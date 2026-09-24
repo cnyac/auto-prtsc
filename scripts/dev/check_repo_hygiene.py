@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 MAX_TRACKED_BYTES = 5 * 1024 * 1024
 FORBIDDEN_DIRS = {"__pycache__", ".pytest_cache", ".ruff_cache", ".venv", "dist", "node_modules", "etf_cache"}
 FORBIDDEN_SUFFIXES = {".log", ".parquet", ".pyc", ".pyo"}

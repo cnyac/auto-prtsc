@@ -65,7 +65,8 @@ A_PY_INCLUDE = {
 }
 US_PY_INCLUDE = {"app.py", "build.py", "update.py"}
 # scripts/ 例外用白名单：该目录绝大多数是一次性维护脚本，排除清单反而更长更脆
-SCRIPTS_INCLUDE = {"tdx_update.py", "tdx_build.py", "longbridge_oauth_register.py", "longbridge_oauth_setup.py"}  # 不带 tdx_backfill.py：数据包已含全量库
+SCRIPTS_INCLUDE = {"tdx/tdx_update.py", "tdx/tdx_build.py",
+                   "datasource/longbridge_oauth_register.py", "datasource/longbridge_oauth_setup.py"}  # 不带 tdx_backfill.py：数据包已含全量库
 
 # ─────────────────────────── 数据包清单 ───────────────────────────
 TDX_QUANT_SUBDIRS = ["slices", "index_slices", "etf_slices",
@@ -271,12 +272,12 @@ def _copy_code():
                 raise FileNotFoundError(f"运行时白名单文件不存在: {src}")
             shutil.copy2(src, dst)
     # scripts/（白名单，理由见清单注释）
-    sdst = os.path.join(CLIENT_DIR, "scripts")
-    os.makedirs(sdst, exist_ok=True)
-    for name in SCRIPTS_INCLUDE:
+    for name in SCRIPTS_INCLUDE:  # 保留子目录结构（脚本按 scripts/<子目录>/ 推算项目根）
         src = os.path.join(BASE_DIR, "scripts", name)
         if os.path.exists(src):
-            shutil.copy2(src, sdst)
+            dst = os.path.join(CLIENT_DIR, "scripts", name)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src, dst)
     # templates/ 与 static/ 整目录
     shutil.copytree(os.path.join(BASE_DIR, "templates"),
                     os.path.join(CLIENT_DIR, "templates"), ignore=_IGNORE)
@@ -436,7 +437,7 @@ def build_data():
             shutil.copytree(src, os.path.join(tdx_dst, "quant_data", sub), ignore=_IGNORE)
         else:
             print(f"[data] 提示：tdx_db/quant_data/{sub} 不存在，跳过"
-                  f"（周K目录首次回填前为空属正常，见 scripts/tdx_backfill.py --freq week）")
+                  f"（周K目录首次回填前为空属正常，见 scripts/tdx/tdx_backfill.py --freq week）")
     prov = os.path.join(tdx_src, "provenance.json")
     if os.path.exists(prov):
         shutil.copy2(prov, os.path.join(tdx_dst, "provenance.json"))

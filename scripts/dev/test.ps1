@@ -1,10 +1,10 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$PytestArgs
 )
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
+$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $venvPython = Join-Path $repoRoot ".venv\Scripts\python.exe"
 
 if (-not (Test-Path -LiteralPath $venvPython)) {
@@ -13,7 +13,7 @@ if (-not (Test-Path -LiteralPath $venvPython)) {
         $venvPython = (Get-Command python -ErrorAction Stop).Source
     }
     else {
-        Write-Error "Development environment is missing. Run scripts\bootstrap.ps1 first."
+        Write-Error "Development environment is missing. Run scripts\dev\bootstrap.ps1 first."
         exit 2
     }
 }
@@ -25,7 +25,7 @@ try {
     if ($LASTEXITCODE -ne 0) {
         exit $LASTEXITCODE
     }
-    & $venvPython scripts\check_repo_hygiene.py
+    & $venvPython scripts\dev\check_repo_hygiene.py
     if ($LASTEXITCODE -ne 0) {
         exit $LASTEXITCODE
     }

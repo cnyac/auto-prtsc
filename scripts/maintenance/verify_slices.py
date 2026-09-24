@@ -4,11 +4,11 @@
 绝不修改、写入或删除任何数据文件（parquet / manifest / 宽表一律不碰）。
 
 用法：
-    python scripts/verify_slices.py
-    python scripts/verify_slices.py --libs a_stock,us_stock
-    python scripts/verify_slices.py --out report.txt --json report.json
-    python scripts/verify_slices.py --gap-window-days 3650
-    python scripts/verify_slices.py --libs a_stock --check-suspension --suspension-sample-size 200
+    python scripts/maintenance/verify_slices.py
+    python scripts/maintenance/verify_slices.py --libs a_stock,us_stock
+    python scripts/maintenance/verify_slices.py --out report.txt --json report.json
+    python scripts/maintenance/verify_slices.py --gap-window-days 3650
+    python scripts/maintenance/verify_slices.py --libs a_stock --check-suspension --suspension-sample-size 200
 
 重要方法论说明（内部缺口 vs 停牌，2026-07-28 补充）：
     "交易日历上是交易日、但切片里没有该日" 这一条件同时覆盖两种完全不同的情况：
@@ -50,13 +50,13 @@ import time
 import numpy as np
 import pandas as pd
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
 import config  # noqa: E402
 import trade_cal  # noqa: E402
 
-TDX_DB = os.path.join(ROOT, "tdx_db")  # 与 scripts/tdx_backfill.py 保持一致的路径约定
+TDX_DB = os.path.join(ROOT, "tdx_db")  # 与 scripts/tdx/tdx_backfill.py 保持一致的路径约定
 
 WORKERS = 12
 

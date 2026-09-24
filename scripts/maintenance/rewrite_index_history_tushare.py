@@ -11,9 +11,9 @@
 只处理 quant_data/index_slices/（现有库）；tdx_db 是通达信源，不混写。
 
 用法：
-    python scripts/rewrite_index_history_tushare.py            # 诊断全部，输出报告
-    python scripts/rewrite_index_history_tushare.py --apply    # 备份后重写有差异的切片
-    python scripts/rewrite_index_history_tushare.py --only sh000001 sz399001
+    python scripts/maintenance/rewrite_index_history_tushare.py            # 诊断全部，输出报告
+    python scripts/maintenance/rewrite_index_history_tushare.py --apply    # 备份后重写有差异的切片
+    python scripts/maintenance/rewrite_index_history_tushare.py --only sh000001 sz399001
 """
 import argparse
 import datetime
@@ -25,7 +25,7 @@ import time
 
 import pandas as pd
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 import tushare as ts  # noqa: E402
 from config import TUSHARE_TOKEN, QUANT_DATA  # noqa: E402

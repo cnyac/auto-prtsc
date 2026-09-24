@@ -10,8 +10,8 @@ manifest 却仍声称 earliest 是 2015~2021，纯属谎报。
 2015~2024 那段本就没落盘的历史。本脚本做那一次性的补历史。
 
 用法：
-    python scripts/thaw_csi_index_slices.py             # dry-run，只报告
-    python scripts/thaw_csi_index_slices.py --apply     # 实际写盘
+    python scripts/maintenance/thaw_csi_index_slices.py             # dry-run，只报告
+    python scripts/maintenance/thaw_csi_index_slices.py --apply     # 实际写盘
 
 ⚠ 重叠日校准闸门：合并前必须验证「切片既有行」与「CSI 取回的同日行」收盘一致
 （默认 ≤0.5%）。对不上说明两边根本不是同一条序列，一律拒绝写入并报告——
@@ -26,7 +26,7 @@ import time
 
 import pandas as pd
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, BASE_DIR)
 
 import config as _cfg

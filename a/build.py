@@ -247,7 +247,7 @@ def build_from_universe(pool_path=None, slices_dir=None, save_path=None, index_s
 def build_weekly_from_daily(daily_path=None, save_path=None):
     """从日线宽表重采样生成周线宽表（每周五收盘为准），实现与 us/build.py 同名函数一致。
 
-    此前这个文件没有对应的构建代码（只有 scripts/tdx_build.py 建 tdx_db 的那份），
+    此前这个文件没有对应的构建代码（只有 scripts/tdx/tdx_build.py 建 tdx_db 的那份），
     成了个没人重建的孤儿产物 —— 于是日线宽表修好后它还留着旧内容（包括 NaN 幽灵列）。
     a/semi_daily_match.py 的周线日内匹配读的就是它，故补上构建入口。
     """

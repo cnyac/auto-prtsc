@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+> 目录与每个文件是干什么的：见 `docs/项目结构.md`。运行日志在 `logs/`。
+
 Behavioral guidelines to reduce common LLM coding mistakes.
 
 **Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
@@ -109,7 +111,7 @@ For multi-step tasks, state a brief plan:
 `us/build_universe.py`（绕过写盘护栏与外盘路由，`us/update.py` 的自适应窗口已覆盖）、`pool_filter.py`（会整份覆盖手工维护的股票池）、
 子应用无人调用的 `/api/update`、`/api/build`、`/api/job_status`，以及 A 股/美股的 `--quarterly-backfill`（名为"全量回填"，实际只从各切片末尾往后补，与 catch-up / 美股自适应窗口重复，且慢几十倍、降级链含 akshare）。**更新入口只剩下表这几条。**
 
-⚠ **本仓库没有「从零建库」脚本**（被删的 `a/build_universe.py` 走 akshare、`us/build_universe.py` 同样被日更覆盖）：新机器靠数据包 / 拷贝 `quant_data/`；新增美股标的用 `scripts/add_us_tickers.py`（拉全历史）。
+⚠ **本仓库没有「从零建库」脚本**（被删的 `a/build_universe.py` 走 akshare、`us/build_universe.py` 同样被日更覆盖）：新机器靠数据包 / 拷贝 `quant_data/`；新增美股标的用 `scripts/maintenance/add_us_tickers.py`（拉全历史）。
 
 ### 美股更新
 - `python us/update.py` — 日常增量（yfinance → akshare 新浪兜底；落后 >5 天自动改区间下载，不会留缺口）
@@ -134,7 +136,7 @@ For multi-step tasks, state a brief plan:
 | `quant_data/us/slices/` | 美股（914 只） | volume=股, 无 amount |
 | `quant_data/etf_slices/` | A 股 ETF（39 只） | 成交量=股, 成交额=元 |
 
-✅ `slices/` 的成交量/成交额已于 2026-07-30 用 Tushare 原值全库重写对齐（`scripts/refetch_volume_from_tushare.py`），5766/5768 只逐值相符。两处例外见 `docs/数据待办.md` 第 3 条。
+✅ `slices/` 的成交量/成交额已于 2026-07-30 用 Tushare 原值全库重写对齐（`scripts/maintenance/refetch_volume_from_tushare.py`），5766/5768 只逐值相符。两处例外见 `docs/数据待办.md` 第 3 条。
 
 ⚠ **但 `slices/` 的历史价格是 akshare 前复权，不是不复权** —— 与 `3a7b6e5` 提交信息里的结论相反（那次只比对了边界重叠日，而前复权锚点就在当下，边界处 qfq 恒等于 raw，故结构上看不见深层历史）。当前写入路径已统一为不复权，所以**历史段(qfq) 与新增段(raw) 会随每次除权除息缓慢裂开**。详见 `docs/数据待办.md` 第 4 条。
 ### 指数切片命名
@@ -151,7 +153,7 @@ For multi-step tasks, state a brief plan:
 **删掉这条兜底 = 那 6 只静默停更**（2026-07 起冻结一个月才发现），契约见 `tests/test_index_ts_codes.py`。
 
 这 16 只的名称曾全部张冠李戴，已于 2026-08-06 按国证官网权威名修正
-（`scripts/fix_cni_index_names.py`，只改 manifest 的 name，不动行情）；
+（`scripts/maintenance/fix_cni_index_names.py`，只改 manifest 的 name，不动行情）；
 `sz980017` 已并入 `980017.CNI` 并删除；22 条无切片的幽灵 manifest 条目已清理且根因已修。
 详见 `docs/数据待办.md` 第 6 条 —— **动指数 manifest / 改指数命名前必读**。
 
@@ -160,11 +162,11 @@ For multi-step tasks, state a brief plan:
 16 只 `sh930xxx` 切片里只剩 1 行而 manifest 谎报 earliest 是 2015~2021（2026-08-13 发现）。
 兜底同样在 `_index_ts_codes()`：对 `sh`/`sz` 追加 `.CSI` 候选。**blanket 而非白名单**，依据是
 两命名空间**结构性不相交**（实测 SSE+SZSE 693 只 vs CSI 8000 只，裸代码交集 0）——
-**交集哪天不为 0 了，这条必须改回白名单**。补历史用 `scripts/thaw_csi_index_slices.py`。
+**交集哪天不为 0 了，这条必须改回白名单**。补历史用 `scripts/maintenance/thaw_csi_index_slices.py`。
 
 ⚠ **整个 CSI 命名空间（8000 只，权益相关约 3800）与 SW 申万（950 只）仍未进库** ——
 `a/crawl_index.py` 只查 Tushare `index_basic` 的 SSE/SZSE（2026-09-24 起纯 Tushare，去掉了 akshare 列表与腾讯日线源），只新增库里没有的指数（按裸代码判重，深交所 98xxxx 国证按 `.CNI` 命名）；先 `--dry-run` 看清单。扩池范围待定，见 `docs/数据待办.md` 第 8 条。
-⚠ **指数切片与 Tushare 的一致性**（2026-09-24 全库诊断 `scripts/rewrite_index_history_tushare.py`，报告在 `quant_data/index_rewrite_report_*.json`）：658 只里 590 只有差异，其中 530 只只是价格第三位小数的舍入差；**收盘差 >0.1% 的 10 只已用 Tushare 重写**（sh000001/000007/000170/000849/000867/000869、sz399299/399302/980001/980023，备份 `quant_data/_backup_index_rewrite_20260924_223550/`）。**未修（用户决定暂不动）**：约 50 只成交量口径不同（如 sz399001 深证成指 2010~2026-07 量为 Tushare 的 1.3~16 倍）、范围内缺 23340 个交易日（如 sz399812 只有 Tushare 的一半）、28986 行指数发布前的回溯历史 Tushare 没有（来源为旧爬虫，无从核实）。要修就对名单跑 `--apply --only ...`；注意宽表里的指数改了会让匹配结果与旧报告不可比。
+⚠ **指数切片与 Tushare 的一致性**（2026-09-24 全库诊断 `scripts/maintenance/rewrite_index_history_tushare.py`，报告在 `quant_data/index_rewrite_report_*.json`）：658 只里 590 只有差异，其中 530 只只是价格第三位小数的舍入差；**收盘差 >0.1% 的 10 只已用 Tushare 重写**（sh000001/000007/000170/000849/000867/000869、sz399299/399302/980001/980023，备份 `quant_data/_backup_index_rewrite_20260924_223550/`）。**未修（用户决定暂不动）**：约 50 只成交量口径不同（如 sz399001 深证成指 2010~2026-07 量为 Tushare 的 1.3~16 倍）、范围内缺 23340 个交易日（如 sz399812 只有 Tushare 的一半）、28986 行指数发布前的回溯历史 Tushare 没有（来源为旧爬虫，无从核实）。要修就对名单跑 `--apply --only ...`；注意宽表里的指数改了会让匹配结果与旧报告不可比。
 目前只按需单独补了 **`931008.CSI` 汽车指数**（2026-08-13，用户点名）：文件名直接用 ts_code
 `931008.CSI.parquet`（同国证 `.CNI` 惯例，不再造"sh/sz 前缀却不属于交易所"的命名谎言）；
 **只收 2017-08-02 起 2193 行**，因为 2013-07-15~2017-08-01 那 989 行只有收盘、Tushare 与中证官网
@@ -190,7 +192,7 @@ A股/美股/ETF/TDX 全部管道接入。同一状态文件既存 done 集合供
 ### 宽表
 ⚠ **全市场长表 `A_Share_Universe.parquet` / `US_Universe.parquet` 已于 2026-09-24 删除**（652MB + 163MB，切片的整库合并副本，
 运行时与打包都不读）。其唯一读者 `pool_filter.py` 也已删除（它会整份覆盖手工维护的股票池）。**不要再加回整库合并步骤。**
-股票池只通过前端「选股建池」或 `scripts/add_us_tickers.py` 维护。
+股票池只通过前端「选股建池」或 `scripts/maintenance/add_us_tickers.py` 维护。
 - A 股日线：`a/A_Share_Daily_Close_Wide.parquet` — 由 `a/build.py --from-universe` 从切片重建
 - A 股周线：`a/A_Share_Weekly_Close_Wide.parquet` — `resample('W-FRI').last().ffill().fillna(0)`，
   由 `a/build.py` 的 `build_weekly_from_daily()` 产出（`--from-universe` 末尾自动跑，或单跑 `--weekly`）。
@@ -245,7 +247,7 @@ yfinance 上 VMRK 带 EQR 全部历史）→ 池中 EQR/AVB 换成 VMRK；LBRDK 
 - `us/stock_pool_filtered.json`（917 只）：罗素 1000 + 主流 ETF + 大宗商品 + yfinance 原生指数
 - `^` 前缀原生指数直接作 ticker，不做转换
 - `XAUUSD=X` 已不可用（yfinance 404），不要使用 —— 伦敦金现货改用外盘源 `XAUUSD`，见下
-- 增量补标的用 `python scripts/add_us_tickers.py "^KS11:韩国综合指数" --rebuild`
+- 增量补标的用 `python scripts/maintenance/add_us_tickers.py "^KS11:韩国综合指数" --rebuild`
   （分隔符是 `:` 不是 `=`，因为 `GC=F`/`XAUUSD=X` 这类 ticker 自带 `=`）
 
 ⚠ **伦敦金现货 `XAUUSD` 走独立的外盘源**（2026-08-14 加）：yfinance 的 `XAUUSD=X` / `XAU=X`
@@ -366,9 +368,9 @@ XLS 模式下隐藏 `W2D`/月线、数据源、盘中开关，成交额加权置
 
 ⚠ **既有隐患（非本功能引入）**：`sim_matrix >= 80` 这个绝对分数闸门正好坐在分数分布的陡峭段，分布轻微平移会让候选数在 0.83×~2.58× 间摆动（实测 5 标的 × 3 窗长）。P99 分位数仅偏移 <1.5 分，说明分数尺度是好的，脆的是「用绝对分当门槛」。今后若要加门槛类逻辑，**用分位数不要用绝对分**。
 
-**末端硬门槛（"最后 N 日必须够像"）—— 已评估，暂不做**。详见 `scripts/experiment_tail_n.py` 头部。
+**末端硬门槛（"最后 N 日必须够像"）—— 已评估，暂不做**。详见 `scripts/dev/experiment_tail_n.py` 头部。
 
-### 维护脚本（`scripts/`）
+### 维护脚本（`scripts/`，2026-09-24 按用途分为 `tdx/`、`maintenance/`、`datasource/`、`dev/`，每个文件的用途见 `docs/项目结构.md`）
 体检 / 修复类（可反复跑，默认 dry-run，`--apply` 才写盘）：
 - `verify_slices.py` — **全库体检**：扫 10 个切片库的尾部落后、内部缺口、manifest 一致性。`--check-suspension` 用 Tushare `suspend_d` 交叉验证，把缺口拆成「停牌可解释 / 真缺口 / 无法判定」三类
 - `refetch_volume_from_tushare.py` — 用 Tushare 原值重写个股切片的成交量/成交额两列（**只碰这两列，价格原封不动**）。带断点续传，`--limit N` 分段跑；幂等，重跑已一致的标的记 skip
@@ -433,15 +435,15 @@ XLS 模式下隐藏 `W2D`/月线、数据源、盘中开关，成交额加权置
 ### 更新命令
 ```bash
 # 全量回填（A股个股 ~17min, 指数 ~2min, ETF ~4s）
-python scripts/tdx_backfill.py --market A --kind stock --force
-python scripts/tdx_backfill.py --market A --kind index --force
-python scripts/tdx_backfill.py --market A --kind etf --force
+python scripts/tdx/tdx_backfill.py --market A --kind stock --force
+python scripts/tdx/tdx_backfill.py --market A --kind index --force
+python scripts/tdx/tdx_backfill.py --market A --kind etf --force
 
 # 重建宽表
-python scripts/tdx_build.py
+python scripts/tdx/tdx_build.py
 
 # 增量更新（重叠校验自动探测除权，对不上则整只全量重拉；库越旧耗时越长，全新鲜时 ~85s）
-python scripts/tdx_update.py
+python scripts/tdx/tdx_update.py
 ```
 更新为**手动触发**（用户按需，通常半月/一月一次）：前端「更新通达信库」按钮（`launcher.py /api/tdx/update`）或上述命令。需通达信客户端在线，未开则明确报错退出。不挂 scheduler 定时任务。TDX 源匹配时按「长桥→Tushare→baostock」降级链临时补当前目标；缺凭证、无权限、限频、复权/单位不一致或返回空时逐源降级、不污染本地库，全链失败则 TDX_ONLY 新鲜度硬门槛继续阻断并提示全库更新退路。只读行情探针：`longbridge_probe.py --code 000001 --kind stock [--source tushare|baostock|jumei]`（OAuth 注册/授权脚本保留但本账户不可用，见上文认证段）。**聚美智数**（阿里云市场 cmapi00065924，APPCODE 简单认证，`POST /finance/a-kline-restoration`，`type=101 fuquan=0`）已实现 `jumei_fetchers.py` fetcher 与探针，实测口径成交量=手/成交额=元（经重叠日闸门 ×100/×1 自动识别），单次调用返回最近 100 根日K；**当前仅探针验证、默认未挂入 `_default_sources` 降级链**，试用满意后配 `JUMEI_APPCODE` 并在 `target_gap_fill._default_sources` 挂入即可（位置任选，数据真实性由重叠日闸门保证）。
 
