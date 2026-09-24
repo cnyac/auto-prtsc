@@ -1,239 +1,139 @@
-"""A股指数爬虫 — 下载沪深市场指数日线数据，存入切片（AKShare + Tushare 双源补齐）"""
-import akshare as ak
-import tushare as ts
+"""A股指数扩池 — 从 Tushare 指数列表里找出库中还没有的沪深指数，拉全量历史存成切片（纯 Tushare）。
+
+只收 index_basic 的 SSE / SZSE 两个命名空间；国证 .CNI、中证 .CSI 的扩池范围待定
+（见 docs/数据待办.md 第 8 条），按需单独补，不在这里批量拉。
+已在 manifest 里的指数一律跳过 —— 日常续更归 a/update.py，这里只负责"新增"。
+
+单位沿用指数切片约定：成交量/成交额 = Tushare 原值（手/千元），不做转换。
+"""
+import os, sys, time, json, argparse, logging
+
 import pandas as pd
-import os, sys, time, random, json, argparse, logging, re
+import tushare as ts
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import TUSHARE_TOKEN
+from storage_io import atomic_write_json
+from a.update import INDEX_SLICES_DIR, INDEX_MANIFEST_PATH, _write_a_slice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(BASE_DIR)
-INDEX_SLICES_DIR = os.path.join(ROOT, "quant_data", "index_slices")
-MANIFEST_PATH = os.path.join(ROOT, "quant_data", "index_slice_manifest.json")
-DLQ_FILE = os.path.join(ROOT, "quant_data", "index_failed_dead_letters.txt")
+DLQ_FILE = os.path.join(os.path.dirname(INDEX_SLICES_DIR), "index_failed_dead_letters.txt")
+TS_ROW_LIMIT = 8000   # pro.index_daily 单次最多返回的行数，达到即说明被截断，需往前翻页
+THROTTLE_SEC = 0.12   # 与 a/update.py 指数区间查询一致的节流
+
+_SUFFIX_TO_PREFIX = {"SH": "sh", "SZ": "sz"}
 
 
-def get_index_list():
-    """获取沪深市场指数列表 — AKShare 主力 + Tushare 补齐 398/980/931 系列
-    返回 (indices, akshare_ok) — akshare_ok 为 False 时后续应跳过 AKShare 下载"""
-    indices = []
-    seen = set()
-    akshare_ok = False
-
-    # —— 主力源：AKShare 中证指数 （000/399） ——
-    try:
-        logger.info("获取中证指数列表 (AKShare)...")
-        df = ak.index_all_cni()
-        codes = df.iloc[:, 0].astype(str)
-        names = df.iloc[:, 1].astype(str)
-
-        for c, n in zip(codes, names):
-            if c.startswith(("000", "399")):
-                prefix = "sh" if c.startswith("0") else "sz"
-                symbol = f"{prefix}{c}"
-                if symbol not in seen:
-                    seen.add(symbol)
-                    indices.append({"symbol": symbol, "code": c, "name": str(n).strip()})
-        akshare_ok = True
-        logger.info(f"  AKShare: {len(indices)} 只沪深指数")
-    except Exception as e:
-        logger.warning(f"AKShare 获取指数列表失败: {e}，全部使用 Tushare")
-
-    # —— 补充源：Tushare SZSE + SSE 补齐（覆盖 980/398/931 系列 + 上证 000 系列） ——
-    try:
-        logger.info("获取指数列表 (Tushare SZSE + SSE)...")
-        pro = ts.pro_api(TUSHARE_TOKEN)
-        added = 0
-        for market in ("SZSE", "SSE"):
-            try:
-                df_mkt = pro.index_basic(market=market)
-                for _, r in df_mkt.iterrows():
-                    code = r["ts_code"].replace(".SZ", "").replace(".SH", "")
-                    if not re.match(r"^\d{6}$", code):
-                        continue
-                    prefix = "sh" if code.startswith("0") else "sz"
-                    symbol = f"{prefix}{code}"
-                    if symbol not in seen:
-                        seen.add(symbol)
-                        name = str(r.get("name", "")).strip()
-                        indices.append({"symbol": symbol, "code": code, "name": name})
-                        added += 1
-            except Exception as e:
-                logger.warning(f"  Tushare {market} 失败: {e}")
-        logger.info(f"  Tushare 补齐: {added} 只 (SZSE+SSE)")
-    except Exception as e:
-        logger.warning(f"Tushare 获取指数列表失败: {e}")
-
-    logger.info(f"共 {len(indices)} 只指数（含双源）")
-    return indices, akshare_ok
+def get_index_list(pro):
+    """Tushare index_basic 的 SSE + SZSE 指数 → [{symbol, code, ts_code, name}]。
+    切片前缀按 ts_code 后缀定（.SH→sh / .SZ→sz），不按代码首位猜。
+    例外：深交所列表里 98xxxx 是国证指数，切片名统一用 `.CNI`（CLAUDE.md「指数切片命名」：
+    通达信只认这个形式；其中 980016/17/18/22/27/30 在 Tushare 只挂在 .SZ 下，库里早以 .CNI 存在，
+    按 sz 前缀命名会重复建一份错名切片）。取数仍用原 ts_code。"""
+    indices, seen = [], set()
+    for market in ("SSE", "SZSE"):
+        df = pro.index_basic(market=market, fields="ts_code,name")
+        for r in df.itertuples():
+            code, suffix = r.ts_code.split(".")
+            prefix = _SUFFIX_TO_PREFIX.get(suffix)
+            if prefix is None or not (len(code) == 6 and code.isdigit()):
+                continue
+            symbol = f"{code}.CNI" if suffix == "SZ" and code.startswith("98") else prefix + code
+            if symbol not in seen:
+                seen.add(symbol)
+                indices.append({"symbol": symbol, "code": code, "ts_code": r.ts_code,
+                                "name": str(r.name).strip()})
+        logger.info(f"  Tushare {market}: 累计 {len(indices)} 只")
+    return indices
 
 
-def download_index_daily(symbol, max_retries=3):
-    """下载单只指数日线 via 腾讯源，返回 DataFrame (columns: date,open,close,high,low,amount)"""
-    for attempt in range(max_retries):
-        try:
-            time.sleep(random.uniform(1.5, 3.0))
-            df = ak.stock_zh_index_daily_tx(symbol=symbol)
-            if df is not None and not df.empty:
-                return df
-            logger.warning(f"  {symbol} 返回空数据 (尝试 {attempt+1})")
-        except Exception as e:
-            wait = 2 ** attempt + random.uniform(3, 8)
-            if attempt < max_retries - 1:
-                logger.warning(f"  {symbol} 失败 (尝试 {attempt+1}): {str(e)[:60]}，{wait:.0f}s后重试")
-            time.sleep(wait)
-    return None
-
-
-def download_index_daily_tushare(symbol, max_retries=3):
-    """下载单只指数日线 via Tushare，返回 DataFrame (columns: date,open,close,high,low,amount)"""
-    code = symbol.replace("sh", "").replace("sz", "")
-    suffix = ".SH" if symbol.startswith("sh") else ".SZ"
-    ts_code = f"{code}{suffix}"
-    pro = ts.pro_api(TUSHARE_TOKEN)
-    for attempt in range(max_retries):
-        try:
-            time.sleep(random.uniform(0.3, 0.8))
-            df = pro.index_daily(ts_code=ts_code)
-            if df is not None and not df.empty:
-                df = df.rename(columns={
-                    "trade_date": "date",
-                    "vol": "volume",
-                })
-                df["date"] = pd.to_datetime(df["date"], format="%Y%m%d")
-                df = df.sort_values("date")
-                return df[["date", "open", "close", "high", "low", "amount"]]
-            logger.warning(f"  {symbol} Tushare 返回空数据 (尝试 {attempt+1})")
-        except Exception as e:
-            wait = 2 ** attempt + random.uniform(1, 3)
-            if attempt < max_retries - 1:
-                logger.warning(f"  {symbol} Tushare 失败 (尝试 {attempt+1}): {str(e)[:60]}，{wait:.0f}s后重试")
-            time.sleep(wait)
-    return None
-
-
-def save_to_slice(symbol, df):
-    """将指数日线转换为股票切片格式并保存"""
-    fp = os.path.join(INDEX_SLICES_DIR, f"{symbol}.parquet")
-
-    out = pd.DataFrame({
-        "日期": pd.to_datetime(df["date"]),
-        "开盘": df["open"].astype(float),
-        "收盘": df["close"].astype(float),
-        "最高": df["high"].astype(float),
-        "最低": df["low"].astype(float),
-        "成交量": 0.0,
-        "成交额": df["amount"].astype(float),
+def fetch_full_history(pro, ts_code, symbol):
+    """按 ts_code 精确取全量日线（不走 .CSI 兜底，免得给新切片造"sh 前缀却是中证"的错名）。
+    超过单次行数上限时按 end_date 往前翻页拼齐。返回切片格式 DataFrame 或 None。"""
+    frames, end = [], None
+    while True:
+        time.sleep(THROTTLE_SEC)
+        df = pro.index_daily(ts_code=ts_code, **({"end_date": end} if end else {}))
+        if df is None or df.empty:
+            break
+        frames.append(df)
+        if len(df) < TS_ROW_LIMIT:
+            break
+        earliest = pd.to_datetime(df["trade_date"].min(), format="%Y%m%d")
+        end = (earliest - pd.Timedelta(days=1)).strftime("%Y%m%d")
+    if not frames:
+        return None
+    df = pd.concat(frames, ignore_index=True).drop_duplicates(subset=["trade_date"])
+    df = df[df["close"].astype(float) != 0]
+    if df.empty:
+        return None
+    return pd.DataFrame({
+        "日期": pd.to_datetime(df["trade_date"].astype(str), format="%Y%m%d"),
+        "开盘": df["open"].astype(float), "收盘": df["close"].astype(float),
+        "最高": df["high"].astype(float), "最低": df["low"].astype(float),
+        "成交量": df["vol"].astype(float), "成交额": df["amount"].astype(float),
         "symbol": symbol,
     })
 
-    if os.path.exists(fp):
-        existing = pd.read_parquet(fp)
-        out = pd.concat([existing, out], ignore_index=True)
-        out["日期"] = pd.to_datetime(out["日期"])
-        out = out.drop_duplicates(subset=["日期"]).sort_values("日期")
 
-    out.to_parquet(fp, engine="pyarrow")
-    return out
+def _set_manifest_meta(symbol, code, name):
+    """_write_a_slice 只同步日期；新条目的 code/name 在这里补上。"""
+    with open(INDEX_MANIFEST_PATH, "r", encoding="utf-8") as f:
+        manifest = json.load(f)
+    manifest.setdefault(symbol, {}).update({"code": code, "name": name})
+    atomic_write_json(INDEX_MANIFEST_PATH, manifest, indent=2, ensure_ascii=False)
 
 
-def crawl_indices(limit=None, start_from=None):
-    """主流程：获取列表 → 逐只下载 → 保存切片 → 生成 manifest"""
-    os.makedirs(INDEX_SLICES_DIR, exist_ok=True)
-
+def crawl_indices(limit=None, dry_run=False):
+    pro = ts.pro_api(TUSHARE_TOKEN)
     dead_set = set()
     if os.path.exists(DLQ_FILE):
         with open(DLQ_FILE, "r", encoding="utf-8") as f:
             dead_set = {line.strip() for line in f}
-
     manifest = {}
-    if os.path.exists(MANIFEST_PATH):
-        try:
-            with open(MANIFEST_PATH, "r", encoding="utf-8") as f:
-                manifest = json.load(f)
-        except Exception:
-            pass
+    if os.path.exists(INDEX_MANIFEST_PATH):
+        with open(INDEX_MANIFEST_PATH, "r", encoding="utf-8") as f:
+            manifest = json.load(f)
 
-    indices, akshare_ok = get_index_list()
-    indices = [i for i in indices if i["symbol"] not in dead_set]
-
-    pending = []
-    skipped = 0
-    for idx in indices:
-        if idx["symbol"] in manifest:
-            skipped += 1
-        else:
-            pending.append(idx)
-
-    logger.info(f"需下载: {len(pending)} | 已是最新: {skipped} | 死亡: {len(dead_set)}")
-
-    if start_from:
-        for i, idx in enumerate(pending):
-            if idx["symbol"] == start_from:
-                pending = pending[i:]
-                break
-        logger.info(f"从 {start_from} 继续，剩余 {len(pending)} 只")
-
+    # 按裸 6 位代码判重：库里同一指数可能是历史遗留的另一种命名（如 sz980001 vs 980001.CNI），
+    # 只比文件名会重复建一份。
+    have = {k[2:] if k[:2] in ("sh", "sz") else k.split(".")[0] for k in manifest if k != "_meta"}
+    have |= {s[2:] if s[:2] in ("sh", "sz") else s.split(".")[0] for s in dead_set}
+    indices = get_index_list(pro)
+    pending = [i for i in indices if i["code"] not in have]
+    logger.info(f"列表 {len(indices)} 只 | 库中已有 {len(indices) - len(pending)} 只（含死信 {len(dead_set)}）| 待新增 {len(pending)} 只")
     if limit:
         pending = pending[:limit]
-        logger.info(f"限制数量: {limit}")
+    if dry_run:
+        for idx in pending:
+            print(f"  {idx['symbol']}  {idx['name']}")
+        return 0
 
     success = 0
-    for i, idx in enumerate(pending):
+    for i, idx in enumerate(pending, 1):
         sym = idx["symbol"]
-        name = idx["name"]
-        logger.info(f"[{i+1}/{len(pending)}] {sym} {name}")
-
-        # 优先 AKShare 腾讯源，失败则用 Tushare（AKShare 列表失败则直接走 Tushare）
-        df = None
-        if akshare_ok:
-            df = download_index_daily(sym)
-        if df is None:
-            if akshare_ok:
-                logger.info(f"  {sym} AKShare 失败，尝试 Tushare...")
-            df = download_index_daily_tushare(sym)
-        if df is None:
-            logger.warning(f"  {sym} 双源下载均失败，写入死信")
+        logger.info(f"[{i}/{len(pending)}] {sym} {idx['name']}")
+        try:
+            df = fetch_full_history(pro, idx["ts_code"], sym)
+            if df is None:
+                raise ValueError("Tushare 无行情")
+            _write_a_slice(os.path.join(INDEX_SLICES_DIR, f"{sym}.parquet"), None, df,
+                           symbol=sym, is_index=True)
+            _set_manifest_meta(sym, idx["code"], idx["name"])
+            success += 1
+        except Exception as e:
+            logger.warning(f"  {sym} 失败，写入死信: {str(e)[:80]}")
             with open(DLQ_FILE, "a", encoding="utf-8") as f:
                 f.write(sym + "\n")
-            continue
-
-        slice_df = save_to_slice(sym, df)
-        dates = pd.to_datetime(slice_df["日期"])
-        manifest[sym] = {
-            "code": idx["code"],
-            "name": name,
-            "earliest_date": dates.min().strftime("%Y%m%d"),
-            "latest_date": dates.max().strftime("%Y%m%d"),
-        }
-        success += 1
-
-        if success % 10 == 0:
-            with open(MANIFEST_PATH, "w", encoding="utf-8") as f:
-                json.dump(manifest, f, indent=2, ensure_ascii=False)
-
-    with open(MANIFEST_PATH, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2, ensure_ascii=False)
-
-    logger.info(f"完成: 成功 {success}/{len(pending)}")
-    return manifest
+    logger.info(f"完成: 新增 {success}/{len(pending)}")
+    return success
 
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser(description="A股指数爬虫")
-    p.add_argument("--limit", type=int, help="限制下载数量（测试用）")
-    p.add_argument("--start-from", help="从指定 symbol 继续（断点续传）")
+    p = argparse.ArgumentParser(description="A股指数扩池（Tushare SSE+SZSE）")
+    p.add_argument("--limit", type=int, help="只处理前 N 只（测试用）")
+    p.add_argument("--dry-run", action="store_true", help="只列出待新增的指数，不下载")
     args = p.parse_args()
-
-    manifest = crawl_indices(limit=args.limit, start_from=args.start_from)
-    total = len(manifest)
-    names = [f"{v['code']} {v['name']}" for v in manifest.values()]
-    print(f"\n已下载 {total} 只指数:")
-    for n in names[:20]:
-        print(f"  {n}")
-    if total > 20:
-        print(f"  ... 共 {total} 只")
+    crawl_indices(limit=args.limit, dry_run=args.dry_run)

@@ -159,7 +159,8 @@ For multi-step tasks, state a brief plan:
 **交集哪天不为 0 了，这条必须改回白名单**。补历史用 `scripts/thaw_csi_index_slices.py`。
 
 ⚠ **整个 CSI 命名空间（8000 只，权益相关约 3800）与 SW 申万（950 只）仍未进库** ——
-`a/crawl_index.py::get_index_list()` 只查 CNI/SSE/SZSE。扩池范围待定，见 `docs/数据待办.md` 第 8 条。
+`a/crawl_index.py` 只查 Tushare `index_basic` 的 SSE/SZSE（2026-09-24 起纯 Tushare，去掉了 akshare 列表与腾讯日线源），只新增库里没有的指数（按裸代码判重，深交所 98xxxx 国证按 `.CNI` 命名）；先 `--dry-run` 看清单。扩池范围待定，见 `docs/数据待办.md` 第 8 条。
+⚠ 旧爬虫用 akshare 腾讯源写的指数历史，**1995~2004 年段与 Tushare 不一致**（`sh000001` 实测：收盘多为 ≤0.013 的舍入差，个别日差 1~2 点，成交额普遍对不上；2005 年起逐日相等）。宽表/Detail 从 2010 截起，匹配不受影响，未修。
 目前只按需单独补了 **`931008.CSI` 汽车指数**（2026-08-13，用户点名）：文件名直接用 ts_code
 `931008.CSI.parquet`（同国证 `.CNI` 惯例，不再造"sh/sz 前缀却不属于交易所"的命名谎言）；
 **只收 2017-08-02 起 2193 行**，因为 2013-07-15~2017-08-01 那 989 行只有收盘、Tushare 与中证官网
