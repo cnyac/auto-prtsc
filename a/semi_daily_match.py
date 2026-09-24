@@ -300,6 +300,20 @@ def _resample_weekly(target_close, target_dates, target_ohlcv):
     return resample_ohlcv_weekly(target_close, target_dates, target_ohlcv)
 
 
+_detail_cache = {}
+
+
+def _cached_detail(detail_path):
+    """只缓存最近用过的一份 Detail（A 股或美股），按文件 mtime 失效，重建宽表后自动重读。"""
+    from engine import load_ohlcv_detail
+    key = (detail_path, os.path.getmtime(detail_path))
+    if key not in _detail_cache:
+        _detail_cache.clear()
+        print(f"[{datetime.now()}] 正在加载详情数据...")
+        _detail_cache[key] = load_ohlcv_detail(detail_path)
+    return _detail_cache[key]
+
+
 def run_semi_daily_match(xls_path: str,
                          target_code: str,
                          target_name: str = "",
@@ -425,11 +439,9 @@ def run_semi_daily_match(xls_path: str,
     if not os.path.exists(detail_path):
         return {"status": "error", "message": f"详情文件不存在：{detail_path}"}
 
-    # 步骤 3：加载详情数据
+    # 步骤 3：加载详情数据（跑在 launcher 进程里，原先每次调用都全量重读）
     try:
-        from engine import load_ohlcv_detail
-        print(f"[{datetime.now()}] 正在加载详情数据...")
-        detail_by_code = load_ohlcv_detail(detail_path)
+        detail_by_code = _cached_detail(detail_path)
     except Exception as e:
         return {"status": "error", "message": f"加载详情数据失败：{str(e)}"}
 

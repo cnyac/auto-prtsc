@@ -106,7 +106,8 @@ def _proxy_request(market, subpath, method='GET', data=None, query_string=b''):
     if data:
         req.add_header("Content-Type", "application/json")
     try:
-        resp = urllib.request.urlopen(req, timeout=120)
+        # 形态匹配可能超过 2 分钟（美股 30~40 根 + 均线偏离率实测 116s），单独放宽
+        resp = urllib.request.urlopen(req, timeout=300 if subpath == "api/run" else 120)
         return Response(resp.read(), status=resp.status, content_type=resp.headers.get("Content-Type", "application/json"))
     except urllib.error.HTTPError as e:
         return Response(e.read(), status=e.code, content_type="application/json")

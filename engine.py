@@ -193,16 +193,45 @@ def load_local_market_data(parquet_path):
 
     return market_matrix, stock_list, date_list
 
+class DetailStore:
+    """Detail 长表的紧凑只读视图，接口同 {code: DataFrame}（只支持 `in` 与 `[]`）。
+
+    旧实现是 groupby 出几千个 DataFrame 常驻内存（美股 689MB、A 股通达信 448MB），
+    而每次匹配只画 15 只。这里只存一块 float64 数组 + 日期数组 + 每只的行区间，
+    取数时现造 DataFrame，取值与旧实现逐位相同（契约见 tests/test_detail_store.py）。
+    """
+
+    def __init__(self, df):
+        cols = [c for c in ['open', 'close', 'high', 'low', 'volume', 'amount'] if c in df.columns]
+        df = df.sort_values(['code', 'date'], kind='stable', ignore_index=True)
+        codes = df['code'].to_numpy()
+        # 旧实现按标的各自 ffill().fillna(0)，这里按组 ffill，不跨标的
+        self._values = df[cols].groupby(codes, sort=False).ffill().fillna(0).to_numpy(dtype=float)
+        self._dates = pd.to_datetime(df['date']).to_numpy()
+        self._cols = cols
+        starts = np.flatnonzero(np.r_[True, codes[1:] != codes[:-1]])
+        ends = np.r_[starts[1:], len(codes)]
+        self._rows = {codes[s]: (s, e) for s, e in zip(starts, ends)}
+
+    def __contains__(self, code):
+        return code in self._rows
+
+    def __getitem__(self, code):
+        s, e = self._rows[code]
+        return pd.DataFrame(self._values[s:e], columns=self._cols,
+                            index=pd.DatetimeIndex(self._dates[s:e], name='date'))
+
+
 def load_ohlcv_detail(detail_path):
     print(f"[{datetime.datetime.now()}] 正在加载K线详情数据...")
-    df = pd.read_parquet(detail_path)
-    result = {}
-    for code, grp in df.groupby('code'):
-        grp = grp.set_index('date').sort_index()
-        grp.index = pd.to_datetime(grp.index)
-        cols = [c for c in ['open', 'close', 'high', 'low', 'volume', 'amount'] if c in grp.columns]
-        result[code] = grp[cols].ffill().fillna(0)
-    return result
+    store = DetailStore(pd.read_parquet(detail_path))
+    # pyarrow 内存池读完不还给系统：美股实测不释放常驻 +600MB，释放后 +186MB
+    try:
+        import pyarrow as pa
+        pa.default_memory_pool().release_unused()
+    except Exception:
+        pass
+    return store
 
 def get_stock_name(target_code, names_path=None):
     if names_path and os.path.exists(names_path):
