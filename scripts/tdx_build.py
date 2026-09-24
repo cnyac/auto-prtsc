@@ -11,9 +11,11 @@ sys.path.insert(0, ROOT)
 import config as _cfg  # 封装态下 DATA_DIR 指向 SONETTO_DATA_DIR；dev 态回落 ROOT，零行为变化
 TDX_DB = os.path.join(_cfg.DATA_DIR, "tdx_db")
 
-# 池/配置文件沿用现有（pool 定义包含哪些标的，两库共用）
-A_POOL = os.path.join(_cfg.A_DATA_DIR, "stock_pool.json")              # A 宽表用 stock_pool.json（817列）
-US_POOL = os.path.join(_cfg.US_DATA_DIR, "stock_pool_filtered.json")   # US 宽表用 filtered（915列）
+# 两库共用同一份股票池（前端「选股建池」维护的 stock_pool_filtered.json）。
+# 2026-09-24 前 A 股这里用的是旧的 stock_pool.json（808 只），与界面上的池子只交集 726 只，
+# 通达信库（也是客户版唯一的库）搜不到用户池里的 697 只。
+A_POOL = os.path.join(_cfg.A_DATA_DIR, "stock_pool_filtered.json")
+US_POOL = os.path.join(_cfg.US_DATA_DIR, "stock_pool_filtered.json")
 
 os.makedirs(os.path.join(TDX_DB, "a"), exist_ok=True)
 os.makedirs(os.path.join(TDX_DB, "us"), exist_ok=True)

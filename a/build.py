@@ -22,7 +22,7 @@ os.environ['NO_PROXY'] = '*'
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(BASE_DIR)
-POOL_FILE = os.path.join(BASE_DIR, "stock_pool.json")
+POOL_FILE = os.path.join(BASE_DIR, "stock_pool_filtered.json")  # 前端「选股建池」维护的那份，全项目唯一股票池
 
 # ==========================================
 # 2. 代码提纯与前缀组装
@@ -134,7 +134,7 @@ def build_sina_foundation_database(save_path=None):
 def build_from_universe(pool_path=None, slices_dir=None, save_path=None, index_slices_dir=None):
     """从 universe 切片直接切割池内股票，不调 akshare"""
     if pool_path is None:
-        pool_path = os.path.join(BASE_DIR, "stock_pool.json")
+        pool_path = POOL_FILE
     if slices_dir is None:
         slices_dir = os.path.join(ROOT, "quant_data", "slices")
     if save_path is None:
@@ -270,7 +270,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description="股票池建库 — 支持从 universe 切片或 akshare 拉取")
     p.add_argument("--from-universe", action="store_true", help="从 universe 切片切割，不调 akshare")
     p.add_argument("--weekly", action="store_true", help="仅重建周线宽表（从已有日线宽表重采样）")
-    p.add_argument("--pool", help="股票池 JSON 路径 (默认 stock_pool.json)")
+    p.add_argument("--pool", help="股票池 JSON 路径 (默认 stock_pool_filtered.json)")
     p.add_argument("--slices-dir", help="切片目录 (默认 quant_data/slices)")
     args = p.parse_args()
     if args.weekly:
