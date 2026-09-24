@@ -1408,9 +1408,9 @@ async function runMatch() {
         appendLog('matchLog', 'matchLogBtn', '⚠ ' + result.staleness_warning);
         showToast(result.staleness_warning, 'warning');
       }
-      if (result.us_data_warning) {
-        appendLog('matchLog', 'matchLogBtn', '⚠ ' + result.us_data_warning);
-        showToast(result.us_data_warning, 'warning');
+      if (result.target_data_warning) {
+        appendLog('matchLog', 'matchLogBtn', '⚠ ' + result.target_data_warning);
+        showToast(result.target_data_warning, 'warning');
       }
       if (result.weekly_source_warning) {
         appendLog('matchLog', 'matchLogBtn', '⚠ ' + result.weekly_source_warning);

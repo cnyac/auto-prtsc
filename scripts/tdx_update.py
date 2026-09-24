@@ -468,9 +468,13 @@ def main():
         if not args.no_build:
             print("\n===== 重建宽表 =====")
             import tdx_build
-            build_targets = [("A", tdx_build.build_a), ("US", tdx_build.build_us), ("ETF", tdx_build.build_etf)]
-            if _cfg.TDX_ONLY:
-                build_targets = [t for t in build_targets if t[0] != "US"]  # 客户无 tdx_db 美股镜像
+            # 只重建本次更新过的宽表：A 股宽表读个股+指数切片，美股宽表读 us 切片
+            # （周线切片由 app 直接读，不进宽表；ETF 宽表 2026-09-24 已删，无人使用）
+            build_targets = []
+            if {"stock", "index"} & set(args.kinds):
+                build_targets.append(("A", tdx_build.build_a))
+            if "us" in args.kinds and not _cfg.TDX_ONLY:  # 客户无 tdx_db 美股镜像
+                build_targets.append(("US", tdx_build.build_us))
             for name, fn in build_targets:
                 try:
                     fn()

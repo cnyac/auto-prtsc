@@ -20,7 +20,6 @@ sys.path.insert(0, BASE_DIR)
 
 import config as _cfg
 
-A_ETF_DETAIL = os.path.join(BASE_DIR, "a", "A_Share_ETF_Daily_Close_Wide_Detail.parquet")
 A_ETF_SLICES = os.path.join(_cfg.QUANT_DATA, "etf_slices")
 US_DETAIL = os.path.join(BASE_DIR, "us", "US_Daily_Close_Wide_Detail.parquet")
 US_NAMES = os.path.join(BASE_DIR, "us", "US_Daily_Close_Wide_Names.json")

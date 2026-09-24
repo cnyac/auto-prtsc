@@ -327,9 +327,10 @@ def update_single_stock(code, slices_dir=None):
     new_df = _fetch_a_range(code, start_str, target_date, is_index)
 
     if new_df is None or new_df.empty:
-        # 节假日等无交易日，不视为失败
-        print(f"  [update_single] {code} 该区间无数据（节假日？），跳过")
-        return True
+        # 区间终点是最近完整交易日，区间里必有交易日 —— 空返回不可能是节假日，
+        # 是停牌/退市/改代码或数据源故障。如实返回失败，由调用方决定降级。
+        print(f"  [update_single] {code} {start_str}~{target_date} 取不到数据（停牌/退市/数据源故障？）")
+        return False
 
     try:
         combined = _write_a_slice(slice_path, existing, new_df, symbol=code, is_index=is_index)

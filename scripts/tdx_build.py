@@ -1,17 +1,14 @@
 """从 tdx_db 切片重建全部宽表（Phase 3）。只写 tdx_db/，现有库零改动。
 
-复用 a/build.py、us/build.py、a/etf_build.py 的建表逻辑，参数化/monkeypatch
-指向 tdx_db 根。用法（前台 PowerShell，主项目目录）：
+复用 a/build.py、us/build.py 的建表逻辑，参数化指向 tdx_db 根。用法（前台 PowerShell，主项目目录）：
     python scripts/tdx_build.py
 """
 import os
 import sys
-import pandas as pd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import config as _cfg  # 封装态下 DATA_DIR 指向 SONETTO_DATA_DIR；dev 态回落 ROOT，零行为变化
-import tdx_fetchers as tf
 TDX_DB = os.path.join(_cfg.DATA_DIR, "tdx_db")
 
 # 池/配置文件沿用现有（pool 定义包含哪些标的，两库共用）
@@ -31,14 +28,7 @@ def build_a():
         slices_dir=os.path.join(TDX_DB, "quant_data", "slices"),
         index_slices_dir=os.path.join(TDX_DB, "quant_data", "index_slices"),
         save_path=save,
-    )
-    print("\n===== A股周线宽表（resample W-FRI）=====")
-    df = pd.read_parquet(save)
-    df.index = pd.to_datetime(df.index)
-    weekly = df.resample("W-FRI").last().ffill().fillna(0)
-    wsave = os.path.join(TDX_DB, "a", "A_Share_Weekly_Close_Wide.parquet")
-    tf.atomic_write_parquet(weekly, wsave)
-    print(f"A股周线宽表已保存: {weekly.shape} → {wsave}")
+    )  # 内部会自动 build_weekly_from_daily（同目录 A_Share_Weekly_Close_Wide.parquet）
 
 
 def build_us():
@@ -52,20 +42,9 @@ def build_us():
     )  # 内部会自动 build_weekly_from_daily / build_monthly_from_daily
 
 
-def build_etf():
-    print("\n===== A股 ETF 宽表 =====")
-    from a import etf_build
-    # monkeypatch 模块常量指向 tdx_db
-    etf_build.ETF_SLICES_DIR = os.path.join(TDX_DB, "quant_data", "etf_slices")
-    etf_build.CLOSE_WIDE = os.path.join(TDX_DB, "a", "A_Share_ETF_Daily_Close_Wide.parquet")
-    etf_build.DETAIL = os.path.join(TDX_DB, "a", "A_Share_ETF_Daily_Close_Wide_Detail.parquet")
-    etf_build.NAMES = os.path.join(TDX_DB, "a", "A_Share_ETF_Daily_Close_Wide_Names.json")
-    etf_build.build()
-
-
 if __name__ == "__main__":
     results = {}
-    for name, fn in [("A", build_a), ("US", build_us), ("ETF", build_etf)]:
+    for name, fn in [("A", build_a), ("US", build_us)]:
         try:
             fn()
             results[name] = "OK"
