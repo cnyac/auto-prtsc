@@ -2,16 +2,16 @@
 
 用法（前台 PowerShell，主项目目录）：
     # 小批量验证（前 20 只，不覆盖已存在）
-    python scripts/tdx_backfill.py --market A --kind stock --limit 20
+    python scripts/tdx/tdx_backfill.py --market A --kind stock --limit 20
     # 全量 A 股个股
-    python scripts/tdx_backfill.py --market A --kind stock
+    python scripts/tdx/tdx_backfill.py --market A --kind stock
     # 指定代码
-    python scripts/tdx_backfill.py --market A --kind stock --codes 000001 600519
+    python scripts/tdx/tdx_backfill.py --market A --kind stock --codes 000001 600519
     # 强制覆盖重拉
-    python scripts/tdx_backfill.py --market A --kind stock --force
+    python scripts/tdx/tdx_backfill.py --market A --kind stock --force
     # 周K回填（TDX 原生周线，仅 A 股 stock/index → slices_weekly/index_slices_weekly）
-    python scripts/tdx_backfill.py --market A --kind stock --freq week --force
-    python scripts/tdx_backfill.py --market A --kind index --freq week --force
+    python scripts/tdx/tdx_backfill.py --market A --kind stock --freq week --force
+    python scripts/tdx/tdx_backfill.py --market A --kind index --freq week --force
 
 代码清单来源：默认取现有切片目录的全部裸代码（保证 TDX 库覆盖面与现有库一致）。
 输出：tdx_db/quant_data/slices/{code}.parquet（原子写入 .tmp 替换）
@@ -27,10 +27,10 @@ import datetime as dt
 import glob
 import pandas as pd
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 import tdx_fetchers as tf
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TDX_DB = os.path.join(ROOT, "tdx_db")
 
 # 各 (market, kind) 的源代码目录（取裸代码清单）与输出切片目录

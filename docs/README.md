@@ -16,20 +16,20 @@
 项目使用独立 `.venv`，避免系统 Python、Anaconda 与打包运行时互相污染：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\bootstrap.ps1
-powershell -ExecutionPolicy Bypass -File scripts\test.ps1
+powershell -ExecutionPolicy Bypass -File scripts\dev\bootstrap.ps1
+powershell -ExecutionPolicy Bypass -File scripts\dev\test.ps1
 ```
 
 `bootstrap.ps1` 会探测 F 盘但不会要求它在线。`test.ps1` 依次运行 Ruff、仓库卫生检查和 pytest，
 并禁用仓库内 pytest 缓存，
 不会读取或更新行情数据库。默认安装端用户运行时依赖；需要运行全量建库和维护脚本时使用
-`scripts\bootstrap.ps1 -FullRuntime` 安装完整数据源依赖。
+`scripts\dev\bootstrap.ps1 -FullRuntime` 安装完整数据源依赖。
 
 清理缓存默认只预览；构建产物和日志必须显式选择，行情库、报告、`.env` 与断点状态不在清理范围：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\clean_workspace.ps1
-powershell -ExecutionPolicy Bypass -File scripts\clean_workspace.ps1 -IncludeBuilds -IncludeLogs -Apply
+powershell -ExecutionPolicy Bypass -File scripts\dev\clean_workspace.ps1
+powershell -ExecutionPolicy Bypass -File scripts\dev\clean_workspace.ps1 -IncludeBuilds -IncludeLogs -Apply
 ```
 
 ### 首次初始化

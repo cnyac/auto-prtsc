@@ -20,4 +20,4 @@ jobs:
         run: python -m pip install -r requirements-client.txt -r requirements-dev.txt
       - name: Run quality gate
         shell: powershell
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test.ps1
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\dev\test.ps1

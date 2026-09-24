@@ -17,15 +17,15 @@ When two documents conflict, verify the live code and tests, then update or reti
 ## Safe development workflow
 
 1. Do code work in an isolated branch or worktree. Do not run market-data update scripts from a worktree because ignored databases and credentials are not shared.
-2. Bootstrap with `powershell -ExecutionPolicy Bypass -File scripts\bootstrap.ps1`.
-3. Test with `powershell -ExecutionPolicy Bypass -File scripts\test.ps1`.
+2. Bootstrap with `powershell -ExecutionPolicy Bypass -File scripts\dev\bootstrap.ps1`.
+3. Test with `powershell -ExecutionPolicy Bypass -File scripts\dev\test.ps1`.
 4. Keep `quant_data/`, `tdx_db/`, reports, `.env`, and `.update_state/` out of cleanup and source-control operations.
 5. Client packaging uses explicit allowlists in `build_client.py`. Register every new runtime module there deliberately.
 
 ## Repository hygiene
 
 - Generated caches, logs, reports, build directories, and market data never belong in Git.
-- `scripts/check_repo_hygiene.py` blocks generated artifacts, tracked-and-ignored files, and new tracked files over 5 MiB.
+- `scripts/dev/check_repo_hygiene.py` blocks generated artifacts, tracked-and-ignored files, and new tracked files over 5 MiB.
 - One-time repair scripts must state their incident, safe default, owner, and removal condition. Delete them after the repair is verified; Git history is the archive.
 - Compatibility code must name the legacy version or consumer and its removal condition.
 - Prefer one supported command for each workflow. Retire superseded wrappers instead of documenting multiple near-equivalent entrypoints.

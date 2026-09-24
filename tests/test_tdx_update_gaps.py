@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "tdx"))
 import tdx_update as tu  # noqa: E402
 
 TARGET = pd.Timestamp("2026-09-24")

@@ -120,13 +120,13 @@ def _quote_context():
         if not token_path.is_file():
             raise LongbridgeCredentialsMissing(
                 "长桥 OAuth 尚未完成首次授权；请运行 "
-                "python scripts/longbridge_oauth_setup.py"
+                "python scripts/datasource/longbridge_oauth_setup.py"
             )
 
         def _interactive_auth_required(_url):
             raise LongbridgeCredentialsMissing(
                 "长桥 OAuth 缓存已失效；请重新运行 "
-                "python scripts/longbridge_oauth_setup.py"
+                "python scripts/datasource/longbridge_oauth_setup.py"
             )
 
         try:

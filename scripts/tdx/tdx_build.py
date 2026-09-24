@@ -1,12 +1,12 @@
 """从 tdx_db 切片重建全部宽表（Phase 3）。只写 tdx_db/，现有库零改动。
 
 复用 a/build.py、us/build.py 的建表逻辑，参数化指向 tdx_db 根。用法（前台 PowerShell，主项目目录）：
-    python scripts/tdx_build.py
+    python scripts/tdx/tdx_build.py
 """
 import os
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 import config as _cfg  # 封装态下 DATA_DIR 指向 SONETTO_DATA_DIR；dev 态回落 ROOT，零行为变化
 TDX_DB = os.path.join(_cfg.DATA_DIR, "tdx_db")

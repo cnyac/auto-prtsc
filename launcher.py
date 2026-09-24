@@ -127,8 +127,10 @@ _crawl_start_time = 0
 _crawl_lock = threading.Lock()
 _crawl_timeout_thread = None
 _crawl_job = None  # 当前/上一次 _crawl_proc 对应的 update_state job 名（None=无 checkpoint，纯正则）
-CRAWL_LOG = os.path.join(BASE_DIR, "crawl_output.log")
-CRAWL_LOG_PREV = os.path.join(BASE_DIR, "crawl_output.prev.log")
+LOG_DIR = os.path.join(BASE_DIR, "logs")  # 运行日志统一放这里（gitignore 的 *.log），不再散落在项目根
+os.makedirs(LOG_DIR, exist_ok=True)
+CRAWL_LOG = os.path.join(LOG_DIR, "crawl_output.log")
+CRAWL_LOG_PREV = os.path.join(LOG_DIR, "crawl_output.prev.log")
 CRAWL_MAX_RUNTIME = 7200  # 2小时超时
 
 def _get_data_status(market="A"):
@@ -652,14 +654,14 @@ def api_data_stop():
     return jsonify({"status": "stopped"})
 
 # ========== 通达信库更新 ==========
-TDX_UPDATE_SCRIPT = os.path.join(BASE_DIR, "scripts", "tdx_update.py")
-TDX_UPDATE_LOG = os.path.join(BASE_DIR, "tdx_update.log")
-TDX_UPDATE_LOG_PREV = os.path.join(BASE_DIR, "tdx_update.prev.log")
+TDX_UPDATE_SCRIPT = os.path.join(BASE_DIR, "scripts", "tdx", "tdx_update.py")
+TDX_UPDATE_LOG = os.path.join(LOG_DIR, "tdx_update.log")
+TDX_UPDATE_LOG_PREV = os.path.join(LOG_DIR, "tdx_update.prev.log")
 _tdx_lock = threading.Lock()
 _tdx_state = {"running": False, "exit_code": None, "started_at": None, "tail": []}
 _TDX_TAIL_MAX = 200
 
-# scripts/tdx_update.py 默认串行跑的 6 个 kind（TDX_ONLY 端用户版会在日志里打印跳过 us 的提示，解析时据此剔除）
+# scripts/tdx/tdx_update.py 默认串行跑的 6 个 kind（TDX_ONLY 端用户版会在日志里打印跳过 us 的提示，解析时据此剔除）
 TDX_KIND_ORDER = ["stock", "index", "etf", "us", "stock_weekly", "index_weekly"]
 TDX_KIND_LABELS = {
     "stock": "A股个股", "index": "A股指数", "etf": "A股ETF",
@@ -675,7 +677,7 @@ _TDX_ERROR_MARK_RE = re.compile(r'^\[错误\]')
 
 
 def _parse_tdx_progress(tail):
-    """把 scripts/tdx_update.py 的输出行解析为结构化进度（当前 kind / 进度 / 已完成 kind / 是否在建宽表）。
+    """把 scripts/tdx/tdx_update.py 的输出行解析为结构化进度（当前 kind / 进度 / 已完成 kind / 是否在建宽表）。
     纯字符串匹配，任何一行解析失败都不影响其余行，永不抛异常。"""
     kinds = list(TDX_KIND_ORDER)
     current_kind = None
@@ -761,7 +763,7 @@ def _parse_tdx_progress(tail):
 
 
 def _run_tdx_update():
-    """后台线程：跑 scripts/tdx_update.py，捕获输出尾部与退出码，并落盘到 tdx_update.log（锁在 finally 释放）。"""
+    """后台线程：跑 scripts/tdx/tdx_update.py，捕获输出尾部与退出码，并落盘到 tdx_update.log（锁在 finally 释放）。"""
     global _tdx_state
     # 轮转日志：本次开始前把上一次记录转存，供前端"上次日志"查看；launcher 重启后内存 tail 会丢失，
     # 但落盘的日志跨重启仍可读
@@ -820,7 +822,7 @@ def _run_tdx_update():
 @app.route("/api/tdx/update", methods=["POST"])
 def api_tdx_update():
     if not os.path.exists(TDX_UPDATE_SCRIPT):
-        return jsonify({"status": "error", "message": "更新脚本不存在：scripts/tdx_update.py 尚未就绪"}), 404
+        return jsonify({"status": "error", "message": "更新脚本不存在：scripts/tdx/tdx_update.py 尚未就绪"}), 404
     with _tdx_lock:
         if _tdx_state["running"]:
             return jsonify({"status": "error", "message": "通达信库更新任务进行中，请等待完成后再试"}), 409

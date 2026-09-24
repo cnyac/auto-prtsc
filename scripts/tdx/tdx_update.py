@@ -9,11 +9,11 @@
 隔离边界：不 import a/update.py，自行用 trade_cal.py 判定目标交易日。
 
 用法（前台 PowerShell，主项目目录）：
-    python scripts/tdx_update.py                       # 全部 kind（含 A 股周K）
-    python scripts/tdx_update.py --kinds stock index    # 只跑指定 kind
-    python scripts/tdx_update.py --kinds stock_weekly index_weekly  # 只跑 A 股周K
-    python scripts/tdx_update.py --codes 000001 600519  # 调试单只
-    python scripts/tdx_update.py --limit 20 --db-root <sandbox>  # 沙箱验证
+    python scripts/tdx/tdx_update.py                       # 全部 kind（含 A 股周K）
+    python scripts/tdx/tdx_update.py --kinds stock index    # 只跑指定 kind
+    python scripts/tdx/tdx_update.py --kinds stock_weekly index_weekly  # 只跑 A 股周K
+    python scripts/tdx/tdx_update.py --codes 000001 600519  # 调试单只
+    python scripts/tdx/tdx_update.py --limit 20 --db-root <sandbox>  # 沙箱验证
 
 输出：tdx_db/dlq.jsonl（追加）、tdx_db/provenance.json（更新）、
       tdx_db/update_summary_<ts>.json
@@ -28,7 +28,7 @@ import datetime as dt
 import glob
 import pandas as pd
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 import tdx_fetchers as tf
 import trade_cal

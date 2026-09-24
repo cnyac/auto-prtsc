@@ -16,9 +16,9 @@ sz399396 国证食品），于是在搜索里表现为「重复的指数」。
 默认从官网实时拉取核对；`--offline` 用文件内钉死的快照表（2026-08-06 抓取）。
 
 用法：
-    python scripts/fix_cni_index_names.py              # 默认 dry-run，只打印将要改什么
-    python scripts/fix_cni_index_names.py --apply      # 备份 -> 改名 -> 校验
-    python scripts/fix_cni_index_names.py --offline    # 不联网，用内置快照表核对
+    python scripts/maintenance/fix_cni_index_names.py              # 默认 dry-run，只打印将要改什么
+    python scripts/maintenance/fix_cni_index_names.py --apply      # 备份 -> 改名 -> 校验
+    python scripts/maintenance/fix_cni_index_names.py --offline    # 不联网，用内置快照表核对
 
 安全设计：
 - 默认 dry-run，不加 --apply 绝不写文件。
@@ -35,7 +35,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 
 MANIFESTS = [
     ROOT / "quant_data" / "index_slice_manifest.json",

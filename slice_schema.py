@@ -1,6 +1,6 @@
 """写盘前 schema 校验 + 断档护栏 —— 共用低层模块。
 
-供 a/update.py、us/update.py、a/etf_update.py、scripts/tdx_update.py 在真正写盘之前
+供 a/update.py、us/update.py、a/etf_update.py、scripts/tdx/tdx_update.py 在真正写盘之前
 调用，校验/清洗"即将写入的新数据"（刚拉取到、尚未与 existing 合并的 DataFrame）。
 
 绝不触碰已在盘的历史数据：存量的额外列（如美股 917 只切片的 entity_id/ticker/
@@ -47,7 +47,7 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-REL_CLOSE_TOL = 1e-3  # 口径校准容差，与 scripts/tdx_update.py 的 REL_CLOSE_TOL 保持一致
+REL_CLOSE_TOL = 1e-3  # 口径校准容差，与 scripts/tdx/tdx_update.py 的 REL_CLOSE_TOL 保持一致
 
 SCHEMAS = {
     "a_stock": {
@@ -158,7 +158,7 @@ def check_price_calibration(existing_df, new_df, date_col="日期", close_col="�
     本函数只比对"重叠日期"这一个点，从不比较不同日期之间的价格差，因此结构上
     不可能把"除权造成的相邻日跳变"误判为"口径不一致"。
 
-    复用 scripts/tdx_update.py::overlap_check_and_merge 的比对方式（同一个相对容差
+    复用 scripts/tdx/tdx_update.py::overlap_check_and_merge 的比对方式（同一个相对容差
     REL_CLOSE_TOL=1e-3），但本函数只负责"检查"，不负责合并——merge 语义由各调用方
     自行决定（如 IroncladAShareCrawler 沿用 drop_duplicates(keep='first') 保留旧值）。
 

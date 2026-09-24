@@ -5,7 +5,7 @@
 
 隔离边界（重要）：
 - 本模块只读 TdxQuant、只产出标准化 DataFrame，不写任何现有库。
-- 写盘逻辑在 scripts/tdx_backfill.py，只写 tdx_db/。
+- 写盘逻辑在 scripts/tdx/tdx_backfill.py，只写 tdx_db/。
 - 与现有 a/update.py / etf_fetchers.py 完全独立，互不 import。
 
 已由 Phase 0 探针验证的事实（见 memory/tdx-integration-phase0）：

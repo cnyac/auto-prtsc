@@ -6,9 +6,9 @@
 股票代码为 None，只有 symbol 列有值。根因未定位，本脚本只做清理。
 
 用法：
-    python scripts/clean_nat_rows.py --scan            # 只扫描，打印清单，不写任何文件
-    python scripts/clean_nat_rows.py --dry-run          # 默认动作，等价于 --scan + 详细报告
-    python scripts/clean_nat_rows.py --apply            # 实际执行：备份 -> 清理 -> 逐文件校验
+    python scripts/maintenance/clean_nat_rows.py --scan            # 只扫描，打印清单，不写任何文件
+    python scripts/maintenance/clean_nat_rows.py --dry-run          # 默认动作，等价于 --scan + 详细报告
+    python scripts/maintenance/clean_nat_rows.py --apply            # 实际执行：备份 -> 清理 -> 逐文件校验
 
 安全设计：
 - 默认 --dry-run，不加 --apply 绝不写数据。
@@ -28,7 +28,7 @@ from pathlib import Path
 
 import pandas as pd
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SLICES_DIR = REPO_ROOT / "quant_data" / "slices"
 
 # OHLC 及相关数值列 —— 若日期为 NaT 或这些列全为 NaN，判定为脏行

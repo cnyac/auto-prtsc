@@ -20,9 +20,9 @@
 不在本脚本范围。**本脚本绝不修改价格列**，故形态匹配行为完全不变。
 
 用法：
-    python scripts/refetch_volume_from_tushare.py --limit 20              # 试跑 20 只，不写盘
-    python scripts/refetch_volume_from_tushare.py --apply --limit 1500    # 实际写盘，本轮最多 1500 只
-    python scripts/refetch_volume_from_tushare.py --apply                 # 跑完剩余全部
+    python scripts/maintenance/refetch_volume_from_tushare.py --limit 20              # 试跑 20 只，不写盘
+    python scripts/maintenance/refetch_volume_from_tushare.py --apply --limit 1500    # 实际写盘，本轮最多 1500 只
+    python scripts/maintenance/refetch_volume_from_tushare.py --apply                 # 跑完剩余全部
 
 断点续传：状态存 <DATA_DIR>/.update_state/a_volfix.json。--limit 是「本轮处理上限」，
 已完成的标的下一轮自动跳过，可反复调用直到全部完成（前台 10 分钟超时下分段跑用）。
@@ -46,7 +46,7 @@ from pathlib import Path
 
 import pandas as pd
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 from update_state import UpdateState  # noqa: E402

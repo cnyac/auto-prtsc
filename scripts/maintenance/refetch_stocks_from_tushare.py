@@ -2,7 +2,7 @@
 对存在成交量单位不一致的股票切片，从 Tushare daily 重新拉取并覆盖写入。
 
 用法：
-    python scripts/refetch_stocks_from_tushare.py [--dry-run] [--threshold 50] [--start 20100101]
+    python scripts/maintenance/refetch_stocks_from_tushare.py [--dry-run] [--threshold 50] [--start 20100101]
 
 脚本扫描 slices/ 目录，找出仍有成交量突变的切片（v1 修复脚本遗留问题），
 对这些切片用 Tushare pro.daily() 全量重拉，以 vol×100（手→股）、amount×1000（千元→元）存入。
@@ -10,7 +10,7 @@
 import os, sys, time, argparse
 import pandas as pd
 
-BASE_DIR   = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE_DIR   = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SLICES_DIR = os.path.join(BASE_DIR, "quant_data", "slices")
 sys.path.insert(0, BASE_DIR)
 

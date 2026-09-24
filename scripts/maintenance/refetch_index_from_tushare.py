@@ -3,7 +3,7 @@
 重新从 Tushare index_daily 全量拉取并覆盖写入。
 
 用法：
-    python scripts/refetch_index_from_tushare.py [--dry-run]
+    python scripts/maintenance/refetch_index_from_tushare.py [--dry-run]
 
 脚本会自动扫描 index_slices/ 目录，找出有明显成交量突变的切片，
 并对这些切片逐一调用 Tushare index_daily 全量替换。
@@ -11,7 +11,7 @@
 import os, sys, time
 import pandas as pd
 
-BASE_DIR   = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE_DIR   = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 INDEX_DIR  = os.path.join(BASE_DIR, "quant_data", "index_slices")
 sys.path.insert(0, BASE_DIR)
 

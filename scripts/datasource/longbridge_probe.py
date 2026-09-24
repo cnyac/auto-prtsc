@@ -1,8 +1,8 @@
 """长桥/TDX 日 K 口径只读探针（不写数据库）。
 
 用法：
-  python scripts/longbridge_probe.py --code 000001 --kind stock
-  python scripts/longbridge_probe.py --code sh000001 --kind index
+  python scripts/datasource/longbridge_probe.py --code 000001 --kind stock
+  python scripts/datasource/longbridge_probe.py --code sh000001 --kind index
 """
 import argparse
 import json
@@ -11,7 +11,7 @@ import sys
 
 import pandas as pd
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
 import config as _cfg

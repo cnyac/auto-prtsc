@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """向美股池增量补充标的 —— 命令行传 ticker，不用改代码。
 
-    python scripts/add_us_tickers.py "^KS11:韩国综合指数" "DRAM:Roundhill内存ETF"
-    python scripts/add_us_tickers.py --rebuild "XAUUSD:伦敦金现货"
+    python scripts/maintenance/add_us_tickers.py "^KS11:韩国综合指数" "DRAM:Roundhill内存ETF"
+    python scripts/maintenance/add_us_tickers.py --rebuild "XAUUSD:伦敦金现货"
 
 对每个 ticker 调 update_single_stock_us 拉全量历史（外盘标的自动走 _FOREIGN_HIST_SYMBOLS
 路径），成功的写进 stock_pool_filtered.json 与 slice_manifest.json。--rebuild 追加重建宽表。
@@ -16,7 +16,7 @@ import argparse
 
 import pandas as pd
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
 POOL_PATH = os.path.join(ROOT, "us", "stock_pool_filtered.json")
