@@ -259,6 +259,15 @@ def resample_ohlcv_weekly(target_close, target_dates, target_ohlcv):
     volume/amount=当周求和，日期标签取当周最后一个交易日（非自然周五）。
     返回 (new_close, new_dates, new_ohlcv)，new_ohlcv 含重算的 MA。
     """
+    return _resample_ohlcv_period(target_close, target_dates, target_ohlcv, "W-FRI")
+
+
+def resample_ohlcv_monthly(target_close, target_dates, target_ohlcv):
+    """同 resample_ohlcv_weekly，按自然月聚合为月K，标签取当月最后一个交易日。"""
+    return _resample_ohlcv_period(target_close, target_dates, target_ohlcv, "M")
+
+
+def _resample_ohlcv_period(target_close, target_dates, target_ohlcv, period_freq):
     dates_dt = pd.to_datetime(target_dates)
     df = pd.DataFrame({
         'close': target_close,
@@ -269,7 +278,7 @@ def resample_ohlcv_weekly(target_close, target_dates, target_ohlcv):
         'amount': [target_ohlcv.get(d, {}).get('amount', 0) for d in target_dates],
     }, index=dates_dt)
 
-    period = dates_dt.to_period("W-FRI")
+    period = dates_dt.to_period(period_freq)
     grp = df.groupby(period)
 
     new_dates = []
@@ -377,10 +386,11 @@ def drop_incomplete_last_ndays(target_close, target_dates, target_ohlcv, sizes, 
     return np.asarray(target_close)[:-1], kept_dates, kept_ohlcv, dropped
 
 
-def drop_incomplete_last_week(target_close, target_dates, target_ohlcv, market):
+def drop_incomplete_last_week(target_close, target_dates, target_ohlcv, market, period_freq="W-FRI"):
     """若目标周K序列最后一根所属周尚未走完（本周最后一个交易时段未收盘），
     剔除最后一根。返回 (close, dates, ohlcv, dropped: bool)。
     market: 'A' -> XSHG 日历；'US' -> XNYS 日历。
+    period_freq: "W-FRI"=周K；"M"=月K（判断本月是否走完，逻辑相同）。
     """
     if len(target_dates) == 0:
         return target_close, target_dates, target_ohlcv, False
@@ -390,7 +400,7 @@ def drop_incomplete_last_week(target_close, target_dates, target_ohlcv, market):
     cal = ec.get_calendar(cal_name)
 
     last_date = pd.Timestamp(target_dates[-1]).normalize()
-    period = last_date.to_period("W-FRI")
+    period = last_date.to_period(period_freq)
     week_end = period.end_time.normalize()  # 该周自然周五（或更早，若跨月/年边界仍是周五）
 
     # 该周最后一个交易日（可能因假期早于自然周五）
@@ -418,6 +428,23 @@ def drop_incomplete_last_week(target_close, target_dates, target_ohlcv, market):
     new_ohlcv = {d: v for d, v in target_ohlcv.items() if d != dropped_date}
     return new_close, new_dates, new_ohlcv, True
 
+def _aggregate_detail(cd, dates, period_freq):
+    """把日线 detail 聚合成周期K，并以宽表日期作标签（宽表每个日期代表它所在的那一期）。
+    返回与 `cd.loc[...]` 同形的 DataFrame（DatetimeIndex），无重叠时返回 None。"""
+    labels = pd.to_datetime(dates)
+    periods = labels.to_period(period_freq)
+    sub = cd.loc[(cd.index >= periods[0].start_time) & (cd.index <= periods[-1].end_time)]
+    if sub.empty:
+        return None
+    how = {'open': 'first', 'high': 'max', 'low': 'min', 'close': 'last',
+           'volume': 'sum', 'amount': 'sum'}
+    agg = sub.groupby(sub.index.to_period(period_freq)).agg(
+        {c: f for c, f in how.items() if c in sub.columns})
+    label_of = dict(zip(periods, labels))
+    agg = agg[agg.index.isin(periods)]
+    agg.index = pd.DatetimeIndex([label_of[p] for p in agg.index])
+    return agg if len(agg) else None
+
 # ==========================================
 # 3. 主流程引擎
 # ==========================================
@@ -426,7 +453,10 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
                        slices_dir=None, index_slices_dir=None,
                        volume_matrix=None, use_volume=False, use_ma=False,
                        use_recency=False, recency_halflife_ratio=0.5,
-                       forecast_top_n=0):
+                       forecast_top_n=0, bar_period=None):
+    """bar_period: 宽表是按周期聚合的（"W-FRI" 周线 / "M" 月线宽表）时传入，候选的展示K线
+    会从日线 detail 聚合成同周期的K；不传则按宽表日期直接取日线 bar（日线宽表的原有行为）。
+    周线宽表若不传，展示的是"周五那一天的日K"而非周K（2026-09-24 前的旧行为）。"""
     # 参数验证
     min_len, max_len = length_range
     if min_len < 2:
@@ -630,10 +660,13 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
         match_ohlcv_full = None
         if c_code in detail_by_code:
             cd = detail_by_code[c_code]
-            rng = pd.to_datetime(m_fetch_dates)
-            ov = cd.index.intersection(rng)
-            if len(ov) > 0:
-                match_ohlcv_full = cd.loc[ov]
+            if bar_period:
+                match_ohlcv_full = _aggregate_detail(cd, m_fetch_dates, bar_period)
+            else:
+                rng = pd.to_datetime(m_fetch_dates)
+                ov = cd.index.intersection(rng)
+                if len(ov) > 0:
+                    match_ohlcv_full = cd.loc[ov]
 
         # 如果宽表中没有数据，尝试从slice文件加载
         if match_ohlcv_full is None and slices_dir:
@@ -696,7 +729,8 @@ def _mode_badge_html(mode_label):
 
 # 频率 badge 独立于 mode badge：mode badge 的配色是按整串精确查表的，
 # 把频率拼进 mode_label 会让所有 badge 掉进灰色兜底。
-_FREQ_BADGE_TEXT = {"D": "日线", "W": "周线", "W2D": "周K→日K", "3D2D": "3日K→日K"}
+_FREQ_BADGE_TEXT = {"D": "日线", "W": "周线", "W2D": "周K→日K", "3D2D": "3日K→日K",
+                    "M": "月线", "M2D": "月K→日K"}
 
 def _freq_badge_html(frequency):
     text = _FREQ_BADGE_TEXT.get(frequency)
@@ -711,7 +745,7 @@ def _freq_badge_html(frequency):
 # W2D（周K→日K）与 W 共用 "周线"：文件名只区分"看的是哪种K线"，
 # 池子用日线还是周线属于方法细节，由报告内的 mode badge 承载。
 # 3D2D（3日K→日K）同理只标"3日线"。
-_FREQ_FILENAME_SUFFIX = {"W": "周线", "W2D": "周线", "3D2D": "3日线"}
+_FREQ_FILENAME_SUFFIX = {"W": "周线", "W2D": "周线", "3D2D": "3日线", "M": "月线", "M2D": "月线"}
 
 
 def build_report_filename(today_str, target_code, target_name, frequency=None):
@@ -817,7 +851,7 @@ def generate_html_report(matches, target_info, target_code, target_name, output_
   function col(v){ return v>=0?UP:DOWN; }
 
   var tabs = F.horizons.map(function(h,i){
-    return '<button class="fc-tab'+(i===0?' active':'')+'" data-h="'+h+'">'+h+'日</button>';
+    return '<button class="fc-tab'+(i===0?' active':'')+'" data-h="'+h+'">'+h+(F.unit||'日')+'</button>';
   }).join('');
   box.innerHTML =
     '<div class="fc-head"><span class="fc-bar"></span>前向预测 · 显著性校准'
@@ -884,7 +918,7 @@ def generate_html_report(matches, target_info, target_code, target_name, output_
     var notes = (F.notes&&F.notes.length) ? '<div class="fc-notes">'+F.notes.map(function(x){return '· '+x;}).join('<br>')+'</div>' : '';
     var cov = Math.round((F.coverage||0.8)*100);
     var bandTxt = fwd.band
-      ? cov+'% 校准区间（'+h+'日）：<b style="color:'+col(fwd.band.lo)+'">'+pct(fwd.band.lo)+'</b> ~ <b style="color:'+col(fwd.band.hi)+'">'+pct(fwd.band.hi)+'</b>'
+      ? cov+'% 校准区间（'+h+(F.unit||'日')+'）：<b style="color:'+col(fwd.band.lo)+'">'+pct(fwd.band.lo)+'</b> ~ <b style="color:'+col(fwd.band.hi)+'">'+pct(fwd.band.hi)+'</b>'
       : '样本不足，无校准区间';
     var caveat = '<div class="fc-caveat">※ 区间由历史类比算出，市场风格切换时会失效，仅供参考。</div>';
     el.innerHTML = tiles + warn

@@ -13,7 +13,7 @@ from cachetools import LRUCache
 from engine import (
     load_local_market_data, load_ohlcv_detail, get_stock_name,
     load_ohlcv_from_slice, run_pattern_search, generate_html_report, calc_ma_dict,
-    resample_ohlcv_weekly, resample_ohlcv_ndays,
+    resample_ohlcv_weekly, resample_ohlcv_monthly, resample_ohlcv_ndays,
     drop_incomplete_last_week as _drop_incomplete_last_week,
     drop_incomplete_last_ndays as _drop_incomplete_last_ndays,
 )
@@ -30,7 +30,7 @@ class AppConfig:
                  pool_file, etf_sources_file, report_dir, slices_dir,
                  normalize_code, search_all_stocks, builder_func, updater_func,
                  volume_file=None, single_updater_func=None, slice_manifest_file=None,
-                 weekly_parquet_file=None, alt_sources=None):
+                 weekly_parquet_file=None, monthly_parquet_file=None, alt_sources=None):
         self.market = market
         self.port = port
         self.parquet_file = parquet_file
@@ -48,6 +48,7 @@ class AppConfig:
         self.single_updater_func = single_updater_func
         self.slice_manifest_file = slice_manifest_file
         self.weekly_parquet_file = weekly_parquet_file
+        self.monthly_parquet_file = monthly_parquet_file
         # 双库切换：alt_sources = {"tdx": {parquet_file/detail_file/names_file/
         #   slices_dir/weekly_parquet_file/volume_file ...}}；缺省键回落到默认源
         self.alt_sources = alt_sources or {}
@@ -132,6 +133,7 @@ def create_app(config):
             "names":   b.get("names_file", config.names_file),
             "slices":  b.get("slices_dir", config.slices_dir),
             "weekly":  b.get("weekly_parquet_file", config.weekly_parquet_file),
+            "monthly": b.get("monthly_parquet_file", config.monthly_parquet_file),
             "volume":  b.get("volume_file", config.volume_file),
             "is_default": not bool(b),
         }
@@ -249,13 +251,15 @@ def create_app(config):
         返回 (new_close, new_dates, new_ohlcv, intraday_time_hhmm)。
         失败/护栏未通过时抛 ValueError(message)，调用方原样返回给前端。
         """
-        from a.etf_fetchers import fetch_snapshot_tencent_raw
+        from a.etf_fetchers import fetch_index_snapshot, fetch_snapshot_tencent_raw
         from trade_cal import missing_sessions
 
         is_index = target_code.startswith(("sh", "sz")) or "." in target_code
-        snap = fetch_snapshot_tencent_raw(target_code, kind="index" if is_index else "stock")
+        snap = (fetch_index_snapshot(target_code) if is_index
+                else fetch_snapshot_tencent_raw(target_code, kind="stock"))
         if snap is None:
-            raise ValueError("无法获取盘中快照，如需仅用截至昨日的数据匹配请关闭盘中模式")
+            raise ValueError(f"无法获取 {target_code} 的盘中快照（腾讯/东财均无此标的或网络异常），"
+                             "如需仅用截至昨日的数据匹配请关闭盘中模式")
 
         snap_date = snap["date_str"]
         snap_date_fmt = f"{snap_date[:4]}-{snap_date[4:6]}-{snap_date[6:8]}"
@@ -666,8 +670,16 @@ def create_app(config):
         use_ma     = bool(data.get("use_ma", False))
         use_recency = bool(data.get("use_recency", False))
         frequency  = data.get("frequency", "D")
-        if frequency not in ("D", "W", "W2D", "3D2D"):
+        if frequency not in ("D", "W", "W2D", "3D2D", "M", "M2D"):
             frequency = "D"
+        # 月线（M）：目标月K 去月线宽表里找，与周线 W 同构。目前只有美股建了月线宽表。
+        # 月K→日K（M2D）：目标月K 去日线宽表里找，与 W2D 同构，不需要月线宽表。
+        if frequency == "M" and not (src["monthly"] and os.path.exists(src["monthly"])):
+            return jsonify({
+                "status": "error",
+                "message": "月线宽表不存在，月线匹配目前仅支持美股",
+                "hint": "美股请先运行 python us/build.py --monthly 生成月线宽表",
+            }), 400
         include_partial_week = bool(data.get("include_partial_week", False))
         include_intraday = bool(data.get("include_intraday", False))
         # 盘中模式仅对 A 股启用：腾讯快照只有 A 股行情（美股实例直接不启用，
@@ -681,16 +693,20 @@ def create_app(config):
         _AGG_TO_DAILY_VOL_NOTE = {
             "W2D": "周K→日K模式下已自动关闭量价加权（周期量纲不一致）",
             "3D2D": "3日K→日K模式下已自动关闭量价加权（周期量纲不一致）",
+            "M2D": "月K→日K模式下已自动关闭量价加权（周期量纲不一致）",
         }
         w2d_volume_note = None
         if use_volume and frequency in _AGG_TO_DAILY_VOL_NOTE:
             use_volume = False
             w2d_volume_note = _AGG_TO_DAILY_VOL_NOTE[frequency]
         # W2D / 3D2D：池子固定用日线宽表，与 'D' 相同——只有目标序列降为聚合K。
-        active_parquet = (src["weekly"]
-                          if frequency == "W" and src["weekly"]
-                          and os.path.exists(src["weekly"])
-                          else src["parquet"])
+        if frequency == "M":
+            active_parquet = src["monthly"]
+        else:
+            active_parquet = (src["weekly"]
+                              if frequency == "W" and src["weekly"]
+                              and os.path.exists(src["weekly"])
+                              else src["parquet"])
 
         # 单只前置更新(§9)仅对默认源(现有库,Tushare/yfinance 管道)启用；
         # 通达信库为快照(建库日为准)，且不应用现有管道写入 tdx_db。
@@ -809,6 +825,10 @@ def create_app(config):
         if frequency == "W":
             target_close, target_dates, target_ohlcv = resample_ohlcv_weekly(
                 target_close, target_dates, target_ohlcv)
+        elif frequency in ("M", "M2D"):
+            # M2D 长度语义同 W2D：length_range 是「月K根数」，滑窗在日线宽表上按同样点数滑动
+            target_close, target_dates, target_ohlcv = resample_ohlcv_monthly(
+                target_close, target_dates, target_ohlcv)
         elif frequency == "W2D":
             # W2D（周K→日K库）：目标序列改周K，池子仍是日线宽表（active_parquet 已在上面固定为 src["parquet"]）。
             # 长度语义：length_range(min_len,max_len) 在 W2D 下表示「周K根数」——
@@ -870,6 +890,15 @@ def create_app(config):
                 target_close, target_dates, target_ohlcv, config.market)
             if would_drop:
                 partial_week_note = "已保留未完成的最新一根周K（数据可能在本周内继续变化）"
+        elif frequency in ("M", "M2D"):
+            _, _, _, would_drop = _drop_incomplete_last_week(
+                target_close, target_dates, target_ohlcv, config.market, period_freq="M")
+            if would_drop and not include_partial_week:
+                target_close, target_dates, target_ohlcv, _ = _drop_incomplete_last_week(
+                    target_close, target_dates, target_ohlcv, config.market, period_freq="M")
+                partial_week_note = "已剔除未完成的最新一根月K"
+            elif would_drop:
+                partial_week_note = "已保留未完成的最新一根月K（数据可能在本月内继续变化）"
 
         try:
             results, target_info = run_pattern_search(
@@ -881,6 +910,7 @@ def create_app(config):
                 volume_matrix=volume_matrix, use_volume=use_volume, use_ma=use_ma,
                 use_recency=use_recency,
                 forecast_top_n=100,
+                bar_period={"W": "W-FRI", "M": "M"}.get(frequency),
             )
         except ValueError as e:
             return jsonify(ErrorMessage.pattern_validation_failed(str(e))), 400
@@ -924,7 +954,11 @@ def create_app(config):
         analog_candidates = target_info.pop('analog_candidates', [])   # 不进报告 DATA，避免冗余
         try:
             from analog_forecast import compute as _analog_compute
-            forecast = _analog_compute(analog_candidates, active_parquet, horizons=(5, 20, 60))
+            # 月线：前向 3/6/12 个月（60 个月会把 2010 年后的大部分类比窗口挤出数据尾部）
+            horizons = (3, 6, 12) if frequency == "M" else (5, 20, 60)
+            forecast = _analog_compute(analog_candidates, active_parquet, horizons=horizons)
+            if forecast and frequency == "M":
+                forecast["unit"] = "个月"
         except Exception as e:
             print(f"[类比预测] 计算失败（不阻断匹配）：{str(e)[:200]}")
 

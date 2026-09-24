@@ -461,6 +461,7 @@ def run_semi_daily_match(xls_path: str,
             use_volume=use_volume,
             use_ma=use_ma,
             use_recency=use_recency,
+            bar_period="W-FRI" if frequency == "W" else None,
         )
     except ValueError as e:
         return {"status": "error", "message": f"匹配失败：{str(e)}"}
