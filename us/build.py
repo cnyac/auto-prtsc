@@ -7,7 +7,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(BASE_DIR, ".."))
 sys.path.insert(0, ROOT)
 import config as _cfg  # 封装态下 QUANT_DATA 指向 SONETTO_DATA_DIR；dev 态回落项目根
-POOL_FILE = os.path.join(BASE_DIR, "stock_pool.json")
+POOL_FILE = os.path.join(BASE_DIR, "stock_pool_filtered.json")  # 全项目唯一美股池
 SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "us", "slices")
 SAVE_PATH = os.path.join(BASE_DIR, "US_Daily_Close_Wide.parquet")
 

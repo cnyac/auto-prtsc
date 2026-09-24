@@ -124,6 +124,52 @@ def _drop_incomplete_today(df, market, target_day):
     return df[pd.to_datetime(df[dc]) <= target_day].reset_index(drop=True)
 
 
+GAP_LOOKBACK_DAYS = 365  # 日线缺口扫描窗口（与现有库单只补齐一致）
+
+
+def _sessions(start, end):
+    """[start, end] 内的 XSHG 交易日集合。"""
+    return set(trade_cal.missing_sessions(pd.Timestamp(start) - pd.Timedelta(days=1),
+                                          pd.Timestamp(end) + pd.Timedelta(days=1), "XSHG"))
+
+
+def _first_internal_gap(dates, target_day):
+    """近一年内库内第一处缺失的交易日（只看首日~末日之间的内部缺口）；无则 None。
+    停牌也会命中 —— 代价只是多重取一段，重叠合并后不变。"""
+    d = pd.to_datetime(pd.Series(dates)).dt.normalize()
+    last = d.max()
+    ws = max(d.min(), target_day - pd.Timedelta(days=GAP_LOOKBACK_DAYS))
+    if ws >= last:
+        return None
+    missing = sorted(_sessions(ws, last) - set(d))
+    return missing[0] if missing else None
+
+
+# 客户端本地行情覆盖探针：每类开跑前拿一只极少停牌的基准标的试取「库尾~目标日」，
+# 缺交易日说明通达信客户端本地没有这段盘后数据 —— 整类中止，绝不带洞写库。
+# 2026-09-24 事故：客户端刚启动、未做盘后数据下载，只返回 08-26 前 + 09-24 一天，
+# 增量逻辑照单追加，5504 只个股 / 547 只指数凭空出现 29 个交易日的内部空档。
+_PROBE = {"stock": "000001", "index": "sh000001", "stock_weekly": "000001", "index_weekly": "sh000001"}
+
+
+def client_coverage_missing(kind, db_root, target_day):
+    """返回客户端缺的交易日列表（空列表 = 覆盖完整；None = 无法探测，放行）。"""
+    probe = _PROBE.get(kind)
+    if probe is None:
+        return None
+    daily_kind = "stock" if kind in ("stock", "stock_weekly") else "index"
+    path = os.path.join(db_root, OUT_SUBDIR[("A", daily_kind)], f"{probe}.parquet")
+    if not os.path.exists(path):
+        return None
+    dates = pd.to_datetime(pd.read_parquet(path, columns=["日期"])["日期"]).dt.normalize()
+    gap = _first_internal_gap(dates, target_day)  # 基准自己已有空档（如上次带洞写入）时从空档起探
+    start = min(dates.max(), target_day, gap or target_day) - pd.Timedelta(days=10)
+    got = tf.fetch_daily(probe, start=start.strftime("%Y%m%d"), end=target_day.strftime("%Y%m%d"),
+                         market="A", kind=daily_kind)
+    got = set() if got is None or got.empty else set(pd.to_datetime(got["日期"]).dt.normalize())
+    return sorted(_sessions(start, target_day) - got)
+
+
 def overlap_check_and_merge(existing, fresh, market):
     """fresh 与 existing 重叠日期逐值比对收盘价。
 
@@ -176,11 +222,13 @@ def update_one(code, market, kind, out_path, target_day, args):
         return "ok_new", "tdx"
 
     last_date = pd.to_datetime(existing[dc]).max().normalize()
-    if last_date >= target_day:
+    gap = _first_internal_gap(existing[dc], target_day) if market == "A" else None
+    if last_date >= target_day and gap is None:
         return "skip_uptodate", None
 
-    # 重叠校验增量：start 设在库内最后日期前几根 bar
-    start = (last_date - pd.Timedelta(days=10)).strftime("%Y%m%d")
+    # 重叠校验增量：start 设在库内最后日期前几根 bar；有内部缺口则从缺口前起取，一并补上
+    start_ts = last_date if gap is None else min(last_date, gap)
+    start = (start_ts - pd.Timedelta(days=10)).strftime("%Y%m%d")
     end = target_day.strftime("%Y%m%d")
     fresh = tf.fetch_daily(code, start=start, end=end, market=market, kind=kind)
     fresh = _drop_incomplete_today(fresh, market, target_day)
@@ -336,6 +384,14 @@ def run_kind(kind, args, db_root, target_day, provenance, dlq_path, state):
     failed = []
     t0 = time.time()
     print(f"[TDX增量] kind={kind} 标的={len(codes)} 输出={out_dir}")
+
+    missing = client_coverage_missing(kind, db_root, target_day)
+    if missing:
+        rng = f"{missing[0]:%Y-%m-%d}~{missing[-1]:%Y-%m-%d}"
+        print(f"[错误] 通达信客户端本地缺 {len(missing)} 个交易日的日线（{rng}），本类({kind})中止、未写任何数据。\n"
+              f"       请在通达信客户端「系统 → 盘后数据下载」补齐沪深日线后重跑。")
+        return {"kind": kind, "total": len(codes), "elapsed_sec": 0, **counts,
+                "aborted": f"客户端缺盘后数据 {rng}", "failed_sample": []}
 
     for i, code in enumerate(codes, 1):
         key = f"{kind}:{code}"

@@ -80,11 +80,10 @@ US_DATA_GLOBS = [
     "stock_list_*.json",
 ]
 # data/a/ 只带小文件（池 + Names；无宽表——A 股匹配走 tdx_db）：
-#   stock_pool.json           scripts/tdx_build.py A 宽表重建用
-#   stock_pool_filtered.json  自选池页面 / a/app.py pool_file
+#   stock_pool_filtered.json  自选池页面 / a/app.py pool_file / tdx_build 建宽表（全项目唯一股票池）
 #   Names json                /api/stocks A 股目标搜索（default 路径）
 A_SMALL_FILES = [
-    "stock_pool.json", "stock_pool_filtered.json",
+    "stock_pool_filtered.json",
     "A_Share_Daily_Close_Wide_Names.json", "etf_sources.json",
 ]
 # data/quant_data/ 根小文件：A 目标搜索的 manifest 兜底（/api/stocks、指数名解析）

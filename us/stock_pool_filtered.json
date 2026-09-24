@@ -1292,11 +1292,6 @@
       "market": "US"
     },
     {
-      "code": "AVB",
-      "name": "AVB",
-      "market": "US"
-    },
-    {
       "code": "HSY",
       "name": "HSY",
       "market": "US"
@@ -2947,11 +2942,6 @@
       "market": "US"
     },
     {
-      "code": "EQR",
-      "name": "EQR",
-      "market": "US"
-    },
-    {
       "code": "HALO",
       "name": "HALO",
       "market": "US"
@@ -3644,11 +3634,6 @@
     {
       "code": "KMX",
       "name": "KMX",
-      "market": "US"
-    },
-    {
-      "code": "LBRDK",
-      "name": "LBRDK",
       "market": "US"
     },
     {
@@ -4584,6 +4569,11 @@
     {
       "code": "XAUUSD",
       "name": "伦敦金现货",
+      "market": "US"
+    },
+    {
+      "code": "VMRK",
+      "name": "Vivmark Residential(原EQR)",
       "market": "US"
     }
   ]
