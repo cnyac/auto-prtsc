@@ -189,6 +189,13 @@ A股/美股/ETF/TDX 全部管道接入。同一状态文件既存 done 集合供
 
 美股 2026-08-06 补上这条截断：切片最早到 1972 年，宽表原为 13712 行 × 915 列。滑窗展开（`sliding_window_view`）与 MA 偏离矩阵的内存/耗时随行数线性膨胀，开「均线偏离率」时 `^GSPC` 单次匹配实测 **110s**，撞上 launcher 代理的 **120s 超时**（`launcher.py:109`），前端表现为一直转圈后失败。截断后宽表 4176 行，同一匹配降到 **27.8s**（纯价格 11.8s）。
 
+⚠ **Detail 用 `DetailStore` 紧凑存储，不要改回 `{code: DataFrame}` 字典**（2026-09-24）：旧实现
+groupby 出几千个常驻 DataFrame，美股 689MB；现为一块 float64 数组 + 行区间，按需现造，常驻 186MB
+（含 `pyarrow` 内存池释放，不释放则 +600MB）。取值与旧实现逐位一致，基准钉在 `tests/test_detail_store.py`。
+日内匹配（跑在 launcher 进程）按 mtime 缓存一份。
+**已评估并否决的提速**：① 相似度公式代数展开（Σx²−2mnΣx…）—— 近平段窗口（约 12%）灾难性抵消，
+分数误差最高 42 分、数千个 80 分闸门翻转；② float32 —— 仅快 1.3~1.5× 且分数漂移。核心核函数保持逐位不变。
+
 ⚠ **匹配按标的分块，不要改回全量物化**（`engine.py` 的 `_MATCH_CHUNK_BYTES` / `_chunk_size`，2026-08-14 加）。
 `sliding_window_view` 本身是零拷贝视图，但**归一化那一步会把它物化**成
 (标的数 × 窗口数 × L) float64 —— 美股池 L=40 就是 **1.13 GiB**（917×4139×40×8）。
@@ -365,7 +372,8 @@ TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标
 2. **绝不用纯绿色** — 色盲禁区；涨跌=红/蓝，成功状态用白 `var(--foreground)`
 3. **`#toast-container` / `#brand-sig` 永远 `position:fixed`** — 不要被批量 `position:relative` 拉进文档流
 4. **CSS `@media(...){#id{...}}` 必须加空格** — `{#` 被 Jinja 误判为注释起始符，整页 500
-5. **DotField 持续 RAF** — 无头浏览器截图会超时，用 `preview_eval` 读 DOM 状态验证
+5. **DotField 静止即停绘**（2026-09-24 起）— 鼠标静止且点阵回位即停 RAF，页面隐藏也停；**别改回常驻 60fps**。
+   后台/无头浏览器里 RAF 不触发，验证时手动调 `window.__dotField._tick()` 驱动，看 `running`/`frameCount`
 
 ### 打包同步
 前端改动后端用户版目录不自动跟随。正式打包：`python build_client.py all`（详见 `docs/打包发布指南.md`）。端用户版为 TDX_ONLY 模式（`SONETTO_TDX_ONLY=1`）：A 股历史库仅走通达信，无 Tushare 全库管道；如需当前目标临时补缺，长桥三件套 + `TUSHARE_TOKEN`（降级源）放 `%APPDATA%\Sonetto\.env`，baostock 免凭证兜底。旧的单体打包流程已经退役。

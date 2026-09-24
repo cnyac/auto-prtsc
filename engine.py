@@ -457,6 +457,38 @@ def drop_incomplete_last_week(target_close, target_dates, target_ohlcv, market, 
     new_ohlcv = {d: v for d, v in target_ohlcv.items() if d != dropped_date}
     return new_close, new_dates, new_ohlcv, True
 
+def trim_partial_last_bar(target_close, target_dates, target_ohlcv, frequency, market,
+                          include_partial, nday_sizes=None):
+    """聚合K末根未走完时的统一处理（/api/run 与日内匹配共用）。
+
+    周/月（W、W2D、M、M2D）按交易所日历判断本期是否收盘；3日K（3D2D）看末组天数
+    （需传 resample_ohlcv_ndays 返回的 sizes）。include_partial=False 剔除残根，
+    True 保留并提示。返回 (close, dates, ohlcv, note)，末根完整或日线时 note=None。
+    """
+    if frequency in ("W", "W2D", "M", "M2D"):
+        period_freq, unit = ("M", "月") if frequency in ("M", "M2D") else ("W-FRI", "周")
+        c, d, o, incomplete = drop_incomplete_last_week(
+            target_close, target_dates, target_ohlcv, market, period_freq=period_freq)
+        if not incomplete:
+            return target_close, target_dates, target_ohlcv, None
+        if include_partial:
+            return (target_close, target_dates, target_ohlcv,
+                    f"已保留未完成的最新一根{unit}K（数据可能在本{unit}内继续变化）")
+        return c, d, o, f"已剔除未完成的最新一根{unit}K"
+    if frequency == "3D2D":
+        if include_partial:
+            note = None
+            if nday_sizes and nday_sizes[-1] < 3:
+                note = (f"已保留未完成的最新一根3日K"
+                        f"（当前仅走完 {nday_sizes[-1]} 个交易日，之后还会变化）")
+            return target_close, target_dates, target_ohlcv, note
+        c, d, o, dropped_days = drop_incomplete_last_ndays(
+            target_close, target_dates, target_ohlcv, nday_sizes, n=3)
+        note = f"已剔除未完成的最新一根3日K（当时仅走完 {dropped_days} 个交易日）" if dropped_days else None
+        return c, d, o, note
+    return target_close, target_dates, target_ohlcv, None
+
+
 def _aggregate_detail(cd, dates, period_freq):
     """把日线 detail 聚合成周期K，并以宽表日期作标签（宽表每个日期代表它所在的那一期）。
     返回与 `cd.loc[...]` 同形的 DataFrame（DatetimeIndex），无重叠时返回 None。"""
