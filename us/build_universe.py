@@ -1,7 +1,6 @@
 """美股全市场爬虫 — yfinance 拉取 2010~今，增量扩展，切片存储"""
 import yfinance as yf
 import pandas as pd
-import duckdb
 import os, sys, json, logging, argparse, time, random
 from datetime import datetime
 from filelock import FileLock, Timeout
@@ -14,7 +13,6 @@ ROOT = os.path.normpath(os.path.join(BASE_DIR, ".."))
 sys.path.insert(0, ROOT)
 from backup_utils import available_backup_dir
 SLICES_DIR = os.path.join(ROOT, "quant_data", "us", "slices")
-UNIVERSE_PATH = os.path.join(ROOT, "quant_data", "us", "US_Universe.parquet")
 MANIFEST_PATH = os.path.join(ROOT, "quant_data", "us", "slice_manifest.json")
 STOCK_LIST_FILE = os.path.join(BASE_DIR, "stock_list_russell1000.json")
 POOL_FILE = os.path.join(BASE_DIR, "stock_pool.json")
@@ -147,7 +145,6 @@ class USMarketCrawler:
                 for sym in batch:
                     self._fetch_single(sym)
         self._save_manifest()
-        self._merge()
 
     def extend(self, to_date):
         """向后扩展所有股票到指定日期"""
@@ -235,7 +232,6 @@ class USMarketCrawler:
             done += 1
 
         self._save_manifest()
-        self._merge()
 
     def update(self):
         symbols = self._get_symbols()
@@ -263,7 +259,6 @@ class USMarketCrawler:
                 for sym in batch:
                     self._fetch_single_recent(sym)
         self._save_manifest()
-        self._merge()
 
     def _fetch_single_recent(self, sym):
         """拉取单只美股近期数据 (period='5d')，失败写入死信"""
@@ -401,40 +396,6 @@ class USMarketCrawler:
         except:
             return None, None
 
-    def _merge(self):
-        logger.info("合并美股切片 → US_Universe.parquet (DuckDB)...")
-        slices_glob = os.path.join(SLICES_DIR, "*.parquet").replace("\\", "/")
-        con = duckdb.connect()
-        result = con.execute(f"""
-            SELECT
-                symbol AS symbol,
-                CAST("date" AS DATE) AS "日期",
-                CAST("open" AS DOUBLE) AS "开盘",
-                CAST("close" AS DOUBLE) AS "收盘",
-                CAST("high" AS DOUBLE) AS "最高",
-                CAST("low" AS DOUBLE) AS "最低",
-                CAST("volume" AS DOUBLE) AS "成交量",
-                CAST("close" * "volume" AS DOUBLE) AS "成交额",
-                CASE WHEN COUNT(*) OVER (
-                    PARTITION BY symbol ORDER BY "date"
-                    ROWS BETWEEN 19 PRECEDING AND CURRENT ROW
-                ) >= 10
-                THEN AVG(CAST("close" * "volume" AS DOUBLE)) OVER (
-                    PARTITION BY symbol ORDER BY "date"
-                    ROWS BETWEEN 19 PRECEDING AND CURRENT ROW
-                ) END AS "MA20_成交额"
-            FROM read_parquet('{slices_glob}', union_by_name=true)
-            WHERE "date" IS NOT NULL
-            ORDER BY symbol, "date"
-        """)
-        df = result.df()
-        if df.empty:
-            logger.error("无有效数据")
-            return
-        os.makedirs(os.path.dirname(UNIVERSE_PATH), exist_ok=True)
-        df.to_parquet(UNIVERSE_PATH, engine="pyarrow")
-        logger.info(f"US_Universe 已保存: {len(df)} 行, {df['symbol'].nunique()} 只")
-
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description="美股全市场爬虫 — yfinance")
     p.add_argument("--update", action="store_true", help="增量更新模式")
@@ -448,7 +409,6 @@ if __name__ == "__main__":
         for sym in symbols:
             crawler._fetch_single(sym)
         crawler._save_manifest()
-        crawler._merge()
     elif args.extend_to:
         crawler.extend(args.extend_to)
     elif args.update:

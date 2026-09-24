@@ -341,69 +341,10 @@ class IroncladAShareCrawler:
         self._save_manifest()
         logger.info(f"增量更新完成: 成功 {success}/{total}")
 
-    def merge_and_calculate(self):
-        logger.info("正在合并所有数据切片 (DuckDB加速)...")
-        final_file = os.path.join(self.base_dir, "A_Share_Universe.parquet")
-
-        try:
-            import duckdb
-            con = duckdb.connect(":memory:")
-            query = f"""
-                SELECT * FROM read_parquet('{self.slices_dir}/*.parquet')
-                ORDER BY "日期", "股票代码"
-            """
-            market_df = con.execute(query).df()
-            con.close()
-        except Exception as e:
-            logger.warning(f"DuckDB 加速失败，回退到 pandas: {e}")
-            all_dfs = []
-            for file in os.listdir(self.slices_dir):
-                if file.endswith(".parquet"):
-                    fp = os.path.join(self.slices_dir, file)
-                    try:
-                        df = pd.read_parquet(fp)
-                        all_dfs.append(df)
-                    except Exception:
-                        pass
-            if all_dfs:
-                market_df = pd.concat(all_dfs, ignore_index=True)
-                market_df = market_df.sort_values(["日期", "股票代码"])
-            else:
-                market_df = pd.DataFrame()
-
-        if market_df.empty:
-            logger.error("没有有效数据可以合并。")
-            return
-
-        market_df.to_parquet(final_file, engine="pyarrow")
-        logger.info(f"Universe 已保存至: {final_file}")
-
-        # 生成详情文件
-        detail_file = os.path.join(self.base_dir, "A_Share_detail.json")
-        detail = {}
-        for symbol in self.manifest.keys():
-            if symbol == "_meta":
-                continue
-            fp = os.path.join(self.slices_dir, f"{symbol}.parquet")
-            if os.path.exists(fp):
-                try:
-                    df = pd.read_parquet(fp)
-                    detail[symbol] = {
-                        "name": symbol,
-                        "count": len(df)
-                    }
-                except:
-                    pass
-
-        with open(detail_file, "w", encoding="utf-8") as f:
-            json.dump(detail, f, ensure_ascii=False, indent=2)
-        logger.info(f"详情文件已保存至: {detail_file}")
-
-
 if __name__ == "__main__":
     import argparse
     p = argparse.ArgumentParser()
-    p.add_argument("--mode", choices=["build", "update", "merge"], default="build")
+    p.add_argument("--mode", choices=["build", "update"], default="build")
     p.add_argument("--start", default="20200101")
     p.add_argument("--end", default=None)
     args = p.parse_args()
@@ -416,9 +357,5 @@ if __name__ == "__main__":
 
     if args.mode == "build":
         crawler.crawl_all()
-        crawler.merge_and_calculate()
     elif args.mode == "update":
         crawler.incremental_update()
-        crawler.merge_and_calculate()
-    elif args.mode == "merge":
-        crawler.merge_and_calculate()

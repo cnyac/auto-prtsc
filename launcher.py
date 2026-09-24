@@ -20,8 +20,8 @@ def _check_data_ready():
     # 开发版本：检查关键数据文件
     missing = []
     for rel in [
-        os.path.join(_cfg.QUANT_DATA, "A_Share_Universe.parquet"),
-        os.path.join(_cfg.QUANT_DATA, "us", "US_Universe.parquet"),
+        os.path.join(_cfg.A_DATA_DIR, "A_Share_Daily_Close_Wide.parquet"),
+        os.path.join(_cfg.US_DATA_DIR, "US_Daily_Close_Wide.parquet"),
         os.path.join(_cfg.A_DATA_DIR, "stock_pool_filtered.json"),
     ]:
         if not os.path.exists(rel):
@@ -418,7 +418,6 @@ def _parse_crawl_progress_legacy():
         "正在从 universe 切片提取增量数据": ("updating", "正在从切片提取增量..."),
         "切片未覆盖": ("updating", "正在从网络拉取缺失数据..."),
         "从 akshare 拉取": ("updating", "正在从网络拉取缺失数据..."),
-        "正在合并所有数据切片": ("merging", "正在合并数据 (DuckDB)..."),
         # New update.py / multi-source update keywords
         "快照更新切片": ("updating", "正在多数据源快照更新..."),
         "尝试 akshare": ("updating", "正在获取行情快照..."),
@@ -426,13 +425,11 @@ def _parse_crawl_progress_legacy():
         "尝试 baostock": ("updating", "正在逐股查询数据..."),
         "baostock: 查询": ("updating", "正在逐股查询数据..."),
         "快照写入": ("updating", "正在写入切片数据..."),
-        "合并切片到 Universe": ("merging", "正在合并数据 (DuckDB)..."),
-        "Universe 已更新": ("merging", "正在合并数据..."),
         "从切片重建宽表": ("merging", "正在重建宽表..."),
         "宽表已保存": ("done", "宽表已重建"),
         "增量更新完成": ("done", "增量更新完成"),
         "宽表已更新": ("done", "宽表已更新"),
-        "Universe 已保存至": ("done", "合并完成"),
+        "全量建库完成": ("done", "全量建库完成"),
         "Update complete": ("done", "更新完成"),
         "Rebuilding wide table": ("merging", "正在重建宽表..."),
         "Batch downloading": ("updating", "正在批量下载美股数据..."),
