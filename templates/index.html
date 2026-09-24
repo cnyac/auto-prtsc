@@ -231,6 +231,15 @@ select{
 .alert-info{border-left-color:#60a5fa}
 .alert-warning{border-left-color:#f59e0b}
 
+/* 选项行（复选/单选成排） */
+.opt-row{display:flex;gap:16px;align-items:center;margin-bottom:16px;font-size:14px;flex-wrap:wrap}
+.opt{display:flex;align-items:center;gap:6px;cursor:pointer}
+/* 折叠块 */
+details.fold>summary{cursor:pointer;list-style:none;font-size:13px;color:var(--on-surface-variant);user-select:none;margin-bottom:12px}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::before{content:'▶';display:inline-block;margin-right:6px;font-size:10px;transition:transform .15s}
+details.fold[open]>summary::before{transform:rotate(90deg)}
+details.fold>summary:hover{color:var(--foreground)}
 @media(max-width:768px){ .overview-grid{grid-template-columns:1fr} .report-item{flex-direction:column;align-items:flex-start;gap:12px} }
 </style>
 </head>
@@ -244,14 +253,13 @@ select{
 <!-- TopNavBar -->
 <nav class="fixed top-0 w-full z-50 flex items-center justify-between px-6 h-16" style="background:rgba(24,24,27,0.92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--border)">
   <div class="flex items-center gap-8">
-    <a href="#" class="brand-nav" onclick="event.preventDefault();switchTab('pool')">
+    <a href="#" class="brand-nav" onclick="event.preventDefault();switchTab('match')">
       <span class="wordmark-cn">鉴往</span>
       <span class="tagline-en">The Mirror.</span>
     </a>
     <div class="flex gap-1">
-      <button class="tab-btn active" onclick="switchTab('pool')" id="tab-pool">选股建池</button>
-      <button class="tab-btn" onclick="switchTab('match')" id="tab-match">形态匹配</button>
-      <button class="tab-btn" onclick="switchTab('semi')" id="tab-semi">日内匹配</button>
+      <button class="tab-btn active" onclick="switchTab('match')" id="tab-match">形态匹配</button>
+      <button class="tab-btn" onclick="switchTab('pool')" id="tab-pool">选股建池</button>
       <button class="tab-btn" onclick="switchTab('data')" id="tab-data">数据管理</button>
       <button class="tab-btn" onclick="switchTab('reports')" id="tab-reports">报告库</button>
     </div>
@@ -272,8 +280,115 @@ select{
 
 <!-- Main Content -->
 <main class="max-w-7xl mx-auto px-6 py-8">
+<!-- ===== 形态匹配（含 XLS 手工兜底） ===== -->
+<section class="panel active" id="panel-match">
+  <div class="mb-8">
+    <h1 class="text-3xl mb-2">形态匹配</h1>
+    <p class="text-base" style="color:var(--on-surface-variant)">选择目标股票，在全市场中搜索相似形态。</p>
+  </div>
+  <div class="flex flex-wrap items-center gap-4 mb-6">
+    <div class="market-seg">
+      <button class="active" onclick="setMatchMarket('A',this)">A 股</button>
+      <button onclick="setMatchMarket('US',this)">美股</button>
+    </div>
+    <div class="market-seg" title="上传 XLS 是手工兜底：从同花顺/TradingView 导出任意时点的K线表格来匹配">
+      <button class="active" onclick="setTargetSource('db',this)">数据库</button>
+      <button onclick="setTargetSource('xls',this)">上传 XLS</button>
+    </div>
+  </div>
+  <div id="usFreshnessHint" style="display:none;color:var(--on-surface-variant);font-size:12px;margin:-10px 0 16px"></div>
+  <!-- 目标 -->
+  <div class="card mb-6">
+    <div id="targetDb">
+      <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">目标股票</label>
+      <div class="search-wrap">
+        <input type="text" id="runCode" placeholder="输入代码或名称搜索..." autocomplete="off" style="width:100%">
+        <div class="search-dropdown" id="runDropdown"></div>
+      </div>
+    </div>
+    <div id="targetXls" style="display:none">
+      <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">XLS 文件</label>
+      <input type="file" id="semiXlsFile" accept=".xls,.xlsx" style="width:100%">
+      <p class="text-xs mt-2 mb-4" style="color:var(--on-surface-variant)">需含列：日期、开盘、最高、最低、收盘、成交量、成交额。表格本身是日线/3日线/周线会自动识别。</p>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">股票代码</label>
+          <input type="text" id="semiCode" placeholder="如：000001" style="width:100%">
+        </div>
+        <div>
+          <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">股票名称（可选）</label>
+          <input type="text" id="semiName" placeholder="如：平安银行" style="width:100%">
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- 参数 -->
+  <div class="card mb-6">
+    <label class="block text-sm mb-4" style="color:var(--on-surface-variant)" id="lenLabel">匹配长度范围（日K根数）</label>
+    <div class="grid grid-cols-2 gap-4 mb-6">
+      <div>
+        <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">最小长度</label>
+        <input type="number" id="lenMin" min="2" max="150" value="9" style="width:100%">
+      </div>
+      <div>
+        <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">最大长度</label>
+        <input type="number" id="lenMax" min="2" max="150" value="12" style="width:100%">
+      </div>
+    </div>
+    <div class="opt-row">
+      <span style="color:var(--on-surface-variant)">K线周期：</span>
+      <label class="opt"><input type="radio" name="freqToggle" id="freqD" value="D" checked onchange="onFreqToggleChange()"> 日线</label>
+      <label class="opt"><input type="radio" name="freqToggle" id="freqW" value="W" onchange="onFreqToggleChange()"> 周线</label>
+      <label class="opt" id="freqW2DLabel"><input type="radio" name="freqToggle" id="freqW2D" value="W2D" onchange="onFreqToggleChange()"> 周K→日K</label>
+      <label class="opt" title="3日K→日K：按同花顺口径把目标聚合成3日K（每年从该标的首个交易日起每 3 根一组，年末一根吃余数），再拿这串形态去日线库里滑窗比对。末根常未走完，默认剔除。">
+        <input type="radio" name="freqToggle" id="freq3D2D" value="3D2D" onchange="onFreqToggleChange()"> 3日K→日K</label>
+      <label class="opt" style="display:none" id="freqMLabel"
+             title="月线：目标按自然月聚合成月K，去美股月线库（2010 年起）里滑窗比对。长度单位是「月」。">
+        <input type="radio" name="freqToggle" id="freqM" value="M" onchange="onFreqToggleChange()"> 月线</label>
+      <label class="opt" style="display:none" id="freqM2DLabel"
+             title="月K→日K：目标按自然月聚合成月K，再拿这串形态去日线库里滑窗比对（与周K→日K同理）。长度单位是「月K根数」。">
+        <input type="radio" name="freqToggle" id="freqM2D" value="M2D" onchange="onFreqToggleChange()"> 月K→日K</label>
+      <label class="opt" style="display:none" id="partialWeekLabel">
+        <input type="checkbox" id="includePartialWeek"> <span id="partialWeekText">包含未完成周K</span></label>
+    </div>
+    <div class="opt-row" id="intradayRow">
+      <label class="opt" id="intradayLabel"><input type="checkbox" id="includeIntraday"> 包含盘中数据</label>
+      <span id="intradayHint" style="display:none;color:var(--on-surface-variant);font-size:12px">（仅 A 股支持）</span>
+    </div>
+    <details class="fold mb-4">
+      <summary>高级选项</summary>
+      <div class="opt-row">
+        <label class="opt"><input type="checkbox" id="useVolume"> 加权成交额</label>
+        <label class="opt"><input type="checkbox" id="useMa"> 均线偏离率</label>
+        <label class="opt" title="近因加权：越靠近今天的K线在相似度里占的分量越大（半衰期=窗口长度的一半，末端权重约为首端的4倍）。作用于已启用的全部通道。不勾选时匹配结果与以往完全一致。">
+          <input type="checkbox" id="useRecency"> 近因加权</label>
+      </div>
+      <div class="opt-row" id="dsToggleGroup">
+        <span style="color:var(--on-surface-variant)">数据源：</span>
+        <label class="opt"><input type="radio" name="dsToggle" id="dsDefault" value="default" checked onchange="onDsToggleChange()"> 现有库</label>
+        <label class="opt"><input type="radio" name="dsToggle" id="dsTdx" value="tdx" onchange="onDsToggleChange()"> 通达信库</label>
+      </div>
+    </details>
+    <div class="flex items-center gap-4">
+      <button class="btn btn-primary" onclick="runMatchOrXls()" id="btnRun">&#9654; 运行匹配</button>
+      <span class="spinner" id="runLoading" style="display:none"></span>
+      <span style="display:none;color:var(--on-surface-variant);font-size:14px" id="runLoadingText">正在全市场比对...</span>
+    </div>
+  </div>
+  <!-- 结果 -->
+  <div class="card" id="runResult" style="display:none">
+    <div id="runMsg" class="mb-3 text-sm"></div>
+    <a id="runLink" target="_blank" class="btn btn-primary" style="display:none">&#128202; 查看报告</a>
+  </div>
+  <!-- 日志 -->
+  <div style="margin-top:10px">
+    <button class="btn btn-outline" id="matchLogBtn" onclick="toggleMatchLog()" style="font-size:12px;padding:6px 12px;display:none">▶ 运行日志</button>
+    <div class="log-viewer" id="matchLog" style="margin-top:6px;max-height:180px"></div>
+  </div>
+</section>
+
 <!-- ===== 选股建池 ===== -->
-<section class="panel active" id="panel-pool">
+<section class="panel" id="panel-pool">
   <div class="mb-8">
     <h1 class="text-3xl mb-2">选股建池</h1>
     <p class="text-base" style="color:var(--on-surface-variant)">管理自定义股票池，从 ETF 成分股快速提取目标标的。</p>
@@ -307,18 +422,19 @@ select{
     </div>
     <div id="poolOverflow" style="display:none;font-size:12px;color:var(--on-surface-variant);margin-top:6px;padding-left:4px"></div>
     <!-- 批量导入 -->
-    <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--outline-variant)">
-      <div class="text-xs mb-2" style="color:var(--on-surface-variant)">批量导入（每行一个代码）</div>
+    <details class="fold" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--outline-variant)">
+      <summary>批量导入（每行一个代码）</summary>
       <div class="flex gap-3 items-start">
         <textarea id="batchAddInput" class="font-code" style="flex:1;height:60px;font-size:13px;resize:vertical" placeholder="000001&#10;600519&#10;300750"></textarea>
         <button class="btn btn-primary" onclick="batchAddToPool()" style="white-space:nowrap">&#10003; 确认导入</button>
       </div>
-    </div>
+    </details>
   </div>
 
   <!-- ETF 成分股提取（全宽，在下方） -->
-  <div class="card mb-6" id="etfImportCard">
-    <h3 class="text-lg font-bold mb-4" style="color:var(--on-surface)">ETF 成分股提取</h3>
+  <details class="card mb-6 fold" id="etfImportCard">
+    <summary style="margin-bottom:0"><span class="text-lg font-bold" style="color:var(--on-surface)">ETF 成分股提取</span></summary>
+    <div style="margin-top:16px">
         <div class="flex flex-col md:flex-row gap-3 mb-4">
           <div class="search-wrap flex-1">
             <input type="text" id="etfSearch" placeholder="输入 ETF 代码或名称..." autocomplete="off" style="width:100%">
@@ -361,220 +477,8 @@ select{
           <div class="text-xs mb-3 uppercase tracking-wider" style="color:var(--on-surface-variant)">导入记录</div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" id="etfSourcesList"></div>
         </div>
-  </div>
-</section>
-
-<!-- ===== 形态匹配 ===== -->
-<section class="panel" id="panel-match">
-  <div class="mb-8">
-    <h1 class="text-3xl mb-2">形态匹配</h1>
-    <p class="text-base" style="color:var(--on-surface-variant)">选择目标股票，在全市场中搜索相似形态。</p>
-  </div>
-  <!-- 市场选择 -->
-  <div class="market-seg mb-6">
-    <button class="active" onclick="setMatchMarket('A',this)">A 股</button>
-    <button onclick="setMatchMarket('US',this)">美股</button>
-  </div>
-  <div id="usFreshnessHint" style="display:none;color:var(--on-surface-variant);font-size:12px;margin:-10px 0 16px"></div>
-  <!-- 搜索 -->
-  <div class="card mb-6">
-    <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">目标股票</label>
-    <div class="search-wrap">
-      <input type="text" id="runCode" placeholder="输入代码或名称搜索..." autocomplete="off" style="width:100%">
-      <div class="search-dropdown" id="runDropdown"></div>
     </div>
-  </div>
-  <!-- 参数 -->
-  <div class="card mb-6">
-    <label class="block text-sm mb-4" style="color:var(--on-surface-variant)">匹配长度范围（交易日）</label>
-    <div class="grid grid-cols-2 gap-4 mb-6">
-      <div>
-        <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">最小长度</label>
-        <input type="number" id="lenMin" min="5" max="150" value="9" style="width:100%">
-      </div>
-      <div>
-        <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">最大长度</label>
-        <input type="number" id="lenMax" min="5" max="150" value="12" style="width:100%">
-      </div>
-    </div>
-    <div style="display:flex;gap:20px;align-items:center;margin-bottom:16px;font-size:14px">
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="checkbox" id="useVolume"> 加权成交额
-      </label>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="checkbox" id="useMa"> 均线偏离率
-      </label>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer"
-             title="近因加权：越靠近今天的K线在相似度里占的分量越大（半衰期=窗口长度的一半，末端权重约为首端的4倍）。作用于已启用的全部通道。不勾选时匹配结果与以往完全一致。">
-        <input type="checkbox" id="useRecency"> 近因加权
-      </label>
-    </div>
-    <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px;font-size:14px;flex-wrap:wrap">
-      <span style="color:var(--on-surface-variant)">K线周期：</span>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="radio" name="freqToggle" id="freqD" value="D" checked onchange="onFreqToggleChange()"> 日线
-      </label>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="radio" name="freqToggle" id="freqW" value="W" onchange="onFreqToggleChange()"> 周线
-      </label>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="radio" name="freqToggle" id="freqW2D" value="W2D" onchange="onFreqToggleChange()"> 周K→日K
-      </label>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer"
-             title="3日K→日K：目标按 3 个交易日聚合成一根K线（从最新一根往前切，末根恒为完整 3 天），再拿这串形态去日线库里滑窗比对。">
-        <input type="radio" name="freqToggle" id="freq3D2D" value="3D2D" onchange="onFreqToggleChange()"> 3日K→日K
-      </label>
-      <label style="display:none;align-items:center;gap:6px;cursor:pointer" id="freqMLabel"
-             title="月线：目标按自然月聚合成月K，去美股月线库（2010 年起）里滑窗比对。长度单位是「月」。">
-        <input type="radio" name="freqToggle" id="freqM" value="M" onchange="onFreqToggleChange()"> 月线
-      </label>
-      <label style="display:none;align-items:center;gap:6px;cursor:pointer" id="freqM2DLabel"
-             title="月K→日K：目标按自然月聚合成月K，再拿这串形态去日线库里滑窗比对（与周K→日K同理）。长度单位是「月K根数」。">
-        <input type="radio" name="freqToggle" id="freqM2D" value="M2D" onchange="onFreqToggleChange()"> 月K→日K
-      </label>
-      <label style="display:none;align-items:center;gap:6px;cursor:pointer" id="partialWeekLabel">
-        <input type="checkbox" id="includePartialWeek"> <span id="partialWeekText">包含未完成周K</span>
-      </label>
-    </div>
-    <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px;font-size:14px;flex-wrap:wrap">
-      <span id="dsToggleGroup" style="display:contents">
-        <span style="color:var(--on-surface-variant)">数据源：</span>
-        <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-          <input type="radio" name="dsToggle" id="dsDefault" value="default" checked onchange="onDsToggleChange()"> 现有库
-        </label>
-        <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-          <input type="radio" name="dsToggle" id="dsTdx" value="tdx" onchange="onDsToggleChange()"> 通达信库
-        </label>
-      </span>
-      <button class="btn btn-outline" id="btnTdxUpdate" onclick="startTdxUpdate()" style="font-size:12px;padding:6px 12px">&#8635; 更新通达信库</button>
-      <span class="spinner" id="tdxUpdateLoading" style="display:none"></span>
-      <span id="tdxUpdateStatus" style="display:none;color:var(--on-surface-variant);font-size:12px"></span>
-    </div>
-    <!-- 通达信库更新进度（结束后保留展示，需手动关闭） -->
-    <div id="tdxProgress" class="card card-low" style="display:none;margin:-6px 0 16px">
-      <div class="flex items-center gap-3 mb-3">
-        <span id="tdxStatusDot" class="status-dot"></span>
-        <span id="tdxStatusText" class="font-bold text-sm"></span>
-        <span id="tdxProgressCount" class="text-xs" style="color:var(--on-surface-variant)"></span>
-        <button class="btn btn-ghost" id="tdxCloseBtn" onclick="dismissTdxProgress()" style="margin-left:auto;font-size:12px;padding:4px 10px" title="关闭">&#10005;</button>
-      </div>
-      <div class="progress-bar mb-3">
-        <div class="fill" id="tdxProgressBar" style="width:0%"></div>
-        <div class="label" id="tdxProgressPct">0%</div>
-      </div>
-      <div id="tdxKindList" class="text-xs mb-3" style="color:var(--on-surface-variant)"></div>
-      <div class="flex items-center gap-2">
-        <button class="btn btn-outline" onclick="toggleTdxLog()" id="tdxLogToggleBtn" style="font-size:12px">&#9654; 查看原始日志</button>
-        <button class="btn btn-ghost" onclick="toggleTdxPrevLog()" id="tdxPrevLogToggleBtn" style="font-size:12px">上次日志</button>
-      </div>
-      <div class="log-viewer" id="tdxLog" style="display:none"></div>
-    </div>
-    <div style="display:flex;gap:8px;align-items:center;margin-bottom:16px;font-size:14px">
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer" id="intradayLabel">
-        <input type="checkbox" id="includeIntraday"> 包含盘中数据
-      </label>
-      <span id="intradayHint" style="display:none;color:var(--on-surface-variant);font-size:12px">（仅 A 股支持）</span>
-    </div>
-    <div class="flex items-center gap-4">
-      <button class="btn btn-primary" onclick="runMatch()" id="btnRun">&#9654; 运行匹配</button>
-      <span class="spinner" id="runLoading" style="display:none"></span>
-      <span style="display:none;color:var(--on-surface-variant);font-size:14px" id="runLoadingText">正在全市场比对...</span>
-    </div>
-  </div>
-  <!-- 结果 -->
-  <div class="card" id="runResult" style="display:none">
-    <div id="runMsg" class="mb-3 text-sm"></div>
-    <a id="runLink" target="_blank" class="btn btn-primary" style="display:none">&#128202; 查看报告</a>
-  </div>
-  <!-- 日志 -->
-  <div style="margin-top:10px">
-    <button class="btn btn-outline" id="matchLogBtn" onclick="toggleMatchLog()" style="font-size:12px;padding:6px 12px;display:none">▶ 运行日志</button>
-    <div class="log-viewer" id="matchLog" style="margin-top:6px;max-height:180px"></div>
-  </div>
-</section>
-
-<!-- ===== 日内形态匹配 ===== -->
-<section class="panel" id="panel-semi">
-  <div class="mb-8">
-    <h1 class="text-3xl mb-2">日内形态匹配</h1>
-    <p class="text-base" style="color:var(--on-surface-variant)">上传同花顺导出的 XLS 文件（任意时点数据），进行日内级别的形态匹配。</p>
-  </div>
-  <!-- 市场选择 -->
-  <div class="market-seg mb-6">
-    <button class="active" onclick="setSemiMarket('A',this)">A 股</button>
-    <button onclick="setSemiMarket('US',this)">美股</button>
-  </div>
-  <!-- 文件上传 -->
-  <div class="card mb-6">
-    <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">选择 XLS 文件</label>
-    <input type="file" id="semiXlsFile" accept=".xls,.xlsx" style="width:100%">
-    <p class="text-xs mt-2" style="color:var(--on-surface-variant)">请从同花顺/TradingView 导出包含以下列的 XLS 文件：日期、开盘、最高、最低、收盘、成交量、成交额</p>
-  </div>
-  <!-- 参数 -->
-  <div class="card mb-6">
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-      <div>
-        <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">股票代码</label>
-        <input type="text" id="semiCode" placeholder="如：000001" style="width:100%">
-      </div>
-      <div>
-        <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">股票名称（可选）</label>
-        <input type="text" id="semiName" placeholder="如：平安银行" style="width:100%">
-      </div>
-    </div>
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-      <div>
-        <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">最小长度</label>
-        <input type="number" id="semiMinLen" min="2" max="150" value="9" style="width:100%">
-      </div>
-      <div>
-        <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">最大长度</label>
-        <input type="number" id="semiMaxLen" min="2" max="150" value="12" style="width:100%">
-      </div>
-    </div>
-    <div style="display:flex;gap:20px;align-items:center;margin-bottom:16px;font-size:14px">
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="checkbox" id="semiVolume"> 加权成交额
-      </label>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="checkbox" id="semiMa"> 均线偏离率
-      </label>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="checkbox" id="semiRecency"> 近因加权
-      </label>
-    </div>
-    <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px;font-size:14px;flex-wrap:wrap">
-      <span style="color:var(--on-surface-variant)">K线周期：</span>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="radio" name="semiFreqToggle" id="semiFreqD" value="D" checked onchange="onSemiFreqToggleChange()"> 日线
-      </label>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="radio" name="semiFreqToggle" id="semiFreqW" value="W" onchange="onSemiFreqToggleChange()"> 周线
-      </label>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer"
-             title="3日K→日K：XLS 按 3 个交易日聚合成一根K线（从最新一根往前切），再拿这串形态去日线库里滑窗比对。末根含当日盘中未完成 bar，与日线模式语义一致。">
-        <input type="radio" name="semiFreqToggle" id="semiFreq3D2D" value="3D2D" onchange="onSemiFreqToggleChange()"> 3日K→日K
-      </label>
-      <label style="display:none;align-items:center;gap:6px;cursor:pointer" id="semiPartialWeekLabel">
-        <input type="checkbox" id="semiIncludePartialWeek"> <span id="semiPartialWeekText">包含未完成周K</span>
-      </label>
-    </div>
-    <div class="flex items-center gap-4">
-      <button class="btn btn-primary" onclick="runSemiDailyMatch()" id="btnSemi">&#9654; 运行匹配</button>
-      <span class="spinner" id="semiLoading" style="display:none"></span>
-      <span style="display:none;color:var(--on-surface-variant);font-size:14px" id="semiLoadingText">正在匹配...</span>
-    </div>
-  </div>
-  <!-- 结果 -->
-  <div class="card" id="semiResult" style="display:none">
-    <div id="semiMsg" class="mb-3 text-sm"></div>
-    <a id="semiLink" target="_blank" class="btn btn-primary" style="display:none">&#128202; 查看报告</a>
-  </div>
-  <!-- 日志 -->
-  <div style="margin-top:10px">
-    <button class="btn btn-outline" id="semiLogBtn" onclick="toggleSemiLog()" style="font-size:12px;padding:6px 12px;display:none">▶ 运行日志</button>
-    <div class="log-viewer" id="semiLog" style="margin-top:6px;max-height:180px"></div>
-  </div>
+  </details>
 </section>
 
 <!-- ===== 数据管理 ===== -->
@@ -639,22 +543,56 @@ select{
   <!-- 控制 -->
   <div class="card">
     <div class="flex flex-wrap items-center gap-3 mb-3" id="dataRowA">
-      <span class="text-sm font-bold" style="color:var(--primary)">A 股</span>
-      <input type="text" id="extendDate" placeholder="YYYYMMDD" style="width:130px">
-      <button class="btn btn-primary" onclick="startExtend('A')" id="btnExtendA">&#8629; 扩展</button>
+      <span class="text-sm font-bold" style="color:var(--primary);width:120px">A 股</span>
       <button class="btn btn-outline" onclick="startUpdate('A')" id="btnUpdateA">&#8635; 更新</button>
     </div>
     <div class="flex flex-wrap items-center gap-3 mb-3">
-      <span class="text-sm font-bold" style="color:var(--foreground)">美股</span>
-      <input type="text" id="extendDateUS" placeholder="YYYYMMDD" style="width:130px">
-      <button class="btn btn-primary" onclick="startExtend('US')">&#8629; 扩展</button>
+      <span class="text-sm font-bold" style="color:var(--primary);width:120px">A 股 · 通达信库</span>
+      <button class="btn btn-outline" id="btnTdxUpdate" onclick="startTdxUpdate()">&#8635; 更新</button>
+      <span class="spinner" id="tdxUpdateLoading" style="display:none"></span>
+      <span id="tdxUpdateStatus" style="display:none;color:var(--on-surface-variant);font-size:12px"></span>
+    </div>
+    <div class="flex flex-wrap items-center gap-3 mb-3">
+      <span class="text-sm font-bold" style="color:var(--foreground);width:120px">美股</span>
       <button class="btn btn-outline" onclick="startUpdate('US')">&#8635; 更新</button>
       <button class="btn btn-danger" id="btnStopCrawl" onclick="stopCrawl()" style="display:none">&#9632; 停止</button>
     </div>
-    <div class="flex flex-wrap items-center gap-3" id="dataRowETF">
-      <span class="text-sm font-bold" style="color:var(--foreground)">A 股 ETF</span>
+    <div class="flex flex-wrap items-center gap-3 mb-3" id="dataRowETF">
+      <span class="text-sm font-bold" style="color:var(--foreground);width:120px">A 股 ETF</span>
       <button class="btn btn-outline" onclick="startUpdate('ETF')" id="btnUpdateETF">&#8635; 更新</button>
     </div>
+    <details class="fold" style="margin-top:8px;padding-top:12px;border-top:1px solid var(--outline-variant)">
+      <summary>向后扩展到指定日期</summary>
+      <div class="flex flex-wrap items-center gap-3 mb-3" id="dataRowAExt">
+        <span class="text-sm font-bold" style="color:var(--primary);width:120px">A 股</span>
+        <input type="text" id="extendDate" placeholder="YYYYMMDD" style="width:130px">
+        <button class="btn btn-primary" onclick="startExtend('A')" id="btnExtendA">&#8629; 扩展</button>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="text-sm font-bold" style="color:var(--foreground);width:120px">美股</span>
+        <input type="text" id="extendDateUS" placeholder="YYYYMMDD" style="width:130px">
+        <button class="btn btn-primary" onclick="startExtend('US')">&#8629; 扩展</button>
+      </div>
+    </details>
+  </div>
+  <!-- 通达信库更新进度（结束后保留展示，需手动关闭） -->
+  <div id="tdxProgress" class="card mt-6" style="display:none">
+    <div class="flex items-center gap-3 mb-3">
+      <span id="tdxStatusDot" class="status-dot"></span>
+      <span id="tdxStatusText" class="font-bold text-sm"></span>
+      <span id="tdxProgressCount" class="text-xs" style="color:var(--on-surface-variant)"></span>
+      <button class="btn btn-ghost" id="tdxCloseBtn" onclick="dismissTdxProgress()" style="margin-left:auto;font-size:12px;padding:4px 10px" title="关闭">&#10005;</button>
+    </div>
+    <div class="progress-bar mb-3">
+      <div class="fill" id="tdxProgressBar" style="width:0%"></div>
+      <div class="label" id="tdxProgressPct">0%</div>
+    </div>
+    <div id="tdxKindList" class="text-xs mb-3" style="color:var(--on-surface-variant)"></div>
+    <div class="flex items-center gap-2">
+      <button class="btn btn-outline" onclick="toggleTdxLog()" id="tdxLogToggleBtn" style="font-size:12px">&#9654; 查看原始日志</button>
+      <button class="btn btn-ghost" onclick="toggleTdxPrevLog()" id="tdxPrevLogToggleBtn" style="font-size:12px">上次日志</button>
+    </div>
+    <div class="log-viewer" id="tdxLog" style="display:none"></div>
   </div>
 </section>
 
@@ -741,7 +679,7 @@ async function refreshEngineStatus() {
     btnObd.addEventListener('click', () => window.api.mode.switchToOnboarding());
   }
   // 封装态：隐藏引擎端的"查看报告"链接，引导用户去报告管理查看
-  ['runLink', 'semiLink'].forEach(id => {
+  ['runLink'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = 'none';
   });
@@ -963,9 +901,10 @@ function showToast(text, type) {
 (function setupTdxOnlyMode() {
   if (!window.SONETTO_TDX_ONLY) return;
   const hide = (id) => { const el = document.getElementById(id); if (el) el.style.display = 'none'; };
-  hide('dsToggleGroup');       // A 股数据源切换（现有库/通达信库单选组，更新按钮保留）
+  hide('dsToggleGroup');       // A 股数据源切换（现有库/通达信库单选组；通达信更新按钮在数据管理页，保留）
   hide('etfImportCard');       // ETF 成分股导入
   hide('dataRowA');            // A 股全市场更新（Tushare 链路），美股行保留
+  hide('dataRowAExt');         // A 股向后扩展，同属 Tushare 链路
   hide('dataRowETF');          // ETF 更新以 Tushare 为主源（a/etf_fetchers.py），同属须封死的链路
 })();
 const etfSearch = document.getElementById('etfSearch');
@@ -1131,10 +1070,20 @@ function setMatchMarket(mkt, btn) {
   document.getElementById('runResult').style.display = 'none';
   updateIntradayToggle();
   updateUsFreshnessHint();
-  // 月线仅美股有月线库：切回 A 股时隐藏并回落日线
-  document.getElementById('freqMLabel').style.display = (mkt === 'US') ? 'flex' : 'none';
-  document.getElementById('freqM2DLabel').style.display = (mkt === 'US') ? 'flex' : 'none';
-  if (mkt !== 'US' && (document.getElementById('freqM').checked || document.getElementById('freqM2D').checked)) {
+  setMonthlyFreqVisible();
+  const xlsPh = mkt === 'US' ? ['如：AAPL', '如：苹果'] : ['如：000001', '如：平安银行'];
+  document.getElementById('semiCode').placeholder = xlsPh[0];
+  document.getElementById('semiName').placeholder = xlsPh[1];
+}
+
+// 月线只有美股有月线库，XLS 路径也不支持月K：不可用时隐藏并回落日线
+function setMonthlyFreqVisible() {
+  const ok = matchMarket === 'US' && targetSource === 'db';
+  document.getElementById('freqMLabel').style.display = ok ? 'flex' : 'none';
+  document.getElementById('freqM2DLabel').style.display = ok ? 'flex' : 'none';
+  const w2dHidden = targetSource === 'xls';
+  const checked = (document.querySelector('input[name="freqToggle"]:checked') || {}).value;
+  if ((!ok && (checked === 'M' || checked === 'M2D')) || (w2dHidden && checked === 'W2D')) {
     document.getElementById('freqD').checked = true;
     onFreqToggleChange();
   }
@@ -1185,11 +1134,15 @@ function onFreqToggleChange() {
   label.style.display = needsPartial ? 'flex' : 'none';
   document.getElementById('partialWeekText').textContent =
     (freq === '3D2D') ? '包含未完成3日K' : (freq === 'M' || freq === 'M2D') ? '包含未完成月K' : '包含未完成周K';
+  const unit = {D:'日K', W:'周K', W2D:'周K', '3D2D':'3日K', M:'月K', M2D:'月K'}[freq] || '日K';
+  document.getElementById('lenLabel').textContent = '匹配长度范围（' + unit + '根数）';
   const useVol = document.getElementById('useVolume');
   const aggToDaily = (freq === 'W2D' || freq === '3D2D' || freq === 'M2D');
-  useVol.disabled = aggToDaily;
-  useVol.parentElement.style.opacity = aggToDaily ? '0.4' : '';
-  useVol.parentElement.style.cursor = aggToDaily ? 'not-allowed' : 'pointer';
+  const volOff = aggToDaily || targetSource === 'xls';  // XLS 路径后端恒不接成交量
+  useVol.disabled = volOff;
+  if (volOff) useVol.checked = false;
+  useVol.parentElement.style.opacity = volOff ? '0.4' : '';
+  useVol.parentElement.style.cursor = volOff ? 'not-allowed' : 'pointer';
 }
 
 // ========== 通达信库更新 ==========
@@ -1409,14 +1362,6 @@ function toggleMatchLog() {
   el.style.display = open ? 'none' : 'block';
   btn.textContent = (open ? '▶' : '▼') + ' 运行日志';
 }
-function toggleSemiLog() {
-  const el = document.getElementById('semiLog');
-  const btn = document.getElementById('semiLogBtn');
-  const open = el.style.display !== 'none' && el.style.display !== '';
-  el.style.display = open ? 'none' : 'block';
-  btn.textContent = (open ? '▶' : '▼') + ' 运行日志';
-}
-
 async function runMatch() {
   if (!selectedRunCode) { alert('请先搜索并选择股票代码'); return; }
   const minLenVal = +lenMin.value, maxLenVal = +lenMax.value;
@@ -1744,7 +1689,9 @@ async function stopCrawl() {
 
 refreshDataStatus();
 refreshProgress();
-setInterval(() => { if (!crawlRunning && !document.hidden) refreshDataStatus(); }, 10000);
+setInterval(() => {
+  if (!crawlRunning && !document.hidden && document.getElementById('panel-data').classList.contains('active')) refreshDataStatus();
+}, 10000);
 
 // ========== 报告库 ==========
 let reportMarket = 'A';
@@ -1791,72 +1738,52 @@ async function loadReports() {
   }
 }
 
-// ========== 日内形态匹配 ==========
-let selectedSemiMarket = 'A';
-function setSemiMarket(m, btn) {
-  selectedSemiMarket = m;
-  const seg = btn.parentElement;
-  seg.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+// ========== 上传 XLS（手工兜底，后端 /api/semi_daily/run） ==========
+let targetSource = 'db';  // 'db' | 'xls'
+
+function setTargetSource(src, btn) {
+  targetSource = src;
+  btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
-  // 同时切一下输入框的 placeholder 提示
-  const codeEl = document.getElementById('semiCode');
-  const nameEl = document.getElementById('semiName');
-  if (m === 'US') {
-    codeEl.placeholder = '如：AAPL';
-    nameEl.placeholder = '如：苹果';
-  } else {
-    codeEl.placeholder = '如：000001';
-    nameEl.placeholder = '如：平安银行';
-  }
+  const xls = src === 'xls';
+  document.getElementById('targetDb').style.display = xls ? 'none' : '';
+  document.getElementById('targetXls').style.display = xls ? '' : 'none';
+  document.getElementById('runResult').style.display = 'none';
+  // XLS 路径只支持 日线/周线/3日K→日K，且不走数据源切换与盘中快照
+  document.getElementById('freqW2DLabel').style.display = xls ? 'none' : 'flex';
+  document.getElementById('intradayRow').style.display = xls ? 'none' : '';
+  if (!window.SONETTO_TDX_ONLY) document.getElementById('dsToggleGroup').style.display = xls ? 'none' : '';
+  setMonthlyFreqVisible();
+  onFreqToggleChange();
 }
 
-// 日内 K线周期切换：周线与 3日K→日K 都要显示「包含未完成K」开关。
-// XLS 末根本身是当日盘中的未完成 bar，降周线后末周几乎必然残缺；3日K 按同花顺口径
-// 末根也经常没走完，两者都默认剔除。
-// 上传表格本身是日线还是3日线/周线由后端从日期列自动识别，用户无需声明。
-function onSemiFreqToggleChange() {
-  const freq = (document.querySelector('input[name="semiFreqToggle"]:checked') || {value:'D'}).value;
-  const needsPartial = (freq === 'W' || freq === '3D2D');
-  document.getElementById('semiPartialWeekLabel').style.display = needsPartial ? 'flex' : 'none';
-  document.getElementById('semiPartialWeekText').textContent =
-    (freq === '3D2D') ? '包含未完成3日K' : '包含未完成周K';
+function runMatchOrXls() {
+  return targetSource === 'xls' ? runXlsMatch() : runMatch();
 }
 
-async function runSemiDailyMatch() {
+async function runXlsMatch() {
   const fileInput = document.getElementById('semiXlsFile');
   const codeInput = document.getElementById('semiCode').value.trim();
   const nameInput = document.getElementById('semiName').value.trim();
-  const minLenInput = document.getElementById('semiMinLen').value;
-  const maxLenInput = document.getElementById('semiMaxLen').value;
-  const useVolume = document.getElementById('semiVolume').checked;
-  const useMa = document.getElementById('semiMa').checked;
-  const useRecency = document.getElementById('semiRecency').checked;
-  const semiFreq = (document.querySelector('input[name="semiFreqToggle"]:checked') || {value:'D'}).value;
-  const semiIncludePartialWeek = (semiFreq === 'W' || semiFreq === '3D2D') && document.getElementById('semiIncludePartialWeek').checked;
+  const minLen = parseInt(document.getElementById('lenMin').value);
+  const maxLen = parseInt(document.getElementById('lenMax').value);
+  const useMa = document.getElementById('useMa').checked;
+  const useRecency = document.getElementById('useRecency').checked;
+  const freq = (document.querySelector('input[name="freqToggle"]:checked') || {value:'D'}).value;
+  const includePartialWeek = (freq === 'W' || freq === '3D2D') && document.getElementById('includePartialWeek').checked;
 
-  const resultDiv = document.getElementById('semiResult');
-  const msg = document.getElementById('semiMsg');
-  const link = document.getElementById('semiLink');
-  const loading = document.getElementById('semiLoading');
-  const loadingText = document.getElementById('semiLoadingText');
-  const btn = document.getElementById('btnSemi');
-
-  // 验证
-  if (!fileInput.files.length) {
-    showToast('请选择 XLS 文件', 'warning');
-    return;
-  }
-  if (!codeInput) {
-    showToast('请输入股票代码', 'warning');
-    return;
-  }
-  const minLen = parseInt(minLenInput);
-  const maxLen = parseInt(maxLenInput);
-  if (minLen < 2 || maxLen > 150 || minLen > maxLen) {
-    showToast('形态长度必须在 2-150 之间，且 min_len <= max_len', 'warning');
-    return;
+  if (!fileInput.files.length) { showToast('请选择 XLS 文件', 'warning'); return; }
+  if (!codeInput) { showToast('请输入股票代码', 'warning'); return; }
+  if (!(minLen >= 2 && maxLen <= 150 && minLen <= maxLen)) {
+    showToast('匹配长度须在 2–150 之间，且最小长度 ≤ 最大长度', 'warning'); return;
   }
 
+  const resultDiv = document.getElementById('runResult');
+  const msg = document.getElementById('runMsg');
+  const link = document.getElementById('runLink');
+  const loading = document.getElementById('runLoading');
+  const loadingText = document.getElementById('runLoadingText');
+  const btn = document.getElementById('btnRun');
   resultDiv.style.display = 'block';
   msg.textContent = '';
   msg.style.color = '';
@@ -1865,65 +1792,56 @@ async function runSemiDailyMatch() {
   loadingText.style.display = 'inline';
   btn.disabled = true;
 
-  // 日志
-  appendLog('semiLog', 'semiLogBtn', '发起日内匹配：' + codeInput + (nameInput?' '+nameInput:'') + ' (' + selectedSemiMarket + '股) 长度=' + minLen + '–' + maxLen + ' 频率=' + semiFreq + (useRecency ? ' 近因=开' : '') + (semiIncludePartialWeek ? ' 未完成周=含' : '') + ' 文件=' + fileInput.files[0].name);
-  const t0semi = Date.now();
-  let semiWaitTimer = setInterval(() => {
-    appendLog('semiLog', 'semiLogBtn', '服务端处理中... (已等待 ' + ((Date.now()-t0semi)/1000).toFixed(1) + 's)');
+  appendLog('matchLog', 'matchLogBtn', '发起 XLS 匹配：' + codeInput + (nameInput?' '+nameInput:'') + ' (' + matchMarket + '股) 长度=' + minLen + '–' + maxLen + ' 频率=' + freq + (useRecency ? ' 近因=开' : '') + (includePartialWeek ? ' 未完成K=含' : '') + ' 文件=' + fileInput.files[0].name);
+  const t0 = Date.now();
+  const waitTimer = setInterval(() => {
+    appendLog('matchLog', 'matchLogBtn', '服务端处理中... (已等待 ' + ((Date.now()-t0)/1000).toFixed(1) + 's)');
   }, 5000);
 
-  // 构建 FormData
   const formData = new FormData();
   formData.append('file', fileInput.files[0]);
   formData.append('code', codeInput);
   formData.append('name', nameInput);
   formData.append('min_len', minLen.toString());
   formData.append('max_len', maxLen.toString());
-  formData.append('use_volume', useVolume.toString());
+  formData.append('use_volume', 'false');  // XLS 末根是盘中不完整量，后端恒不启用成交额加权
   formData.append('use_ma', useMa.toString());
   formData.append('use_recency', useRecency.toString());
-  formData.append('market', selectedSemiMarket);
-  formData.append('frequency', semiFreq);
-  formData.append('include_partial_week', semiIncludePartialWeek.toString());
+  formData.append('market', matchMarket);
+  formData.append('frequency', freq);
+  formData.append('include_partial_week', includePartialWeek.toString());
 
   try {
-    const r = await fetch('/api/semi_daily/run', {
-      method: 'POST',
-      body: formData
-    });
+    const r = await fetch('/api/semi_daily/run', { method: 'POST', body: formData });
     const result = await r.json();
-    clearInterval(semiWaitTimer);
-    loading.style.display = 'none';
-    loadingText.style.display = 'none';
-    btn.disabled = false;
-
     if (result.status === 'ok') {
       const matchInfo = result.match_count ? `（共 ${result.match_count} 条匹配）` : '';
       msg.textContent = result.message + matchInfo;
       msg.style.color = 'var(--foreground)';
-      appendLog('semiLog', 'semiLogBtn', '✓ 完成（耗时 ' + ((Date.now()-t0semi)/1000).toFixed(1) + 's）' + (result.message ? ' — ' + result.message : '') + matchInfo);
+      appendLog('matchLog', 'matchLogBtn', '✓ 完成（耗时 ' + ((Date.now()-t0)/1000).toFixed(1) + 's）' + (result.message ? ' — ' + result.message : '') + matchInfo);
       if (result.report_url) {
         link.href = result.report_url;
-        link.style.display = 'inline-block';
-        appendLog('semiLog', 'semiLogBtn', '报告 URL：' + result.report_url);
+        if (!(window.api && window.api.mode)) link.style.display = 'inline-block';
+        appendLog('matchLog', 'matchLogBtn', '报告 URL：' + result.report_url);
       }
       if (result.partial_week_note) {
-        appendLog('semiLog', 'semiLogBtn', 'ℹ ' + result.partial_week_note);
+        appendLog('matchLog', 'matchLogBtn', 'ℹ ' + result.partial_week_note);
         showToast(result.partial_week_note, 'info');
       }
     } else {
       msg.textContent = '✗ ' + (result.error || '运行失败');
       msg.style.color = '#ef4444';
-      appendLog('semiLog', 'semiLogBtn', '✗ 失败：' + (result.error || '运行失败'));
+      appendLog('matchLog', 'matchLogBtn', '✗ 失败：' + (result.error || '运行失败'));
     }
   } catch(e) {
-    clearInterval(semiWaitTimer);
+    msg.textContent = '✗ 请求失败：' + e.message;
+    msg.style.color = '#ef4444';
+    appendLog('matchLog', 'matchLogBtn', '✗ 请求失败：' + e.message);
+  } finally {
+    clearInterval(waitTimer);
     loading.style.display = 'none';
     loadingText.style.display = 'none';
     btn.disabled = false;
-    msg.textContent = '✗ 请求失败：' + e.message;
-    msg.style.color = '#ef4444';
-    appendLog('semiLog', 'semiLogBtn', '✗ 请求失败：' + e.message);
   }
 }
 </script>

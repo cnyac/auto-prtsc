@@ -178,6 +178,10 @@ For multi-step tasks, state a brief plan:
 A股/美股/ETF/TDX 全部管道接入。同一状态文件既存 done 集合供续跑跳过，也供 launcher 读 current/total/counts/phase 渲染前端进度。`job + target_date` 双匹配才复用 checkpoint（防止拿旧日期记录跳过当日应更新标的）。终态转存 `.prev.json` 供前端「查看上次更新结果」。数据源返回空一律记 `fail` 而非 `skip`（分不清节假日与限频，宁可重试不可静默漏标的）。
 
 ### 宽表
+⚠ **全市场长表 `A_Share_Universe.parquet` / `US_Universe.parquet` 已于 2026-09-24 删除**（652MB + 163MB，切片的整库合并副本，
+运行时与打包都不读，唯一读者是手动选池 `pool_filter.py`）。选池改为 DuckDB 直接从切片算「最新一行 + 20 日均成交额」
+（与原合并 SQL 5767/5767 只逐位相等），A 股市值/名称/ST 改走 Tushare `daily_basic` + `stock_basic`。**不要再加回整库合并步骤。**
+⚠ `pool_filter.py --market US` 会整份覆盖 `us/stock_pool_filtered.json`（手工维护的 917 只池，含 ETF/指数/外盘），**别随手跑**。
 - A 股日线：`a/A_Share_Daily_Close_Wide.parquet` — 由 `a/build.py --from-universe` 从切片重建
 - A 股周线：`a/A_Share_Weekly_Close_Wide.parquet` — `resample('W-FRI').last().ffill().fillna(0)`，
   由 `a/build.py` 的 `build_weekly_from_daily()` 产出（`--from-universe` 末尾自动跑，或单跑 `--weekly`）。
@@ -309,6 +313,8 @@ TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标
 且与同花顺的固定分区边界错开，老板对图时会发现对不上。
 
 ### 日内匹配（`a/semi_daily_match.py`）
+**前端入口已并入「形态匹配」页**（2026-09-24）：目标来源切到「上传 XLS」即走本路径，与数据库匹配共用长度/周期/通道控件；
+XLS 模式下隐藏 `W2D`/月线、数据源、盘中开关，成交额加权置灰（原独立的「日内匹配」标签页已删）。**这是用户的手工兜底，别删。**
 前端「A 股/美股」+ 「K线周期」切换 → `market`/`frequency` 参数 → `MARKET_CONFIG` 选路径。XLS 列名沿用同花顺中文（`日期/开盘/最高/最低/收盘/成交量/成交额`）。支持 `D` / `W` / `3D2D`（**不支持 `W2D`**）。
 
 已与主力匹配对齐：`use_recency`（近因加权，同一实现）、`include_partial_week`（周线与 3D2D 都默认剔除残缺末根）、`3D2D`（同一个 `resample_ohlcv_ndays`，同花顺口径）。
@@ -373,6 +379,16 @@ TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标
 3. **`#toast-container` / `#brand-sig` 永远 `position:fixed`** — 不要被批量 `position:relative` 拉进文档流
 4. **CSS `@media(...){#id{...}}` 必须加空格** — `{#` 被 Jinja 误判为注释起始符，整页 500
 5. **不要再加全屏动画背景**（2026-09-24 删除 DotField 点阵）— 用户明确嫌它占内存、没用
+
+### 页面结构（2026-09-24 精简）
+标签页：形态匹配（默认页，含「数据库 / 上传 XLS」目标来源切换）· 选股建池 · 数据管理 · 报告库。
+低频项默认折叠（`<details class="fold">`）：匹配的「高级选项」（三个加权通道、数据源）、批量导入、ETF 成分股提取、向后扩展。
+「更新通达信库」及其进度面板在数据管理页。数据状态只在数据管理页可见时轮询。
+
+### 报告内嵌的 echarts 是精简构建
+`static/lib/echarts.min.js` 被 `engine.generate_html_report` **整段内嵌进每份报告**，故做了按需构建（1000KB → 545KB，
+仅含 candlestick/line/bar + grid/title/tooltip/axisPointer/markArea/dataZoom-inside + canvas）。
+**报告新增图表类型或组件时必须按文件头说明重建**，否则对应配置静默不生效、不报错。
 
 ### 打包同步
 前端改动后端用户版目录不自动跟随。正式打包：`python build_client.py all`（详见 `docs/打包发布指南.md`）。端用户版为 TDX_ONLY 模式（`SONETTO_TDX_ONLY=1`）：A 股历史库仅走通达信，无 Tushare 全库管道；如需当前目标临时补缺，长桥三件套 + `TUSHARE_TOKEN`（降级源）放 `%APPDATA%\Sonetto\.env`，baostock 免凭证兜底。旧的单体打包流程已经退役。
