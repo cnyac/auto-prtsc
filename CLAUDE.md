@@ -249,6 +249,12 @@ N 根则完全正常。给这类新上市标的做匹配时心里要有数。
 ### 单只前置更新（匹配前自动触发）
 每次形态匹配前，默认源由 `update_single_stock` 自动检测目标股票近一年缺口 + 尾部补齐。使用 `trade_cal.py`（`exchange-calendars`）精确判断交易日。无缺口 <5ms，有缺口 +2~10s。
 
+**盘中快照（`include_intraday`）的指数路由**：`a/etf_fetchers.fetch_index_snapshot()` 腾讯优先、取不到回落东财
+`push2 ulist.np`（secid：`.CNI`→`0.`、`.CSI`→`2.`、sh/sz 先交易所再 `2.`）。腾讯只收录 16 只国证 `.CNI` 中的 6 只、
+中证 `.CSI` 与 8 只 `sh930xxx` 全无，2026-09-24 前这 25 只盘中模式一律失败。东财单位：成交量=手（与腾讯同值）、
+成交额=元→÷1000 对齐指数切片的千元。东财对连发请求会直接断连，内置重试一次。**`980111.CNI` 国证生物三家都无实时源**，
+仍会响亮报错。契约见 `tests/test_index_intraday_snapshot.py`。
+
 TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标切片尾部，仅在确有缺口时补日K到最近完整收盘日，**降级链：长桥 `ForwardAdjust` → Tushare（不复权，`fallback_fetchers.py`）→ baostock（不复权，免凭证）**。补齐数据**只在请求内存中使用**，不写 `tdx_db`、manifest 或宽表。每个源独立走同一校准闸门（`normalize_with_tdx`），取数额外包含至少 2 个 TDX 重叠日：收盘价末日偏差须 ≤0.5%；成交量个股只允许自动识别 `×1(股)` / `×100(手→股)`，指数/ETF 另放开 `×0.01(股→手，baostock 指数)`，成交额亦须对账识别倍率（Tushare=手/千元、baostock=股/元，实测校准误差 ~1e-8）；口径不明即降级下一源，全败才拒绝。兜底源不复权的原因：尾部无除权时不复权==前复权；有除权时 TDX 锚点已漂移，连续性护栏必须整体拒绝并引导全库更新。随后才允许腾讯快照拼接今天。
 
 长桥认证**以三件套为准**：`%APPDATA%\Sonetto\.env`（或项目根 `.env`）配 `LONGBRIDGE_APP_KEY/APP_SECRET/ACCESS_TOKEN`，开发者后台生成，Access Token 有效期 3 个月，过期报 401004 后去后台重置再填回。**不要配 OAuth**：本账户主体为长桥新加坡（token `ac=lb_sg`），OAuth 会话在行情后端未开通，全市场返回 500000 internal error（2026-07-12 实测，trace_id=9b9fc8ac33864be48901aa04a69f5e4e）；也不要设 `LONGBRIDGE_REGION=cn`（大陆网关同样 500000），SDK 默认端点 `openapi.longbridge.com` 即可。代码保留 OAuth-first 逻辑（`LONGBRIDGE_OAUTH_CLIENT_ID` 配置时优先），仅供长桥侧修复后启用。
@@ -262,6 +268,21 @@ TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标
 | `W` | 周K（`resample_ohlcv_weekly`） | **周线** | 唯一用周线宽表的模式 |
 | `W2D` | 周K | 日线 | 周形态去日线库里找 |
 | `3D2D` | 3日K（`resample_ohlcv_ndays(n=3)`） | 日线 | 3日形态去日线库里找 |
+| `M` | 月K（`resample_ohlcv_monthly`） | **月线** | **仅美股**（前端只在美股 tab 显示） |
+| `M2D` | 月K | 日线 | 月形态去日线库里找（同 `W2D`，前端仅美股） |
+
+⚠ **月线 `M`**（2026-09-24 加，长线用）：月线宽表 `us/US_Monthly_Close_Wide.parquet` 由 `us/build.py`
+的 `build_monthly_from_daily()` 从日线宽表取**每月最后一个交易日那一行**（标签是真实交易日，不是自然月末 ——
+周线宽表用 `resample('W-FRI')` 标自然周五，月线刻意不照抄，否则候选展示对不上 Detail）。`--from-universe` 末尾自动跑，
+或单跑 `--monthly`；`tdx_db/us` 副本同理。宽表 2010 起截断 → **只有约 200 根月K**，覆盖不到 2000/2008 两轮熊市。
+- 候选的展示K线经 `run_pattern_search(bar_period=...)` → `_aggregate_detail()` 从日线 Detail **真聚合**成月K/周K。
+  周线 `W`（主匹配与日内匹配）同样传 `bar_period="W-FRI"`：**2026-09-24 前周线报告的候选K线其实是「周五那天的日K」**，
+  开高低全错，且节假日周五直接缺根。
+- `M2D`（月K→日K）**不增加历史深度**：日线宽表同样 2010 起截断。它增加的是候选窗口数（日线步长滑窗，
+  约为 `M` 的 21 倍），比对的是「L 根月K 的形状 vs L 根日K 的形状」，与 `W2D` 同一套语义。
+  强制关闭成交额加权；类比预测层走日线宽表，horizons 仍是 5/20/60 日。
+- 类比预测层 horizons 改为 3/6/12 个月（`forecast["unit"]="个月"`，报告按 unit 显示）；60 个月会把大部分窗口挤出数据尾部。
+- 未完成月K 复用 `include_partial_week` 开关与 `drop_incomplete_last_week(period_freq="M")`（XNYS 日历判断本月是否走完）。
 
 ⚠ **`W2D` / `3D2D` 强制关闭成交额加权**（`app_base.py` 的 `_AGG_TO_DAILY_VOL_NOTE`）：目标是多日总量，池子窗口是日成交量，量纲不可比。响应字段沿用 `w2d_volume_note`（前端已接住），文案按频率区分。
 

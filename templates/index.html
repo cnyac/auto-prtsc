@@ -430,6 +430,14 @@ body>nav,body>main,body>footer{position:relative;z-index:1}
              title="3日K→日K：目标按 3 个交易日聚合成一根K线（从最新一根往前切，末根恒为完整 3 天），再拿这串形态去日线库里滑窗比对。">
         <input type="radio" name="freqToggle" id="freq3D2D" value="3D2D" onchange="onFreqToggleChange()"> 3日K→日K
       </label>
+      <label style="display:none;align-items:center;gap:6px;cursor:pointer" id="freqMLabel"
+             title="月线：目标按自然月聚合成月K，去美股月线库（2010 年起）里滑窗比对。长度单位是「月」。">
+        <input type="radio" name="freqToggle" id="freqM" value="M" onchange="onFreqToggleChange()"> 月线
+      </label>
+      <label style="display:none;align-items:center;gap:6px;cursor:pointer" id="freqM2DLabel"
+             title="月K→日K：目标按自然月聚合成月K，再拿这串形态去日线库里滑窗比对（与周K→日K同理）。长度单位是「月K根数」。">
+        <input type="radio" name="freqToggle" id="freqM2D" value="M2D" onchange="onFreqToggleChange()"> 月K→日K
+      </label>
       <label style="display:none;align-items:center;gap:6px;cursor:pointer" id="partialWeekLabel">
         <input type="checkbox" id="includePartialWeek"> <span id="partialWeekText">包含未完成周K</span>
       </label>
@@ -1131,6 +1139,13 @@ function setMatchMarket(mkt, btn) {
   document.getElementById('runResult').style.display = 'none';
   updateIntradayToggle();
   updateUsFreshnessHint();
+  // 月线仅美股有月线库：切回 A 股时隐藏并回落日线
+  document.getElementById('freqMLabel').style.display = (mkt === 'US') ? 'flex' : 'none';
+  document.getElementById('freqM2DLabel').style.display = (mkt === 'US') ? 'flex' : 'none';
+  if (mkt !== 'US' && (document.getElementById('freqM').checked || document.getElementById('freqM2D').checked)) {
+    document.getElementById('freqD').checked = true;
+    onFreqToggleChange();
+  }
 }
 
 // 端用户版：美股 tab 激活时显示本地数据截至日期（yfinance 可能因无代理连不上，
@@ -1174,12 +1189,12 @@ function onDsToggleChange() {
 function onFreqToggleChange() {
   const freq = (document.querySelector('input[name="freqToggle"]:checked') || {value:'D'}).value;
   const label = document.getElementById('partialWeekLabel');
-  const needsPartial = (freq === 'W' || freq === 'W2D' || freq === '3D2D');
+  const needsPartial = (freq === 'W' || freq === 'W2D' || freq === '3D2D' || freq === 'M' || freq === 'M2D');
   label.style.display = needsPartial ? 'flex' : 'none';
   document.getElementById('partialWeekText').textContent =
-    (freq === '3D2D') ? '包含未完成3日K' : '包含未完成周K';
+    (freq === '3D2D') ? '包含未完成3日K' : (freq === 'M' || freq === 'M2D') ? '包含未完成月K' : '包含未完成周K';
   const useVol = document.getElementById('useVolume');
-  const aggToDaily = (freq === 'W2D' || freq === '3D2D');
+  const aggToDaily = (freq === 'W2D' || freq === '3D2D' || freq === 'M2D');
   useVol.disabled = aggToDaily;
   useVol.parentElement.style.opacity = aggToDaily ? '0.4' : '';
   useVol.parentElement.style.cursor = aggToDaily ? 'not-allowed' : 'pointer';
@@ -1438,7 +1453,7 @@ async function runMatch() {
     ? (matchMarket === 'US' ? 'default' : 'tdx')
     : (document.querySelector('input[name="dsToggle"]:checked') || {value:'default'}).value;
   const includeIntraday = document.getElementById('includeIntraday').checked && matchMarket !== 'US';
-  const includePartialWeek = (freq === 'W' || freq === 'W2D' || freq === '3D2D') && document.getElementById('includePartialWeek').checked;
+  const includePartialWeek = (freq === 'W' || freq === 'W2D' || freq === '3D2D' || freq === 'M' || freq === 'M2D') && document.getElementById('includePartialWeek').checked;
   // 3D2D 走日线库，量价加权已在 onFreqToggleChange 置灰；后端亦强制关闭，此处不额外处理
   appendLog('matchLog', 'matchLogBtn', '发起匹配请求：' + selectedRunCode + ' (' + matchMarket + '股) 长度=' + minLenVal + '–' + maxLenVal + ' 频率=' + freq + ' 数据源=' + (dataSource==='tdx'?'通达信':'现有') + (includeIntraday ? ' 盘中=开' : '') + (includePartialWeek ? ' 未完成周=含' : ''));
   const t0 = Date.now();

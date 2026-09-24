@@ -74,6 +74,9 @@ def _to_tencent_sym_generic(code, kind="stock"):
     """
     if kind == "etf":
         return _to_tencent_sym(code)
+    if code.endswith(".CNI"):
+        # 国证指数在腾讯挂深市命名（sz980018），但只收录了其中一部分，缺的由东财兜底
+        return f"sz{code[:6]}"
     if code.startswith(("sh", "sz")):
         return code
     return f"sh{code}" if code.startswith(("6", "9")) else f"sz{code}"
@@ -128,6 +131,73 @@ def fetch_snapshot_tencent_raw(code, kind="stock"):
     except Exception as e:
         print(f"  [tencent_snapshot] 失败 ({code}, {kind}): {str(e)[:100]}")
         return None
+
+
+def _to_eastmoney_secids(code):
+    """指数 code → 东财 secid 候选（按优先级）。0=深市/国证 1=沪市 2=中证。
+    sh/sz 前缀的中证系列（sh930651 等）真身在中证命名空间，故交易所之后追加 2。"""
+    num = code[-6:] if code.startswith(("sh", "sz")) else code[:6]
+    if code.endswith(".CNI"):
+        return [f"0.{num}"]
+    if code.endswith(".CSI"):
+        return [f"2.{num}"]
+    return [f"{1 if code.startswith('sh') else 0}.{num}", f"2.{num}"]
+
+
+def fetch_snapshot_eastmoney_index(code):
+    """东财指数实时快照 → 与 fetch_snapshot_tencent_raw(kind="index") 同构的 dict 或 None。
+
+    用于腾讯未收录的指数：绝大部分国证 .CNI、中证 .CSI、sh930xxx。
+    单位：f5 成交量=手（与腾讯同值，不转换），f6 成交额=元 → ÷1000 对齐指数切片的千元。
+    东财对连续请求会直接断开连接，故失败重试一次。
+    """
+    import json
+    import time
+    import urllib.request
+    secids = ",".join(_to_eastmoney_secids(code))
+    url = ("https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2"
+           f"&secids={secids}&fields=f2,f5,f6,f15,f16,f17,f18,f124")
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0", "Referer": "https://quote.eastmoney.com/"})
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                data = json.loads(resp.read())
+            diff = (data.get("data") or {}).get("diff") or []
+            if not diff:
+                return None
+            r = diff[0]  # 按候选优先级取第一个存在的
+            close, prev_close = r["f2"], r["f18"]
+            # 停牌/未开盘时价格字段为 "-"
+            if not isinstance(close, (int, float)) or close == 0:
+                return None
+            ts = datetime.datetime.fromtimestamp(
+                r["f124"], datetime.timezone(datetime.timedelta(hours=8)))
+            raw_ts = ts.strftime("%Y%m%d%H%M%S")
+            num = lambda v, d: float(v) if isinstance(v, (int, float)) else d
+            return {
+                "日期": pd.to_datetime(raw_ts[:8]),
+                "date_str": raw_ts[:8],
+                "timestamp": raw_ts,
+                "开盘": num(r["f17"], close), "收盘": float(close),
+                "昨收": num(prev_close, 0),
+                "最高": num(r["f15"], close), "最低": num(r["f16"], close),
+                "成交量": num(r["f5"], 0), "成交额": num(r["f6"], 0) / 1000,
+                "symbol": code,
+            }
+        except Exception as e:
+            print(f"  [eastmoney_snapshot] 失败 ({code}, 第{attempt + 1}次): {str(e)[:100]}")
+            time.sleep(0.5)
+    return None
+
+
+def fetch_index_snapshot(code):
+    """指数盘中快照：腾讯优先，未收录（返回空）时回落东财。中证 .CSI 腾讯全无，直接走东财。"""
+    if not code.endswith(".CSI"):
+        snap = fetch_snapshot_tencent_raw(code, kind="index")
+        if snap is not None:
+            return snap
+    return fetch_snapshot_eastmoney_index(code)
 
 
 def fetch_snapshot_tencent(code):

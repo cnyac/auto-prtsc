@@ -73,6 +73,7 @@ TDX_QUANT_SUBDIRS = ["slices", "index_slices", "etf_slices",
 US_DATA_GLOBS = [
     "US_Daily_Close_Wide*.parquet",
     "US_Weekly_Close_Wide*.parquet",
+    "US_Monthly_Close_Wide*.parquet",
     "US_Daily_Close_Wide_Names.json",
     "stock_pool*.json",
     "etf_sources.json",

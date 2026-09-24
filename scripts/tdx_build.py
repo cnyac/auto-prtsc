@@ -49,7 +49,7 @@ def build_us():
         pool_path=US_POOL,
         slices_dir=os.path.join(TDX_DB, "quant_data", "us", "slices"),
         save_path=save,
-    )  # 内部会自动 build_weekly_from_daily
+    )  # 内部会自动 build_weekly_from_daily / build_monthly_from_daily
 
 
 def build_etf():

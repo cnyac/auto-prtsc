@@ -167,6 +167,7 @@ config = AppConfig(
     single_updater_func=us_single_updater,
     slice_manifest_file=os.path.join(_cfg.QUANT_DATA, "us", "slice_manifest.json"),
     weekly_parquet_file=os.path.join(_cfg.US_DATA_DIR, "US_Weekly_Close_Wide.parquet"),
+    monthly_parquet_file=os.path.join(_cfg.US_DATA_DIR, "US_Monthly_Close_Wide.parquet"),
     # 双库切换：tdx_db 美股=现有源副本（通达信美股无复权不可用，用户决定用现有源）。
     # 故 tdx 源美股数据与默认源等同；切换对美股为 no-op，但保持双库结构一致。
     alt_sources={
@@ -176,6 +177,7 @@ config = AppConfig(
             "names_file": os.path.join(_cfg.DATA_DIR, "tdx_db", "us", "US_Daily_Close_Wide_Names.json"),
             "slices_dir": os.path.join(_cfg.DATA_DIR, "tdx_db", "quant_data", "us", "slices"),
             "weekly_parquet_file": os.path.join(_cfg.DATA_DIR, "tdx_db", "us", "US_Weekly_Close_Wide.parquet"),
+            "monthly_parquet_file": os.path.join(_cfg.DATA_DIR, "tdx_db", "us", "US_Monthly_Close_Wide.parquet"),
         }
     },
 )
