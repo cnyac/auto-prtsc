@@ -172,12 +172,29 @@ def _index_ts_codes(symbol):
     return [symbol]
 
 
+_TS_RATE_LIMIT_WAIT = 61  # Tushare 限频按分钟窗口计，等满一分钟再试
+
+
+def _index_daily_call(pro, ts_code, **kwargs):
+    """pro.index_daily，撞上每分钟限频时等一个窗口重试一次。
+    2026-09-24 实测：连续 658 只指数、每只最多查两个 ts_code，会在中段连着 28 只抛限频异常，
+    原先被当成失败直接跳过（沪深300 等因此停更）。"""
+    try:
+        return pro.index_daily(ts_code=ts_code, **kwargs)
+    except Exception as e:
+        if "每分钟" not in str(e) and "最多访问" not in str(e):
+            raise
+        print(f"  Tushare 限频，等待 {_TS_RATE_LIMIT_WAIT}s 后重试 ({ts_code})")
+        time.sleep(_TS_RATE_LIMIT_WAIT)
+        return pro.index_daily(ts_code=ts_code, **kwargs)
+
+
 def _index_daily_try(pro, symbol, **kwargs):
     """按 _index_ts_codes 的顺序调 pro.index_daily，返回第一个非空结果。
     全部为空则返回 None（调用方语义不变：空 == 无数据）。"""
     df = None
     for ts_code in _index_ts_codes(symbol):
-        df = pro.index_daily(ts_code=ts_code, **kwargs)
+        df = _index_daily_call(pro, ts_code, **kwargs)
         if df is not None and not df.empty:
             return df
     return df
@@ -609,6 +626,9 @@ def _batch_write_slices(updates, slices_dir, date_col="日期"):
     return written, manifest_updates
 
 
+CATCHUP_WRITE_EVERY = 10  # catch-up 每攒多少个交易日写一次全库（见 catch_up_update 内说明）
+
+
 def catch_up_update(pool_path=None, parquet_path=None, resume=True):
     """快速追赶：用 Tushare 按日全量快照补齐缺失交易日。
 
@@ -674,16 +694,38 @@ def catch_up_update(pool_path=None, parquet_path=None, resume=True):
             start_dt = pd.Timestamp(min_latest) + pd.Timedelta(days=1)
             end_dt = pd.Timestamp(target)
             days = pd.date_range(start_dt, end_dt, freq="D")
+            # 只拉交易日：周末/节假日调 pro.daily 必然空返回，白打接口还被记成 fail
+            try:
+                from trade_cal import is_trading_day
+                days = pd.DatetimeIndex([d for d in days if is_trading_day(d, "XSHG")])
+            except Exception as e:
+                print(f"  交易日历不可用，逐自然日拉取: {str(e)[:60]}")
 
-            # 按天落盘：每拉完一天的全市场快照立即写盘，而非全部攒在内存里最后一次性写。
-            # 断点保护——中途断网/被杀时，已完成天数的数据已落盘，重跑时 _scan_min_latest_date
-            # 会正确反映"最落后股票"的新起点，不会重复丢失已写入的天数。
-            # 代价：N 天 = N 轮全库 5768 只读写（而非 1 轮），I/O 放大 N 倍。
-            # 权衡：catch-up 场景 N 通常是 1~10 天（隔几天/长假），全量重写 5768 个小 parquet
-            # 的 I/O 开销相对于断点重跑导致的静默数据丢失是可接受的代价，因此选择最简单的
-            # "每天写一次"策略，不引入攒批阈值等额外复杂度。
+            # 攒批落盘：每 CATCHUP_WRITE_EVERY 个交易日写一次全库，而不是每天写一次。
+            # 写盘成本是「全库 5768 只各读写一遍」（实测 ~87s/轮），与这一轮带几天的数据几乎无关；
+            # 2026-09-24 落后 45 个交易日时按天写要 ~65 分钟。攒在内存里的只是每天 ~5500 行。
+            # 断点语义不变：一批写完才把这批天数标 ok；中途被杀最多重拉这一批的接口，
+            # 重跑时 _scan_min_latest_date 按盘面重算起点，不会丢数据。
             stock_manifest_updates = {}
             total_written = 0
+            pending_updates, pending_days = {}, []
+
+            def _flush_pending():
+                nonlocal total_written
+                if not pending_days:
+                    return
+                written, batch_manifest_updates = _batch_write_slices(pending_updates, SLICES_DIR)
+                total_written += written
+                stock_manifest_updates.update(batch_manifest_updates)
+                # 每批写完立即同步 manifest，保证中途中断时 manifest 与切片状态一致
+                stock_lock = FileLock(os.path.join(LOCK_DIR, "slice_manifest.lock"), timeout=10)
+                _sync_manifest_dates(os.path.join(_cfg.QUANT_DATA, "slice_manifest.json"),
+                                      batch_manifest_updates, lock=stock_lock)
+                for d in pending_days:
+                    st.mark(d, "ok")
+                pending_updates.clear()
+                pending_days.clear()
+
             st.set_phase("按天补齐个股切片", total=len(days))
             for day in days:
                 day_ymd = day.strftime("%Y%m%d")
@@ -696,12 +738,12 @@ def catch_up_update(pool_path=None, parquet_path=None, resume=True):
                 else:
                     df = pro.daily(trade_date=day_ymd)
                 if df is None or df.empty:
-                    print(f"  {day_ymd}: 无数据（非交易日？）")
-                    # 空返回可能是周末/节假日，也可能是限频或行情未发布——分不清，
-                    # 用 fail 而非 skip：宁可下次多拉一次，也不能把真实缺口静默标记为"完成"
-                    st.mark(day_ymd, "fail", reason="pro.daily 当日返回空（节假日或限频，无法区分）")
+                    print(f"  {day_ymd}: 无数据（交易日却空返回：限频或行情未发布？）")
+                    # 已按交易日历过滤，这里的空返回不是节假日；记 fail，下次重跑再拉，
+                    # 不能把真实缺口静默标记为"完成"
+                    st.mark(day_ymd, "fail", reason="pro.daily 交易日返回空（限频或行情未发布）")
                     continue
-                day_updates = {}
+                day_updates = pending_updates
                 for _, r in df.iterrows():
                     code = r["ts_code"].rsplit(".", 1)[0]
                     close = float(r["close"])
@@ -723,15 +765,11 @@ def catch_up_update(pool_path=None, parquet_path=None, resume=True):
                         "换手率": float("nan"), "symbol": code,
                     })
                 print(f"  {day_ymd}: 个股 {len(df)}")
-                written, day_manifest_updates = _batch_write_slices(day_updates, SLICES_DIR)
-                total_written += written
-                stock_manifest_updates.update(day_manifest_updates)
-                # 每天写完立即同步 manifest，保证中途中断时 manifest 与切片状态一致
-                stock_lock = FileLock(os.path.join(LOCK_DIR, "slice_manifest.lock"), timeout=10)
-                _sync_manifest_dates(os.path.join(_cfg.QUANT_DATA, "slice_manifest.json"),
-                                      day_manifest_updates, lock=stock_lock)
-                st.mark(day_ymd, "ok")
-            print(f"  个股 API 完成: {len(stock_manifest_updates)} 只涉及更新, 共落盘 {total_written} 次写入 (按天), manifest 已同步")
+                pending_days.append(day_ymd)
+                if len(pending_days) >= CATCHUP_WRITE_EVERY:
+                    _flush_pending()
+            _flush_pending()
+            print(f"  个股 API 完成: {len(stock_manifest_updates)} 只涉及更新, 共落盘 {total_written} 次写入 (每 {CATCHUP_WRITE_EVERY} 个交易日一批), manifest 已同步")
         else:
             print(f"  个股已是最新 ({min_latest})，跳过")
 
@@ -742,10 +780,21 @@ def catch_up_update(pool_path=None, parquet_path=None, resume=True):
         idx_ok = idx_skip = idx_fail = 0
         index_manifest_updates = {}
         print(f"\n  指数追赶: {len(idx_files)} 只 → {target}")
+        # 名称带「(退市)」的指数（Tushare index_basic 的官方标注，2026-09 共 86 只，停更于 2010~2024）
+        # 不再有行情：每次白查 .SZ/.CSI 两次接口、再记一次 fail，既耗限频额度又淹没真失败
+        try:
+            with open(INDEX_MANIFEST_PATH, "r", encoding="utf-8") as f:
+                _idx_names = {k: str(v.get("name", "")) for k, v in json.load(f).items() if isinstance(v, dict)}
+        except Exception:
+            _idx_names = {}
         st.set_phase("按标的补齐指数切片", total=st.total + len(idx_files))
         for i, fname in enumerate(idx_files, 1):
             symbol = fname[:-8]
             if st.is_done(symbol):
+                continue
+            if "(退市)" in _idx_names.get(symbol, ""):
+                idx_skip += 1
+                st.mark(symbol, "skip", reason="已退市")
                 continue
             idx_path = os.path.join(INDEX_SLICES_DIR, fname)
             try:
