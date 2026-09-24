@@ -31,21 +31,54 @@ def build_etf_weight_map(etf_cache_dir, market):
                 wm[s['code']] = w
     return wm
 
-def build_a_share_filtered_pool(universe_path, output_path):
-    if not os.path.exists(universe_path):
-        print(f'Universe not found: {universe_path}')
-        print('Run a/build_universe.py first')
-        return
-    df = pd.read_parquet(universe_path)
-    print(f'Total stocks: {df.symbol.nunique()}, rows: {len(df)}')
-    latest = df.sort_values('日期').groupby('symbol').tail(1).copy()
-    import akshare as ak
-    spot = ak.stock_zh_a_spot_em()
-    spot['代码'] = spot['代码'].astype(str).str.zfill(6)
-    cap = {}
-    for _,r in spot.iterrows():
-        cap[r['代码']] = (r.get('总市值',0) or 0, r.get('流通市值',0) or 0, r.get('市盈率-动态',0) or 0, str(r.get('名称','')))
-    st_set = set(ak.stock_zh_a_st_em()['代码'].astype(str).str.zfill(6))
+def _latest_with_ma20(slices_dir, date_col, close_col, amount_expr, scale=1.0):
+    """每只标的的最新一行 + 近 20 行成交额均值（不足 10 行记 NaN）。
+    直接从切片算，取代原先的全市场长表 *_Universe.parquet（那张表只为这里存在）。"""
+    import duckdb
+    glob_ = os.path.join(slices_dir, '*.parquet').replace('\\', '/')
+    return duckdb.connect().execute(f"""
+        WITH t AS (
+            SELECT symbol, "{date_col}" AS "日期", CAST("{close_col}" AS DOUBLE) AS "收盘",
+                   COUNT(*) OVER w AS n, AVG({amount_expr} / {scale}) OVER w AS ma,
+                   ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY "{date_col}" DESC) AS rn
+            FROM read_parquet('{glob_}', union_by_name=true)
+            WHERE "{date_col}" IS NOT NULL
+            WINDOW w AS (PARTITION BY symbol ORDER BY "{date_col}"
+                         ROWS BETWEEN 19 PRECEDING AND CURRENT ROW)
+        )
+        SELECT symbol, "日期", "收盘", CASE WHEN n >= 10 THEN ma END AS "MA20_成交额"
+        FROM t WHERE rn = 1
+    """).df()
+
+
+def _tushare_cap_and_st():
+    """最近交易日的总市值/流通市值/PE（daily_basic，万元→元）+ 名称与 ST 标记（stock_basic）。"""
+    import datetime
+    import tushare as ts
+    from config import TUSHARE_TOKEN
+    pro = ts.pro_api(TUSHARE_TOKEN)
+    basic = pro.stock_basic(exchange='', list_status='L', fields='ts_code,name')
+    day = datetime.date.today()
+    for _ in range(15):
+        db = pro.daily_basic(trade_date=day.strftime('%Y%m%d'), fields='ts_code,total_mv,circ_mv,pe_ttm')
+        if db is not None and not db.empty:
+            break
+        day -= datetime.timedelta(days=1)
+    else:
+        raise RuntimeError('Tushare daily_basic 近 15 天均为空')
+    print(f'市值口径: Tushare daily_basic {day}')
+    df = basic.merge(db, on='ts_code', how='left')
+    df['code'] = df['ts_code'].str[:6]
+    cap = {r.code: ((r.total_mv or 0) * 1e4, (r.circ_mv or 0) * 1e4, r.pe_ttm or 0, str(r.name))
+           for r in df.fillna(0).itertuples()}
+    st_set = set(df.loc[df['name'].str.upper().str.contains('ST'), 'code'])
+    return cap, st_set
+
+
+def build_a_share_filtered_pool(slices_dir, output_path):
+    latest = _latest_with_ma20(slices_dir, '日期', '收盘', 'CAST("成交额" AS DOUBLE)', 1e8)
+    print(f'Total stocks: {len(latest)}')
+    cap, st_set = _tushare_cap_and_st()
     latest['mkt_cap'] = latest['symbol'].map(lambda x: cap.get(x,(0,0,0,''))[0])
     latest['float_cap'] = latest['symbol'].map(lambda x: cap.get(x,(0,0,0,''))[1])
     latest['pe'] = latest['symbol'].map(lambda x: cap.get(x,(0,0,0,''))[2])
@@ -75,17 +108,11 @@ def build_a_share_filtered_pool(universe_path, output_path):
         json.dump(pool,f,ensure_ascii=False,indent=2)
     print(f'Saved: {output_path}')
 
-def build_us_filtered_pool(universe_path, output_path):
-    """从 US_Universe.parquet 读取全市场数据，过滤后输出（同 A 股模式）"""
-    if not os.path.exists(universe_path):
-        print(f'Universe not found: {universe_path}')
-        print('Run us/build_universe.py first')
-        return
-    df = pd.read_parquet(universe_path)
-    print(f'Total stocks: {df.symbol.nunique()}, rows: {len(df)}')
-
+def build_us_filtered_pool(slices_dir, output_path):
+    """从美股切片算最新行与 20 日均成交额，过滤后输出（同 A 股模式）"""
     # 最新行（含 MA20_成交额、收盘价）
-    latest = df.sort_values('日期').groupby('symbol').tail(1).copy()
+    latest = _latest_with_ma20(slices_dir, 'date', 'close', 'CAST("close" * "volume" AS DOUBLE)')
+    print(f'Total stocks: {len(latest)}')
     print(f'Latest date: {latest["日期"].max()}')
 
     # 用 yfinance 批量获取当前价格和名称（比逐个 Ticker.info 快得多）
@@ -136,20 +163,11 @@ if __name__ == '__main__':
     import argparse
     p = argparse.ArgumentParser()
     p.add_argument('--market',choices=['A','US'],default='A')
-    p.add_argument('--universe')
     args = p.parse_args()
     import config as _cfg
     if args.market == 'A':
-        u = args.universe
-        if not u:
-            u = os.path.join(_cfg.QUANT_DATA, 'A_Share_Universe.parquet')
-        if not u or not os.path.exists(u):
-            print('Universe not found. Run a/build_universe.py first.')
-            sys.exit(1)
-        build_a_share_filtered_pool(u, os.path.join(_cfg.A_DATA_DIR, 'stock_pool_filtered.json'))
+        build_a_share_filtered_pool(os.path.join(_cfg.QUANT_DATA, 'slices'),
+                                    os.path.join(_cfg.A_DATA_DIR, 'stock_pool_filtered.json'))
     else:
-        u = os.path.join(_cfg.QUANT_DATA, 'us', 'US_Universe.parquet')
-        if not os.path.exists(u):
-            print('US Universe not found. Run us/build_universe.py first.')
-            sys.exit(1)
-        build_us_filtered_pool(u, os.path.join(_cfg.US_DATA_DIR, 'stock_pool_filtered.json'))
+        build_us_filtered_pool(os.path.join(_cfg.QUANT_DATA, 'us', 'slices'),
+                               os.path.join(_cfg.US_DATA_DIR, 'stock_pool_filtered.json'))

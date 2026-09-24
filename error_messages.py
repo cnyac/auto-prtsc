@@ -58,8 +58,8 @@ class ErrorMessage:
     def universe_not_found():
         return ErrorMessage.format_error(
             error_type="universe_not_found",
-            details="Universe 数据文件不存在",
-            suggestion="请先执行「全量建库」或「增量更新」生成 Universe 文件",
+            details="宽表数据文件不存在",
+            suggestion="请先执行「全量建库」或「增量更新」并重建宽表",
             estimated_time="全量建库约需15-20分钟"
         )
 

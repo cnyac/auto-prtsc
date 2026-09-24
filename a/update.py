@@ -1,6 +1,5 @@
 """日前增量更新 — 多数据源快照 → 从切片重建宽表"""
 import pandas as pd
-import duckdb
 import datetime
 import os
 import json
@@ -420,47 +419,6 @@ def _write_snapshot_to_slices(snapshot, state=None):
         print("  警告: manifest 文件锁超时，将在下次运行时重试")
 
 
-def _merge_to_universe():
-    """从所有切片合并全市场 Universe 文件"""
-    print("  合并切片到 Universe...")
-    try:
-        slices_glob = os.path.join(SLICES_DIR, "*.parquet").replace("\\", "/")
-        final_file = os.path.join(_cfg.QUANT_DATA, "A_Share_Universe.parquet")
-        con = duckdb.connect()
-        result = con.execute(f"""
-            SELECT * EXCLUDE ("成交额"),
-                CAST("成交额" AS DOUBLE) AS "成交额",
-                CAST("成交额" AS DOUBLE) / 100000000.0 AS "成交额_亿",
-                CASE WHEN COUNT(*) OVER (
-                    PARTITION BY symbol ORDER BY "日期"
-                    ROWS BETWEEN 19 PRECEDING AND CURRENT ROW
-                ) >= 10
-                THEN AVG(CAST("成交额" AS DOUBLE) / 100000000.0) OVER (
-                    PARTITION BY symbol ORDER BY "日期"
-                    ROWS BETWEEN 19 PRECEDING AND CURRENT ROW
-                ) END AS "MA20_成交额",
-                CASE WHEN COUNT(*) OVER (
-                    PARTITION BY symbol ORDER BY "日期"
-                    ROWS BETWEEN 59 PRECEDING AND CURRENT ROW
-                ) >= 30
-                THEN AVG(CAST("成交额" AS DOUBLE) / 100000000.0) OVER (
-                    PARTITION BY symbol ORDER BY "日期"
-                    ROWS BETWEEN 59 PRECEDING AND CURRENT ROW
-                ) END AS "MA60_成交额"
-            FROM read_parquet('{slices_glob}', union_by_name=true)
-            WHERE "日期" IS NOT NULL
-            ORDER BY symbol, "日期"
-        """)
-        market_df = result.df()
-        if not market_df.empty:
-            tmp = final_file + ".tmp"
-            market_df.to_parquet(tmp, engine="pyarrow")
-            os.replace(tmp, final_file)
-            print(f"  Universe 已更新: {market_df.shape}")
-    except Exception as e:
-        print(f"  Universe 合并失败: {e}")
-
-
 # ---- 指数快照更新 ----
 
 INDEX_SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "index_slices")
@@ -803,7 +761,6 @@ def daily_incremental_update(parquet_path=None, pool_path=None, resume=True):
     if snapshot:
         st.set_phase("写入个股快照切片", total=len(snapshot))
         _write_snapshot_to_slices(snapshot, state=st)
-        _merge_to_universe()
         _cross_validate(snapshot)
     else:
         print("❌ 错误：所有数据源均失败，无法更新数据", file=sys.stderr)
