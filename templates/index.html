@@ -231,16 +231,10 @@ select{
 .alert-info{border-left-color:#60a5fa}
 .alert-warning{border-left-color:#f59e0b}
 
-/* DotField 全屏点阵背景 */
-#dot-field-bg{position:fixed;inset:0;z-index:0;pointer-events:none}
-#dot-field-bg canvas{pointer-events:none}
-/* 让 nav / main / footer 浮在背景之上；注意：#toast-container / #brand-sig 保持 fixed，绝不混进这条规则（踩坑 #2） */
-body>nav,body>main,body>footer{position:relative;z-index:1}
-@media(max-width:768px){ #dot-field-bg{display:none} .overview-grid{grid-template-columns:1fr} .report-item{flex-direction:column;align-items:flex-start;gap:12px} }
+@media(max-width:768px){ .overview-grid{grid-template-columns:1fr} .report-item{flex-direction:column;align-items:flex-start;gap:12px} }
 </style>
 </head>
 <body class="pt-16 pb-12">
-<div id="dot-field-bg"></div>
 <div id="toast-container"></div>
 <div id="brand-sig">
   <span class="wordmark-cn">鉴往</span>
@@ -1932,14 +1926,6 @@ async function runSemiDailyMatch() {
     appendLog('semiLog', 'semiLogBtn', '✗ 请求失败：' + e.message);
   }
 }
-</script>
-<script src="/static/lib/dot-field.js"></script>
-<script>
-window.__dotField = new DotField(document.getElementById('dot-field-bg'), {
-  gradientFrom: 'rgba(239, 68, 68, 0.45)',
-  gradientTo:   'rgba(143, 72, 47, 0.25)',
-  glowColor:    '#120F17',
-});
 </script>
 </body>
 </html>

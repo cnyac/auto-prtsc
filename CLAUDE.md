@@ -365,15 +365,14 @@ TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标
 
 ## 9. Frontend: 鉴往 / The Mirror
 
-暗色 zinc 主题 + 红强调 + DotField 点阵背景。`templates/index.html` 单文件嵌入所有 CSS+JS+HTML。
+暗色 zinc 主题 + 红强调，纯色背景。`templates/index.html` 单文件嵌入所有 CSS+JS+HTML。
 
 ### 护栏（违反必出 bug）
 1. **绝不引入 Tailwind `forms` 插件** — `!important` 白底覆盖暗色主题自绘控件
 2. **绝不用纯绿色** — 色盲禁区；涨跌=红/蓝，成功状态用白 `var(--foreground)`
 3. **`#toast-container` / `#brand-sig` 永远 `position:fixed`** — 不要被批量 `position:relative` 拉进文档流
 4. **CSS `@media(...){#id{...}}` 必须加空格** — `{#` 被 Jinja 误判为注释起始符，整页 500
-5. **DotField 静止即停绘**（2026-09-24 起）— 鼠标静止且点阵回位即停 RAF，页面隐藏也停；**别改回常驻 60fps**。
-   后台/无头浏览器里 RAF 不触发，验证时手动调 `window.__dotField._tick()` 驱动，看 `running`/`frameCount`
+5. **不要再加全屏动画背景**（2026-09-24 删除 DotField 点阵）— 用户明确嫌它占内存、没用
 
 ### 打包同步
 前端改动后端用户版目录不自动跟随。正式打包：`python build_client.py all`（详见 `docs/打包发布指南.md`）。端用户版为 TDX_ONLY 模式（`SONETTO_TDX_ONLY=1`）：A 股历史库仅走通达信，无 Tushare 全库管道；如需当前目标临时补缺，长桥三件套 + `TUSHARE_TOKEN`（降级源）放 `%APPDATA%\Sonetto\.env`，baostock 免凭证兜底。旧的单体打包流程已经退役。
