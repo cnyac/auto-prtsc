@@ -795,11 +795,18 @@ def generate_html_report(matches, target_info, target_code, target_name, output_
     file_name = build_report_filename(today_str, target_code, target_name, frequency)
     file_path = os.path.join(output_dir, file_name)
 
+    # K 线值只保留 4 位小数（显示用，价格/均线/量都用不到更多位），JSON 用紧凑分隔符：
+    # 报告数据体积约 -22%。预测层的 p 值等统计量不在此列，保持原精度。
+    def _round_bars(ohlcv):
+        return {d: {k: (None if v is None else round(float(v), 4)) for k, v in bar.items()}
+                for d, bar in ohlcv.items()}
+    target_out = dict(target_info, ohlcv=_round_bars(target_info.get('ohlcv', {})))
+    matches_out = [dict(m, ohlcv=_round_bars(m.get('ohlcv', {}))) for m in matches]
     data_json = json.dumps({
-        'target': target_info,
-        'matches': matches,
+        'target': target_out,
+        'matches': matches_out,
         'forecast': forecast
-    }, ensure_ascii=False, cls=NpEncoder)
+    }, ensure_ascii=False, cls=NpEncoder, separators=(',', ':'))
 
     # ECharts 离线内嵌：客户机器若无 CDN 网络访问时仍能渲染 K 线。
     # 找 INSTALL_DIR/static/lib/echarts.min.js（dev=项目根；封装=python-backend/）
