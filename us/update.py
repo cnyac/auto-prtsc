@@ -671,9 +671,10 @@ def update_single_stock_us(ticker):
     logger.info("[update_single_us] 拉取 %s %s ~ %s...", ticker, start_str, target_date)
     new_df = _fetch_us_range(ticker, start_str, target_date)
     if new_df is None or new_df.empty:
-        # 可能是节假日导致该区间无交易日，非错误
-        logger.info("[update_single_us] %s 该区间无数据（节假日？），跳过", ticker)
-        return True
+        # 区间终点是最近完整交易日，区间里必有交易日 —— 空返回是退市/改代码/数据源故障，不是节假日
+        logger.warning("[update_single_us] %s %s~%s 取不到数据（退市/改代码/数据源故障？）",
+                       ticker, start_str, target_date)
+        return False
 
     try:
         _write_us_slice(slice_path, existing, new_df)

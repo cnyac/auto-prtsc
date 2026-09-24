@@ -60,7 +60,7 @@ ROOT_PY_INCLUDE = {
     "trade_cal.py", "update_state.py",
 }
 A_PY_INCLUDE = {
-    "app.py", "build.py", "etf_build.py", "etf_fetchers.py",
+    "app.py", "build.py", "etf_fetchers.py",
     "semi_daily_match.py", "update.py",
 }
 US_PY_INCLUDE = {"app.py", "build.py", "update.py"}

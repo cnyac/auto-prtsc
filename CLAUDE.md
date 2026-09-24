@@ -118,7 +118,6 @@ For multi-step tasks, state a brief plan:
 
 ### ETF 更新（独立管道，为 `D:\git\etf_cc` 供数据）
 - `python a/etf_update.py` — 日常增量（39 只，池配置在 `etf_cc/config/pool_a.yaml`）
-- `python a/etf_build.py` — 重建 ETF 宽表
 - 数据目录 `quant_data/etf_slices/`，**不要混入** `slices/` 或 `index_slices/`
 - 不要把 ETF 加进 `stock_pool_filtered.json` 或 `A_Share_Daily_Close_Wide.parquet`
 
@@ -268,6 +267,8 @@ N 根则完全正常。给这类新上市标的做匹配时心里要有数。
 契约钉在 `tests/test_us_sina_symbols.py`。
 
 ### 单只前置更新（匹配前自动触发）
+⚠ **取不到最新日线不再阻断匹配**（2026-09-24）：单只补齐的拉取区间终点是最近完整交易日、必含交易日，空返回一律 `return False`（此前当"节假日"返回成功，停更标的会静默用旧数据出报告）；`app_base` 拿到 False/异常后用本地数据继续，响应带 `target_data_warning`「…本次使用本地数据（截至 YYYY-MM-DD）」，前端 toast + 日志。原先只有「客户版 + 美股」降级、其余 500/503 阻断。
+
 每次形态匹配前，默认源由 `update_single_stock` 自动检测目标股票近一年缺口 + 尾部补齐。使用 `trade_cal.py`（`exchange-calendars`）精确判断交易日。无缺口 <5ms，有缺口 +2~10s。
 
 **盘中快照（`include_intraday`）的指数路由**：`a/etf_fetchers.fetch_index_snapshot()` 腾讯优先、取不到回落东财

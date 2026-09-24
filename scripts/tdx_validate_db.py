@@ -42,7 +42,6 @@ def cmp_wide(label, old_p, new_p):
 hr('1. 宽表列覆盖 + Close 对账')
 cmp_wide('A日线', 'a/A_Share_Daily_Close_Wide.parquet', 'tdx_db/a/A_Share_Daily_Close_Wide.parquet')
 cmp_wide('US日线', 'us/US_Daily_Close_Wide.parquet', 'tdx_db/us/US_Daily_Close_Wide.parquet')
-cmp_wide('A_ETF', 'a/A_Share_ETF_Daily_Close_Wide.parquet', 'tdx_db/a/A_Share_ETF_Daily_Close_Wide.parquet')
 
 hr('2. 切片计数')
 for label, old_d, new_d in [

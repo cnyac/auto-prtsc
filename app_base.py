@@ -635,32 +635,17 @@ def create_app(config):
 
         # 单只前置更新(§9)仅对默认源(现有库,Tushare/yfinance 管道)启用；
         # 通达信库为快照(建库日为准)，且不应用现有管道写入 tdx_db。
-        us_data_warning = None
+        # 取不到最新日线（停牌/退市/改代码/数据源故障）不阻断匹配：用本地数据继续，并如实告警
+        # 截至哪天 —— 2026-09-24 前单只补齐把「拉不到」当成功返回，停更标的会静默用旧数据出报告。
+        target_data_warning = None
         if config.single_updater_func is not None and src["is_default"]:
             try:
                 ok = config.single_updater_func(target_code)
+                reason = "可能停牌、退市、改代码或数据源故障"
             except Exception as e:
-                # 端用户版美股：yfinance 连接失败（常见于无代理环境）不应阻断匹配，
-                # 降级为警告并继续用本地库数据。非 TDX_ONLY 保持现状（500 阻断）。
-                if _cfg.TDX_ONLY and config.market == "US":
-                    ok = None  # 触发下方"用本地数据继续"分支
-                    us_data_warning = f"美股数据源连接失败，使用本地数据：{str(e)[:150]}"
-                else:
-                    return jsonify({
-                        "status": "error",
-                        "message": f"单只更新异常：{str(e)[:200]}",
-                        "hint": "请检查网络或 .env 中的 TUSHARE_TOKEN，然后重试"
-                    }), 500
-            else:
-                if not ok:
-                    if _cfg.TDX_ONLY and config.market == "US":
-                        us_data_warning = "美股数据源连接失败，使用本地数据"
-                    else:
-                        return jsonify({
-                            "status": "error",
-                            "message": f"单只更新失败：所有数据源均无法获取 {target_code} 的最新日线",
-                            "hint": "请检查网络或 .env 中的 TUSHARE_TOKEN，然后重试"
-                        }), 503
+                ok, reason = False, f"数据源异常：{str(e)[:150]}"
+            if not ok:
+                target_data_warning = f"未能获取 {target_code} 的最新日线（{reason}），本次使用本地数据"
 
         detail_by_code, name_map, volume_matrix = _load_cache(
             src["detail"], src["names"], src["volume"])
@@ -695,8 +680,8 @@ def create_app(config):
                 # 新鲜度硬门槛会决定是否阻断，开发态则保留旧行为并响亮告警。
                 target_gap_warning = f"临时补缺失败（长桥/Tushare/聚美/baostock）：{str(e)[:240]}"
 
-        if us_data_warning and target_dates:
-            us_data_warning += f"（截至 {target_dates[-1]}）"
+        if target_data_warning and target_dates:
+            target_data_warning += f"（截至 {target_dates[-1]}）"
 
         # TDX 源新鲜度提示（非盘中场景）：末根落后「上一完整交易日」超过 1 个交易日则告警，
         # 不阻断匹配——TDX 库无单只前置更新兜底，新鲜度由每日增量+盘中护栏负责。
@@ -885,8 +870,8 @@ def create_app(config):
             response["staleness_warning"] = staleness_warning
         if target_gap_warning:
             response["target_gap_warning"] = target_gap_warning
-        if us_data_warning:
-            response["us_data_warning"] = us_data_warning
+        if target_data_warning:
+            response["target_data_warning"] = target_data_warning
         if weekly_source_warning:
             response["weekly_source_warning"] = weekly_source_warning
         if partial_week_note:
