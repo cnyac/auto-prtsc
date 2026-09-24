@@ -689,9 +689,6 @@ body>nav,body>main,body>footer{position:relative;z-index:1}
 <script>
 window.SONETTO_TDX_ONLY = {{ 'true' if tdx_only else 'false' }};
 
-// ========== 前端心跳 (页面关闭时自动停止服务器) ==========
-setInterval(() => { fetch('/api/ping').catch(() => {}); }, 3000);
-
 // ========== Tab 切换 ==========
 function switchTab(name) {
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
@@ -787,7 +784,8 @@ async function autoStart() {
   }, 3000);
 }
 autoStart();
-setInterval(refreshEngineStatus, 5000);
+// 页面在后台时不轮询（切回前台最多 5 秒内刷新）
+setInterval(() => { if (!document.hidden) refreshEngineStatus(); }, 5000);
 
 // ========== 选股建池 ==========
 let poolMarket = 'A';
@@ -1752,7 +1750,7 @@ async function stopCrawl() {
 
 refreshDataStatus();
 refreshProgress();
-setInterval(() => { if (!crawlRunning) refreshDataStatus(); }, 10000);
+setInterval(() => { if (!crawlRunning && !document.hidden) refreshDataStatus(); }, 10000);
 
 // ========== 报告库 ==========
 let reportMarket = 'A';

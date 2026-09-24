@@ -1,5 +1,7 @@
 // DotField — 从 react-bits (David Haz, MIT) 移植成原生 JS
 // 用法: new DotField(containerEl, { dotRadius: 1.5, gradientFrom: '#EF4444', ... })
+// 省电：鼠标静止且点阵回位后停掉 RAF（原版 60fps 全屏重绘永不停），页面隐藏时也停；
+// 只有开了 waveAmplitude / sparkle 这类自走动画时才持续绘制。
 (function (global) {
   const TWO_PI = Math.PI * 2;
 
@@ -28,14 +30,26 @@
       this.engagement = 0;
       this.frameCount = 0;
       this.rafId = null;
+      this.running = false;
       this.resizeTimer = null;
       this.glowId = 'dot-field-glow-' + Math.random().toString(36).slice(2, 9);
 
       this._mount();
       this._bind();
       this._resize();
+    }
+
+    _start() {
+      if (this.running || document.hidden) return;
+      this.running = true;
       this.rafId = requestAnimationFrame(this._tick.bind(this));
       this.speedInterval = setInterval(this._updateMouseSpeed.bind(this), 20);
+    }
+
+    _stop() {
+      this.running = false;
+      cancelAnimationFrame(this.rafId);
+      clearInterval(this.speedInterval);
     }
 
     _mount() {
@@ -81,7 +95,8 @@
       this.svg = svg;
       this.glowEl = circle;
       this.ctx = this.canvas.getContext('2d', { alpha: true });
-      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // 1× 即可：点半径 0.75px，高分屏 2× 只是让整屏画布的像素量翻 4 倍
+      this.dpr = 1;
     }
 
     _bind() {
@@ -93,9 +108,12 @@
         const r = this.container.getBoundingClientRect();
         this.mouse.x = e.clientX - r.left;
         this.mouse.y = e.clientY - r.top;
+        this._start();
       };
+      this._onVisibility = () => { if (document.hidden) this._stop(); else this._start(); };
       window.addEventListener('resize', this._onResize);
       window.addEventListener('mousemove', this._onMouseMove, { passive: true });
+      document.addEventListener('visibilitychange', this._onVisibility);
     }
 
     _resize() {
@@ -112,6 +130,7 @@
         offsetY: rect.top + window.scrollY,
       };
       this._buildDots(w, h);
+      this._start();  // 至少画一帧；点阵本就在锚点，下一帧即判定静止并停下
     }
 
     _buildDots(w, h) {
@@ -170,6 +189,7 @@
       const rad = p.dotRadius / 2;
       const isBulge = p.bulgeOnly;
 
+      let moving = false;
       ctx.beginPath();
       for (let i = 0; i < len; i++) {
         const d = dots[i];
@@ -202,6 +222,7 @@
           d.sy += (d.y - d.sy) * 0.1;
         }
 
+        if (!moving && Math.abs(d.sx - d.ax) + Math.abs(d.sy - d.ay) > 0.01) moving = true;
         let drawX = d.sx, drawY = d.sy;
         if (p.waveAmplitude > 0) {
           drawY += Math.sin(d.ax * 0.03 + t) * p.waveAmplitude;
@@ -223,14 +244,22 @@
         }
       }
       ctx.fill();
+
+      const selfAnimated = p.waveAmplitude > 0 || p.sparkle;
+      if (!selfAnimated && !moving && eng === 0 && m.speed === 0 && this.glowOpacity < 0.001) {
+        this.glowOpacity = 0;
+        this.glowEl.style.opacity = 0;
+        this._stop();
+        return;
+      }
       this.rafId = requestAnimationFrame(this._tick.bind(this));
     }
 
     destroy() {
-      cancelAnimationFrame(this.rafId);
-      clearInterval(this.speedInterval);
+      this._stop();
       window.removeEventListener('resize', this._onResize);
       window.removeEventListener('mousemove', this._onMouseMove);
+      document.removeEventListener('visibilitychange', this._onVisibility);
       this.canvas.remove();
       this.svg.remove();
     }
