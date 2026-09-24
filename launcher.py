@@ -115,17 +115,12 @@ def _proxy_request(market, subpath, method='GET', data=None, query_string=b''):
         return jsonify({"error": f"{info['label']} 连接失败"}), 502
 
 # ========== 数据管理 (爬虫控制) ==========
-DATA_SCRIPTS = {
-    "A": os.path.join(BASE_DIR, "a", "build_universe.py"),
-    "US": os.path.join(BASE_DIR, "us", "build_universe.py"),
-}
 UPDATE_SCRIPTS = {
     "A": os.path.join(BASE_DIR, "a", "update.py"),
     "US": os.path.join(BASE_DIR, "us", "update.py"),
     "ETF": os.path.join(BASE_DIR, "a", "etf_update.py"),
 }
-# market -> update_state job 名（约定见 update_state.py / CLAUDE.md）；extend(build_universe.py)
-# 不接入 checkpoint，故不在此表中，_parse_crawl_progress 对它永远回落正则解析
+# market -> update_state job 名（约定见 update_state.py / CLAUDE.md）
 UPDATE_JOB_NAMES = {"A": "a_catchup", "US": "us_daily", "ETF": "a_etf"}
 _crawl_proc = None
 _crawl_start_time = 0
@@ -378,7 +373,7 @@ def _parse_crawl_progress(prev=False):
     """优先用 update_state（结构化 checkpoint）读取当前/上一次 crawl job 的进度；
     job 未知或状态文件不存在/损坏时，回落到旧的日志正则解析（`_parse_crawl_progress_legacy`，
     仅在 prev=False 时可用——正则路径没有独立的"上一次"概念）。
-    a/build_universe.py 等未接入 checkpoint 的全量爬取路径，job 恒为 None，永远走正则。"""
+    未接入 checkpoint 的路径（job 为 None）永远走正则。"""
     job = _crawl_job
     if job:
         state_result = _progress_from_state(job, prev=prev)
@@ -411,36 +406,11 @@ def _parse_crawl_progress_legacy():
         result["phase_label"] = "正在启动..."
     phase_map = {
         "正在启动": ("starting", "正在启动..."),
-        "正在拉取全市场基础快照": ("snapshot", "正在拉取股票快照..."),
-        "正在校验本地切片": ("validating", "正在校验已有切片..."),
-        "向后扩展模式": ("extending", "正在向后扩展数据..."),
-        "日前更新模式": ("updating", "正在更新缺口数据..."),
-        "正在从 universe 切片提取增量数据": ("updating", "正在从切片提取增量..."),
-        "切片未覆盖": ("updating", "正在从网络拉取缺失数据..."),
-        "从 akshare 拉取": ("updating", "正在从网络拉取缺失数据..."),
-        # New update.py / multi-source update keywords
-        "快照更新切片": ("updating", "正在多数据源快照更新..."),
-        "尝试 akshare": ("updating", "正在获取行情快照..."),
-        "尝试 efinance": ("updating", "正在获取行情快照..."),
-        "尝试 baostock": ("updating", "正在逐股查询数据..."),
-        "baostock: 查询": ("updating", "正在逐股查询数据..."),
         "快照写入": ("updating", "正在写入切片数据..."),
         "从切片重建宽表": ("merging", "正在重建宽表..."),
         "宽表已保存": ("done", "宽表已重建"),
-        "增量更新完成": ("done", "增量更新完成"),
-        "宽表已更新": ("done", "宽表已更新"),
-        "全量建库完成": ("done", "全量建库完成"),
-        "Update complete": ("done", "更新完成"),
-        "Rebuilding wide table": ("merging", "正在重建宽表..."),
-        "Batch downloading": ("updating", "正在批量下载美股数据..."),
         "已手动停止": ("stopped", "已手动停止"),
         "⏱️ 超时终止": ("timeout", "运行超时"),
-        "目标范围已全部覆盖": ("done", "全部覆盖完成"),
-        "所有股票已覆盖目标日期": ("done", "全部覆盖完成"),
-        "所有股票已是最新": ("done", "已是最新"),
-        "所有切片已就绪": ("done", "数据已就绪"),
-        "数据已是最新": ("done", "数据已是最新"),
-        "❌ 错误：所有数据源均失败": ("failed", "数据源全部失败"),
     }
     # 只匹配带 desc 前缀的 tqdm（来自 _crawl_batch），忽略 akshare 内部噪声
     crawl_tqdm_re = re.compile(r'(?:Extending|Updating|Fetching):\s*\d+%\|.*?\|\s*(\d+)/(\d+)\s')
@@ -603,26 +573,6 @@ def api_data_status():
 def api_data_progress():
     prev = request.args.get("prev") == "1"
     return jsonify(_parse_crawl_progress(prev=prev))
-
-@app.route("/api/data/extend", methods=["POST"])
-def api_data_extend():
-    global _crawl_proc
-    if _cfg.READONLY:
-        return jsonify({"error": "客户版数据为静态快照，不支持在线扩展"}), 403
-    data = request.get_json() or {}
-    extend_to = data.get("extend_to", "").strip()
-    import re
-    if not re.match(r"^\d{8}$", extend_to):
-        return jsonify({"error": "日期格式错误，请输入 YYYYMMDD"}), 400
-    with _crawl_lock:
-        if _crawl_proc and _crawl_proc.poll() is None:
-            return jsonify({"error": "已有爬虫在运行"}), 409
-    market = data.get("market", "A")
-    if market not in DATA_SCRIPTS:
-        return jsonify({"error": f"不支持的市场: {market}"}), 400
-    script = DATA_SCRIPTS[market]
-    _start_crawl(["--extend-to", extend_to], f"启动 {market} 向后扩展 → {extend_to}", script_path=script)
-    return jsonify({"status": "started", "message": f"已开始 {market} 向后扩展到 {extend_to}"})
 
 @app.route("/api/data/update", methods=["POST"])
 def api_data_update():

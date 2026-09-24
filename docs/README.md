@@ -38,14 +38,9 @@ powershell -ExecutionPolicy Bypass -File scripts\clean_workspace.ps1 -IncludeBui
 # 1. 配置凭证
 cp .env.example .env   # 默认源填 TUSHARE_TOKEN；TDX 单标的补缺填长桥三件套
 
-# 2. A 股全量建库
-python a/build_universe.py
-python pool_filter.py --market A
+# 2. 数据：解压数据包或拷贝已有的 quant_data/（本仓库不提供从零建库脚本）
+#    之后重建宽表：
 python a/build.py --from-universe
-
-# 3. 美股（可选）
-python us/build_universe.py
-python pool_filter.py --market US
 python us/build.py --from-universe
 ```
 
@@ -53,7 +48,7 @@ python us/build.py --from-universe
 
 ```bash
 python launcher.py                          # 启动服务
-python a/update.py --catch-up               # 补齐缺失交易日（推荐）
+python a/update.py                          # A 股：按日全市场快照补齐到最近完整交易日
 python us/update.py                         # 美股日常增量（按需）
 ```
 

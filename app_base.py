@@ -27,7 +27,7 @@ import config as _cfg
 class AppConfig:
     def __init__(self, *, market, port, parquet_file, detail_file, names_file,
                  pool_file, etf_sources_file, report_dir, slices_dir,
-                 normalize_code, search_all_stocks, builder_func, updater_func,
+                 normalize_code, search_all_stocks,
                  volume_file=None, single_updater_func=None, slice_manifest_file=None,
                  weekly_parquet_file=None, monthly_parquet_file=None, alt_sources=None):
         self.market = market
@@ -41,8 +41,6 @@ class AppConfig:
         self.slices_dir = slices_dir
         self.normalize_code = normalize_code
         self.search_all_stocks = search_all_stocks
-        self.builder_func = builder_func
-        self.updater_func = updater_func
         self.volume_file = volume_file
         self.single_updater_func = single_updater_func
         self.slice_manifest_file = slice_manifest_file
@@ -60,26 +58,6 @@ def create_app(config):
     _pool_lock = threading.Lock()
     _etf_sources_lock = threading.Lock()
     _all_stocks_cache = {"data": None, "lock": threading.Lock()}
-
-    # 进程内任务锁：防止 /api/update、/api/build 连点并行踩踏
-    _job_lock = threading.Lock()
-    _job_state = {"running": False, "job": None, "started_at": None}
-
-    def _try_start_job(job_name):
-        """尝试占用任务锁；成功返回 True，已有任务在跑返回 False。"""
-        with _job_lock:
-            if _job_state["running"]:
-                return False
-            _job_state["running"] = True
-            _job_state["job"] = job_name
-            _job_state["started_at"] = pd.Timestamp.now().isoformat()
-            return True
-
-    def _finish_job():
-        with _job_lock:
-            _job_state["running"] = False
-            _job_state["job"] = None
-            _job_state["started_at"] = None
 
     # 使用LRU缓存限制内存占用
     _detail_cache = LRUCache(maxsize=2)  # 缓存2个detail_by_code（双库切换免重载）
@@ -557,58 +535,6 @@ def create_app(config):
         sorted_results = sorted(results.values(),
                                key=lambda x: (0 if x["code"].startswith(q) else 1, x["code"]))
         return jsonify(sorted_results[:20])
-
-    @app.route("/api/update", methods=["POST"])
-    def api_update():
-        if not _try_start_job("update"):
-            return jsonify({"status": "error", "message": "任务进行中，请等待当前任务完成后再试",
-                            "job": _job_state["job"]}), 409
-
-        def task():
-            try:
-                config.updater_func(config.parquet_file)
-                _invalidate_cache()
-            finally:
-                _finish_job()
-        thread = threading.Thread(target=task, daemon=True)
-        thread.start()
-        return jsonify({
-            "status": "started",
-            "message": "数据更新已启动",
-            "estimated_time": "3-5分钟",
-            "estimated_time_seconds": 300,
-            "tips": "更新期间可以继续使用其他功能"
-        })
-
-    @app.route("/api/build", methods=["POST"])
-    def api_build():
-        if not _try_start_job("build"):
-            return jsonify({"status": "error", "message": "任务进行中，请等待当前任务完成后再试",
-                            "job": _job_state["job"]}), 409
-
-        def task():
-            try:
-                config.builder_func(config.parquet_file)
-                _invalidate_cache()
-            finally:
-                _finish_job()
-        thread = threading.Thread(target=task, daemon=True)
-        thread.start()
-        return jsonify({
-            "status": "started",
-            "message": "全量建库已启动",
-            "estimated_time": "15-20分钟",
-            "estimated_time_seconds": 1200,
-            "tips": "建库期间可以关闭浏览器，稍后回来查看结果"
-        })
-
-    @app.route("/api/job_status")
-    def api_job_status():
-        return jsonify({
-            "running": _job_state["running"],
-            "job": _job_state["job"],
-            "started_at": _job_state["started_at"],
-        })
 
     @app.route("/api/cache/clear", methods=["POST"])
     def api_cache_clear():

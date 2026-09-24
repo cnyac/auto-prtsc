@@ -1,4 +1,4 @@
-"""美股增量更新 — 双数据源 (yfinance / xfinlink) + 容错加固"""
+"""美股增量更新 — yfinance 主源 + akshare(新浪) 兜底 + 容错加固"""
 import pandas as pd
 import datetime
 import json
@@ -24,11 +24,7 @@ MANIFEST_PATH = os.path.join(_cfg.QUANT_DATA, "us", "slice_manifest.json")
 POOL_FILE = os.path.join(_cfg.US_DATA_DIR, "stock_pool_filtered.json")
 WIDE_PATH = os.path.join(_cfg.US_DATA_DIR, "US_Daily_Close_Wide.parquet")
 
-# ---- 数据源配置 ----
-DATA_SOURCE = os.environ.get("US_DATA_SOURCE", "yfinance")
-from config import TUSHARE_TOKEN, XFINLINK_API_KEY
 MAX_RETRIES = 3
-XFL_BATCH_SIZE = 50
 
 
 def _normalize_date(df):
@@ -74,80 +70,6 @@ def _download_via_yfinance(tickers, period="5d", start=None):
     return None
 
 
-def _download_via_xfinlink(tickers):
-    """xfinlink 批量下载，自动分批（每批 ≤50 只）"""
-    try:
-        import xfinlink as xfl
-    except ImportError:
-        logger.error("xfinlink 未安装，请运行: pip install xfinlink")
-        return None
-
-    xfl.set_api_key(XFINLINK_API_KEY)
-
-    end_date = datetime.date.today()
-    start_date = end_date - datetime.timedelta(days=7)
-
-    all_frames = []
-    total_batches = (len(tickers) + XFL_BATCH_SIZE - 1) // XFL_BATCH_SIZE
-
-    for i in range(0, len(tickers), XFL_BATCH_SIZE):
-        batch = tickers[i:i + XFL_BATCH_SIZE]
-        batch_num = i // XFL_BATCH_SIZE + 1
-        for attempt in range(MAX_RETRIES):
-            try:
-                logger.info("xfinlink [%d/%d] %d 只", batch_num, total_batches, len(batch))
-                df = xfl.prices(batch, start=start_date.isoformat(),
-                               end=end_date.isoformat(),
-                               fields=["open", "high", "low", "close", "volume"])
-                if not df.empty:
-                    all_frames.append(df)
-                    break
-                logger.warning("xfinlink 返回空数据 (尝试 %d/%d)", attempt + 1, MAX_RETRIES)
-            except Exception as e:
-                err = str(e)[:100]
-                if "429" in err or "Rate limit" in err:
-                    wait = 30
-                else:
-                    wait = 2 ** attempt + 2
-                if attempt < MAX_RETRIES - 1:
-                    logger.warning("xfinlink 失败 (尝试 %d/%d): %s，%ds 后重试", attempt + 1, MAX_RETRIES, err, wait)
-                time.sleep(wait)
-
-        if batch_num % 5 == 0 and batch_num < total_batches:
-            time.sleep(0.5)
-
-    if not all_frames:
-        logger.error("xfinlink 全部批次失败")
-        return None
-
-    combined = pd.concat(all_frames, ignore_index=True)
-    logger.info("xfinlink 下载完成: %d 只, %d 行", combined["ticker"].nunique(), len(combined))
-    return combined
-
-
-def _download_via_tushare(tickers):
-    """Tushare Pro 美股日线快照 — 一次获取当日全市场美股，按 ticker 过滤"""
-    import tushare as ts
-    today_ymd = datetime.datetime.now().strftime("%Y%m%d")
-    try:
-        pro = ts.pro_api(TUSHARE_TOKEN)
-        df = pro.us_daily(trade_date=today_ymd)
-        if df is None or df.empty:
-            logger.warning("Tushare 美股返回空数据")
-            return None
-        df = df[df["ts_code"].isin(tickers)].copy()
-        if df.empty:
-            logger.warning("Tushare 美股过滤后无匹配 (pool 内 %d 只未命中)", len(tickers))
-            return None
-        df = df.rename(columns={"ts_code": "ticker", "trade_date": "date", "vol": "volume"})
-        df["date"] = pd.to_datetime(df["date"], format="%Y%m%d")
-        logger.info("Tushare 美股下载: %d/%d 只", df["ticker"].nunique(), len(tickers))
-        return df[["ticker", "date", "open", "high", "low", "close", "volume"]]
-    except Exception as e:
-        logger.warning("Tushare 美股失败: %s", str(e)[:100])
-        return None
-
-
 # yfinance 的 `^` 前缀指数代码 → 新浪美股代码。新浪不认 `^GSPC` 这种写法
 # （`ak.stock_us_daily(symbol="^GSPC")` 直接 IndexError: list index out of range），
 # 不映射的话 akshare 兜底对这批标的**恒等于不存在**，等于只剩 yfinance 单源：
@@ -177,7 +99,8 @@ def _download_via_akshare(tickers):
     2026-07-01 性能优化：原为串行 for 循环，单只 stock_us_daily 内部含 2 次
     HTTP（原始行情 + 复权因子）+ JS 引擎(py_mini_racer)重算复权，纯 I/O bound，
     45 只累计 ~236s。改线程池并发（每次调用各自创建 MiniRacer 实例，互不共享，
-    线程安全）。max_workers=8 留够余量，避免对 Sina 接口打太猛。
+    线程安全）。并发上限 3：每个线程各起一个 V8 实例，2026-08-14 实测 8 线程在 34 只时
+    `malloc failed. Aborting` 整进程崩溃，且崩在重建宽表之前（主批次写好的切片白写）。
     """
     try:
         import akshare as ak
@@ -203,7 +126,7 @@ def _download_via_akshare(tickers):
         })
 
     all_frames = []
-    with ThreadPoolExecutor(max_workers=8) as pool:
+    with ThreadPoolExecutor(max_workers=3) as pool:
         futures = {pool.submit(_fetch_one, tkr): tkr for tkr in tickers}
         for fut in as_completed(futures):
             try:
@@ -404,57 +327,6 @@ def _merge_to_slices(data, pool_codes, clean_codes, max_date=None, state=None, s
             logger.warning("manifest 保存失败: %s", str(e)[:80])
 
 
-def _cross_validate_us(clean_codes, primary_data, sample_n=5):
-    """P2: 美股交叉验证 — 用备用源抽样对比收盘价"""
-    import random
-    if len(clean_codes) <= sample_n:
-        candidates = clean_codes
-    else:
-        candidates = random.sample(clean_codes, sample_n)
-
-    # 从 primary_data 提取抽样 close
-    primary_close = {}
-    for tkr in candidates:
-        if "ticker" in primary_data.columns:
-            sd = primary_data[primary_data["ticker"] == tkr]
-        else:
-            if tkr not in getattr(primary_data, "columns", pd.Index([])).get_level_values(0):
-                continue
-            sd = primary_data[tkr].reset_index()
-        if sd.empty:
-            continue
-        close_col = "close" if "close" in sd.columns else [c for c in sd.columns if c.lower() == "close"]
-        if close_col:
-            primary_close[tkr] = float(sd[close_col[0] if isinstance(close_col, list) else "close"].iloc[-1])
-
-    if len(primary_close) < 2:
-        return
-
-    # 用 xfinlink 验证
-    try:
-        import xfinlink as xfl
-        xfl.set_api_key(XFINLINK_API_KEY)
-        end_date = datetime.date.today()
-        start_date = end_date - datetime.timedelta(days=7)
-        df = xfl.prices(list(primary_close.keys()), start=start_date.isoformat(),
-                       end=end_date.isoformat(),
-                       fields=["close"])
-        if not df.empty:
-            for tkr, ts_val in primary_close.items():
-                sd = df[df["ticker"] == tkr]
-                if sd.empty:
-                    continue
-                xfl_val = float(sd["close"].iloc[-1])
-                if xfl_val and ts_val:
-                    diff_pct = abs(ts_val - xfl_val) / ts_val * 100
-                    if diff_pct > 0.5:
-                        logger.warning("⚠ 交叉验证偏差: %s 主源=%.2f xfinlink=%.2f (%.2f%%)",
-                                       tkr, ts_val, xfl_val, diff_pct)
-            logger.info("交叉验证完成: 抽样 %d 只", len(primary_close))
-    except Exception as e:
-        logger.debug("交叉验证失败 (xfinlink): %s", str(e)[:80])
-
-
 def us_daily_update(pool_path=None, resume=True):
     """增量更新：下载最新数据 → 写入切片 → 重建宽表
 
@@ -483,7 +355,7 @@ def us_daily_update(pool_path=None, resume=True):
     clean_codes = [c.replace(".", "-") for c in pool_codes]
     os.makedirs(SLICES_DIR, exist_ok=True)
 
-    logger.info("数据源: %s | 股票池: %d 只", DATA_SOURCE, len(pool_codes))
+    logger.info("股票池: %d 只", len(pool_codes))
 
     # 下载窗口自适应：扫描池内切片最老尾部，落后 >5 天则改用 start= 区间下载
     # （period="5d" 覆盖不到，会在 _merge_to_slices 里被断档护栏拦截）
@@ -496,35 +368,12 @@ def us_daily_update(pool_path=None, resume=True):
             logger.info("检测到最老切片落后 %d 天 (尾部=%s)，改用 start=%s 区间下载",
                         lag_days, oldest_tail.strftime("%Y-%m-%d"), yf_start)
 
-    # 多源链：yfinance → akshare (Sina, 无需VPN)；tushare/xfinlink 可通过环境变量 US_DATA_SOURCE 指定
-    data = None
-    if DATA_SOURCE == "tushare":
-        tried_sources = ["tushare", "xfinlink", "yfinance", "akshare"]
-        data = _download_via_tushare(clean_codes)
-        if data is None or data.empty:
-            logger.warning("Tushare 失败，降级到 xfinlink")
-            data = _download_via_xfinlink(clean_codes)
-        if data is None or (isinstance(data, pd.DataFrame) and data.empty):
-            logger.warning("xfinlink 失败，降级到 yfinance")
-            data = _download_via_yfinance(clean_codes, start=yf_start)
-        if data is None or (isinstance(data, pd.DataFrame) and data.empty):
-            logger.warning("yfinance 失败，降级到 akshare (Sina)")
-            data = _download_via_akshare(clean_codes)
-    elif DATA_SOURCE == "xfinlink":
-        tried_sources = ["xfinlink", "yfinance", "akshare"]
-        data = _download_via_xfinlink(clean_codes)
-        if data is None or (isinstance(data, pd.DataFrame) and data.empty):
-            logger.warning("xfinlink 失败，降级到 yfinance")
-            data = _download_via_yfinance(clean_codes, start=yf_start)
-        if data is None or (isinstance(data, pd.DataFrame) and data.empty):
-            logger.warning("yfinance 失败，降级到 akshare (Sina)")
-            data = _download_via_akshare(clean_codes)
-    else:
-        tried_sources = ["yfinance", "akshare"]
-        data = _download_via_yfinance(clean_codes, start=yf_start)
-        if data is None or (isinstance(data, pd.DataFrame) and data.empty):
-            logger.warning("yfinance 失败，降级到 akshare (Sina)")
-            data = _download_via_akshare(clean_codes)
+    # 多源链：yfinance → akshare (Sina, 无需VPN)
+    tried_sources = ["yfinance", "akshare"]
+    data = _download_via_yfinance(clean_codes, start=yf_start)
+    if data is None or (isinstance(data, pd.DataFrame) and data.empty):
+        logger.warning("yfinance 失败，降级到 akshare (Sina)")
+        data = _download_via_akshare(clean_codes)
 
     if data is None or (isinstance(data, pd.DataFrame) and data.empty):
         logger.error("❌ 所有数据源均失败，终止更新")
@@ -546,9 +395,6 @@ def us_daily_update(pool_path=None, resume=True):
                 status="failed",
                 message=f"下载阶段全部数据源失败（已尝试: {', '.join(tried_sources)}）")
         return
-
-    # P2: 交叉验证 — 抽样对比备用源
-    _cross_validate_us(clean_codes, data)
 
     # 目标交易日：最近一个完整收盘日。作为写盘日期闸门，挡掉连续交易品种的盘中未完成 bar。
     try:
@@ -637,7 +483,6 @@ def us_daily_update(pool_path=None, resume=True):
 
 # ---- 单只更新 & 季度回填 ----
 
-US_DLQ_PATH = os.path.join(_cfg.QUANT_DATA, "us", "quarterly_backfill_dlq.jsonl")
 
 
 def _us_target_trading_day():
@@ -843,132 +688,15 @@ def update_single_stock_us(ticker):
         return False
 
 
-def quarterly_backfill_update_us(pool_path=None, resume=True):
-    """美股季度全量回填：逐切片补齐到目标交易日 → 重建宽表"""
-    if pool_path is None:
-        pool_path = POOL_FILE
-
-    target_date = _us_target_trading_day()
-    target_ts = pd.Timestamp(target_date)
-    logger.info("美股季度回填 (目标: %s)", target_date)
-    success = skipped = failed = 0
-
-    if not os.path.exists(pool_path):
-        logger.error("Pool not found: %s", pool_path)
-        return
-    with open(pool_path, "r", encoding="utf-8") as f:
-        pool = json.load(f)
-    tickers = [s["code"] for s in pool.get("stocks", [])]
-
-    os.makedirs(SLICES_DIR, exist_ok=True)
-    os.makedirs(os.path.dirname(US_DLQ_PATH), exist_ok=True)
-
-    state = UpdateState(job="us_quarterly", target_date=target_date, total=len(tickers), resume=resume)
-    if state.resumed:
-        logger.info("从上次中断处续跑，已完成 %d/%d，跳过已完成部分", state.done_count, len(tickers))
-
-    try:
-        for i, ticker in enumerate(tickers, 1):
-            if state.is_done(ticker):
-                continue
-            slice_path = os.path.join(SLICES_DIR, f"{ticker}.parquet")
-            try:
-                if os.path.exists(slice_path):
-                    existing = _normalize_date(pd.read_parquet(slice_path))
-                    latest = existing["date"].max().normalize()
-                    if latest >= target_ts:
-                        skipped += 1
-                        state.mark(ticker, "skip")
-                        continue
-                    start_dt = (latest + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
-                else:
-                    existing = None
-                    start_dt = (target_ts - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
-
-                new_df = None
-                for fetcher, name in [
-                    (lambda t=ticker, s=start_dt: _fetch_us_range_yfinance(t, s, target_date), "yfinance"),
-                    (lambda t=ticker, s=start_dt: _fetch_us_range_akshare(t, s, target_date), "akshare"),
-                ]:
-                    new_df = fetcher()
-                    if new_df is not None and not new_df.empty:
-                        break
-
-                if new_df is None or new_df.empty:
-                    reason = f"所有源失败 ({start_dt}~{target_date})"
-                    entry = json.dumps({"ticker": ticker, "reason": reason,
-                                        "ts": datetime.datetime.now().isoformat()})
-                    with open(US_DLQ_PATH, "a", encoding="utf-8") as f:
-                        f.write(entry + "\n")
-                    failed += 1
-                    state.mark(ticker, "fail", reason=reason)
-                else:
-                    new_df = _normalize_date(new_df)
-                    new_df = validate_schema(new_df, "us_stock", symbol=ticker, source="quarterly_backfill_us")
-                    if new_df is None or new_df.empty:
-                        reason = "数据被写盘防御拒绝（缺必需列）"
-                        entry = json.dumps({"ticker": ticker, "reason": reason,
-                                            "ts": datetime.datetime.now().isoformat()})
-                        with open(US_DLQ_PATH, "a", encoding="utf-8") as f:
-                            f.write(entry + "\n")
-                        failed += 1
-                        state.mark(ticker, "fail", reason=reason)
-                        continue
-                    if existing is not None:
-                        combined = pd.concat([existing, new_df], ignore_index=True)
-                    else:
-                        combined = new_df
-                    combined = combined.drop_duplicates(subset=["date"]).sort_values("date")
-                    tmp = slice_path + ".tmp"
-                    combined.to_parquet(tmp, engine="pyarrow", compression="snappy")
-                    os.replace(tmp, slice_path)
-                    success += 1
-                    state.mark(ticker, "ok")
-            except Exception as e:
-                reason = str(e)[:100]
-                entry = json.dumps({"ticker": ticker, "reason": reason,
-                                    "ts": datetime.datetime.now().isoformat()})
-                try:
-                    with open(US_DLQ_PATH, "a", encoding="utf-8") as f:
-                        f.write(entry + "\n")
-                except Exception:
-                    pass
-                failed += 1
-                state.mark(ticker, "fail", reason=reason)
-
-            if i % 50 == 0:
-                logger.info("进度: %d/%d (成功=%d, 跳过=%d, 失败=%d)", i, len(tickers), success, skipped, failed)
-
-        logger.info("回填汇总: 成功=%d, 跳过=%d, 失败=%d", success, skipped, failed)
-        from us.build import build_from_universe
-        logger.info("从切片重建宽表...")
-        build_from_universe(pool_path=pool_path, save_path=WIDE_PATH)
-        logger.info("美股季度回填完成")
-    except KeyboardInterrupt:
-        state.finish(status="stopped", message="用户中断")
-        raise
-    except Exception as e:
-        state.finish(status="failed", message=str(e)[:200])
-        raise
-    else:
-        state.finish(status="done", message=f"成功={success} 跳过={skipped} 失败={failed}")
-
-
 if __name__ == "__main__":
     import argparse
-    p = argparse.ArgumentParser(description="美股增量更新 (yfinance / xfinlink)")
+    p = argparse.ArgumentParser(description="美股增量更新 (yfinance → akshare)")
     p.add_argument("--pool", help="股票池路径")
-    p.add_argument("--source", choices=["tushare", "xfinlink", "yfinance", "akshare"], help="数据源 (覆盖环境变量 US_DATA_SOURCE)")
     p.add_argument("--single", metavar="TICKER", help="单只美股增量更新")
-    p.add_argument("--quarterly-backfill", action="store_true", help="季度全量回填")
     p.add_argument("--no-resume", action="store_true", help="忽略断点续传 checkpoint，强制全量重跑")
     args = p.parse_args()
-    if args.source:
-        DATA_SOURCE = args.source
     if args.single:
         ok = update_single_stock_us(args.single)
         sys.exit(0 if ok else 1)
-    elif args.quarterly_backfill:
-        quarterly_backfill_update_us(pool_path=args.pool, resume=not args.no_resume)
     else:
         us_daily_update(pool_path=args.pool, resume=not args.no_resume)

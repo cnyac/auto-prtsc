@@ -51,19 +51,16 @@ def _load_dotenv():
 _load_dotenv()
 
 TUSHARE_TOKEN = os.environ.get("TUSHARE_TOKEN", "")
-XFINLINK_API_KEY = os.environ.get("XFINLINK_API_KEY", "")
 FMP_API_KEY = os.environ.get("FMP_API_KEY", "")
 
 
 def _validate_tokens():
     """验证必需的API密钥是否已配置"""
     missing = []
-    placeholder_values = ["your_tushare_token_here", "your_xfinlink_key_here", "your_fmp_key_here"]
+    placeholder_values = ["your_tushare_token_here", "your_fmp_key_here"]
 
     if not TUSHARE_TOKEN or TUSHARE_TOKEN in placeholder_values:
         missing.append("TUSHARE_TOKEN")
-    if not XFINLINK_API_KEY or XFINLINK_API_KEY in placeholder_values:
-        missing.append("XFINLINK_API_KEY")
     if not FMP_API_KEY or FMP_API_KEY in placeholder_values:
         missing.append("FMP_API_KEY")
 

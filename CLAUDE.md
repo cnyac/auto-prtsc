@@ -87,23 +87,28 @@ For multi-step tasks, state a brief plan:
 ### 运行脚本
 - **必须使用前台 PowerShell 工具**，不要用 Monitor 或 run_in_background（它们走 `/usr/bin/bash`，PS 语法会静默失败）
 - 运行前确认 `.env` 中有有效的 `TUSHARE_TOKEN`（工作树路径找不到 `.env` 会报 `api init error`）
-- 示例：`$env:PYTHONIOENCODING = "utf-8" ; Set-Location "D:\git\auto prtsc" ; python a/update.py --catch-up`
+- 示例：`$env:PYTHONIOENCODING = "utf-8" ; Set-Location "D:\git\auto prtsc" ; python a/update.py`
 
 ### A 股更新模式
 
 | 场景 | 命令 | 原理 | 耗时 |
 |---|---|---|---|
-| **默认（任何情况先用这个）** | **`python a/update.py --catch-up`** | 按日快照 × N 天 + 指数区间查询 | **~2-3 分钟** |
-| 当天收盘后、且库昨天刚更新过 | `python a/update.py` | 按日全市场快照（1 次 API） | ~2 分钟 |
-| 首次建库/季度全量 | `python a/update.py --quarterly-backfill` | 逐股区间查询（5768 次 API） | 15-20 分钟 |
+| **默认（任何情况都用这个）** | **`python a/update.py`**（= `--catch-up`） | 按日快照 × N 天 + 指数区间查询 | **~2-3 分钟** |
 | 匹配前自动 | `python a/update.py --single 000001` | 缺口扫描 + 单股拉取 | <5 秒 |
 
-**默认用 `--catch-up`，它覆盖 plain 模式的全部场景**（库只落后 1 天时二者等价）。核心优势：`pro.daily(trade_date=X)` 一次返回全市场 ~5500 只，N 天缺口 = N 次调用（非 5768×N）。指数用 `index_daily` 逐只区间查询（带 0.12s 节流防限频）。
+不带参数即 catch-up（`--catch-up` 保留为兼容别名）。核心优势：`pro.daily(trade_date=X)` 一次返回全市场 ~5500 只，N 天缺口 = N 次调用（非 5768×N）。指数用 `index_daily` 逐只区间查询（带 0.12s 节流防限频）。
 
-⚠ **plain `python a/update.py` 在陈旧库上会被断档护栏整体拦截并退出**（护栏见 §8「写盘护栏」）。这是刻意行为：该模式只写目标日一天，在落后多日的库上运行会给全市场制造静默缺口——2026-05-14 那次 2109 只沪市股票断档 23 天正是这么来的。被拦到就改用 `--catch-up`，不要绕过护栏。
+⚠ **旧的 plain 模式（只写目标日一天）已于 2026-09-24 删除**：它被 catch-up 完全覆盖，在落后多日的库上还会给全市场制造静默缺口
+（2026-05-14 那次 2109 只沪市股票断档 23 天就是它造成的），且快照降级链含 akshare/efinance/baostock。**不要加回来。**
+同批删除的还有：`a/build_universe.py`（akshare 建库，launcher「向后扩展」调它的 `--extend-to` 参数它根本没有，一直是坏的）、
+`us/build_universe.py`（绕过写盘护栏与外盘路由，`us/update.py` 的自适应窗口已覆盖）、`pool_filter.py`（会整份覆盖手工维护的股票池）、
+子应用无人调用的 `/api/update`、`/api/build`、`/api/job_status`，以及 A 股/美股的 `--quarterly-backfill`（名为"全量回填"，实际只从各切片末尾往后补，与 catch-up / 美股自适应窗口重复，且慢几十倍、降级链含 akshare）。**更新入口只剩下表这几条。**
+
+⚠ **本仓库没有「从零建库」脚本**（被删的 `a/build_universe.py` 走 akshare、`us/build_universe.py` 同样被日更覆盖）：新机器靠数据包 / 拷贝 `quant_data/`；新增美股标的用 `scripts/add_us_tickers.py`（拉全历史）。
 
 ### 美股更新
-- `python us/update.py` — 日常增量（yfinance）
+- `python us/update.py` — 日常增量（yfinance → akshare 新浪兜底；落后 >5 天自动改区间下载，不会留缺口）
+- xfinlink / Tushare 美股源已删（xfinlink key 403 多时、Tushare 美股从未启用），`--source` 参数一并移除
 - `python us/build.py --from-universe --pool us/stock_pool_filtered.json` — 重建宽表
 
 ### ETF 更新（独立管道，为 `D:\git\etf_cc` 供数据）
@@ -168,9 +173,9 @@ For multi-step tasks, state a brief plan:
 
 ### 写盘护栏（`slice_schema.py`，A股/美股/ETF/TDX 四条管道共用）
 1. **schema 校验** — 多余列丢弃并告警，缺必需列直接拒写。A 股 13 列拆为 8 必需（`日期/开盘/收盘/最高/最低/成交量/成交额/symbol`）+ 5 可选：只有 catch-up 产出全 13 列，daily/single/quarterly 历来只产 8 列核心列。
-2. **断档护栏** — 只挂在三个全市场单日快照写入点。单只标的分不清「停牌」与「管道故障」（72% 的 A 股有停牌型历史缺口），故改用批次横截面：缺口只影响批内少数标的→视为停牌放行；影响 ≥10% 或 ≥1000 只→判定系统性故障，**整批拒写并告警**。阈值按 2026-05-14 事故（2109/5768≈36.6%）与长尾发散人口（272 只）之间校准。
+2. **断档护栏** — 只挂在 catch-up 的全市场按日快照写入点（`_batch_write_slices`；原 plain 模式的两处随之删除）。单只标的分不清「停牌」与「管道故障」（72% 的 A 股有停牌型历史缺口），故改用批次横截面：缺口只影响批内少数标的→视为停牌放行；影响 ≥10% 或 ≥1000 只→判定系统性故障，**整批拒写并告警**。阈值按 2026-05-14 事故（2109/5768≈36.6%）与长尾发散人口（272 只）之间校准。
 3. **脏行防御** — `_reject_invalid_rows` 拒绝日期 NaT / OHLC 全 NaN 的行落盘。
-4. **价格校准闸** — `check_price_calibration()`，挂在 `build_universe` 的写入点（唯一天然存在重叠日的路径）：同一日期的既有值与新取值必须吻合，用于捕捉复权口径漂移。
+4. **价格校准闸** — `check_price_calibration()`：同一日期的既有值与新取值必须吻合，用于捕捉复权口径漂移。原挂在 `a/build_universe.py`（已删），**目前没有写盘路径挂载它**，函数与单测保留，新增「会重拉重叠日」的路径时接上。
 
 逐标的显式区间拉取路径**不挂**断档护栏：那里没有批次可比，硬拒会让停牌复牌的标的死锁（重复 fetch 永远返回同样的截断区间）。
 
@@ -179,9 +184,8 @@ A股/美股/ETF/TDX 全部管道接入。同一状态文件既存 done 集合供
 
 ### 宽表
 ⚠ **全市场长表 `A_Share_Universe.parquet` / `US_Universe.parquet` 已于 2026-09-24 删除**（652MB + 163MB，切片的整库合并副本，
-运行时与打包都不读，唯一读者是手动选池 `pool_filter.py`）。选池改为 DuckDB 直接从切片算「最新一行 + 20 日均成交额」
-（与原合并 SQL 5767/5767 只逐位相等），A 股市值/名称/ST 改走 Tushare `daily_basic` + `stock_basic`。**不要再加回整库合并步骤。**
-⚠ `pool_filter.py --market US` 会整份覆盖 `us/stock_pool_filtered.json`（手工维护的 917 只池，含 ETF/指数/外盘），**别随手跑**。
+运行时与打包都不读）。其唯一读者 `pool_filter.py` 也已删除（它会整份覆盖手工维护的股票池）。**不要再加回整库合并步骤。**
+股票池只通过前端「选股建池」或 `scripts/add_us_tickers.py` 维护。
 - A 股日线：`a/A_Share_Daily_Close_Wide.parquet` — 由 `a/build.py --from-universe` 从切片重建
 - A 股周线：`a/A_Share_Weekly_Close_Wide.parquet` — `resample('W-FRI').last().ffill().fillna(0)`，
   由 `a/build.py` 的 `build_weekly_from_daily()` 产出（`--from-universe` 末尾自动跑，或单跑 `--weekly`）。
@@ -382,7 +386,7 @@ XLS 模式下隐藏 `W2D`/月线、数据源、盘中开关，成交额加权置
 
 ### 页面结构（2026-09-24 精简）
 标签页：形态匹配（默认页，含「数据库 / 上传 XLS」目标来源切换）· 选股建池 · 数据管理 · 报告库。
-低频项默认折叠（`<details class="fold">`）：匹配的「高级选项」（三个加权通道、数据源）、批量导入、ETF 成分股提取、向后扩展。
+低频项默认折叠（`<details class="fold">`）：匹配的「高级选项」（三个加权通道、数据源）、批量导入、ETF 成分股提取。
 「更新通达信库」及其进度面板在数据管理页。数据状态只在数据管理页可见时轮询。
 
 ### 报告内嵌的 echarts 是精简构建

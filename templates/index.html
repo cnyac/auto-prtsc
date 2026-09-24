@@ -561,19 +561,6 @@ details.fold>summary:hover{color:var(--foreground)}
       <span class="text-sm font-bold" style="color:var(--foreground);width:120px">A 股 ETF</span>
       <button class="btn btn-outline" onclick="startUpdate('ETF')" id="btnUpdateETF">&#8635; 更新</button>
     </div>
-    <details class="fold" style="margin-top:8px;padding-top:12px;border-top:1px solid var(--outline-variant)">
-      <summary>向后扩展到指定日期</summary>
-      <div class="flex flex-wrap items-center gap-3 mb-3" id="dataRowAExt">
-        <span class="text-sm font-bold" style="color:var(--primary);width:120px">A 股</span>
-        <input type="text" id="extendDate" placeholder="YYYYMMDD" style="width:130px">
-        <button class="btn btn-primary" onclick="startExtend('A')" id="btnExtendA">&#8629; 扩展</button>
-      </div>
-      <div class="flex flex-wrap items-center gap-3">
-        <span class="text-sm font-bold" style="color:var(--foreground);width:120px">美股</span>
-        <input type="text" id="extendDateUS" placeholder="YYYYMMDD" style="width:130px">
-        <button class="btn btn-primary" onclick="startExtend('US')">&#8629; 扩展</button>
-      </div>
-    </details>
   </div>
   <!-- 通达信库更新进度（结束后保留展示，需手动关闭） -->
   <div id="tdxProgress" class="card mt-6" style="display:none">
@@ -904,7 +891,6 @@ function showToast(text, type) {
   hide('dsToggleGroup');       // A 股数据源切换（现有库/通达信库单选组；通达信更新按钮在数据管理页，保留）
   hide('etfImportCard');       // ETF 成分股导入
   hide('dataRowA');            // A 股全市场更新（Tushare 链路），美股行保留
-  hide('dataRowAExt');         // A 股向后扩展，同属 Tushare 链路
   hide('dataRowETF');          // ETF 更新以 Tushare 为主源（a/etf_fetchers.py），同属须封死的链路
 })();
 const etfSearch = document.getElementById('etfSearch');
@@ -1510,7 +1496,6 @@ async function refreshProgress() {
     const hasResult = p.phase !== 'idle'; // 曾经跑过 / 正在跑 / 跑完 / 失败 / 中断 —— 有内容可展示
     crawlRunning = isRunning;
 
-    document.getElementById('btnExtendA').disabled = isRunning;
     document.getElementById('btnUpdateA').disabled = isRunning;
     const btnEtf = document.getElementById('btnUpdateETF');
     if (btnEtf) btnEtf.disabled = isRunning;
@@ -1640,21 +1625,6 @@ async function showLastProgress() {
   // 没有独立的"上一次"快照可看（job 未接入 checkpoint，走的是正则兜底路径，没有这个概念）——
   // 退回展示当前实时状态
   crawlDismissed = false;
-  refreshProgress();
-}
-
-async function startExtend(market) {
-  const date = document.getElementById(market === 'US' ? 'extendDateUS' : 'extendDate').value.trim();
-  if (!date) { alert('请输入目标日期 (YYYYMMDD)'); return; }
-  if (!/^\d{8}$/.test(date)) { alert('日期格式错误'); return; }
-  const r = await fetch('/api/data/extend', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({extend_to: date, market: market})
-  });
-  const d = await r.json();
-  if (d.error) { alert(d.error); return; }
-  showCrawlProgress();
-  if (!progressTimer) progressTimer = setInterval(refreshProgress, 2000);
   refreshProgress();
 }
 

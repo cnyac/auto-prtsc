@@ -43,17 +43,6 @@ def search_a_stocks():
             results.append({"code": sym, "name": info.get("name", sym)})
     return results
 
-def a_builder(parquet_path):
-    pool_path = os.path.join(_cfg.A_DATA_DIR, "stock_pool_filtered.json")
-    from a.build import build_from_universe
-    build_from_universe(pool_path=pool_path, save_path=parquet_path)
-
-def a_updater(parquet_path):
-    """季度全量回填：按区间补齐每只切片 + 重建宽表"""
-    pool_path = os.path.join(_cfg.A_DATA_DIR, "stock_pool_filtered.json")
-    from a.update import quarterly_backfill_update
-    quarterly_backfill_update(pool_path=pool_path, parquet_path=parquet_path)
-
 def a_single_updater(code):
     """匹配前置单只更新 hook（多源兜底 → 返回 bool）"""
     from a.update import update_single_stock
@@ -71,8 +60,6 @@ config = AppConfig(
     slices_dir=os.path.join(_cfg.QUANT_DATA, "slices"),
     normalize_code=normalize_a_code,
     search_all_stocks=search_a_stocks,
-    builder_func=a_builder,
-    updater_func=a_updater,
     single_updater_func=a_single_updater,
     slice_manifest_file=os.path.join(_cfg.QUANT_DATA, "slice_manifest.json"),
     volume_file=os.path.join(_cfg.A_DATA_DIR, "A_Share_Daily_Amount_Wide.parquet"),
