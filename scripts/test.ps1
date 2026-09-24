@@ -8,8 +8,14 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $venvPython = Join-Path $repoRoot ".venv\Scripts\python.exe"
 
 if (-not (Test-Path -LiteralPath $venvPython)) {
-    Write-Error "Development environment is missing. Run scripts\bootstrap.ps1 first."
-    exit 2
+    if ($env:CI -eq "true") {
+        # GitHub Actions 由 setup-python + pip install 装好依赖，不建 .venv
+        $venvPython = (Get-Command python -ErrorAction Stop).Source
+    }
+    else {
+        Write-Error "Development environment is missing. Run scripts\bootstrap.ps1 first."
+        exit 2
+    }
 }
 
 $env:PYTHONDONTWRITEBYTECODE = "1"
