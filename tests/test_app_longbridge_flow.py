@@ -61,7 +61,7 @@ class AppLongbridgeFlowTests(unittest.TestCase):
             report_dir=str(root / "reports"),
             slices_dir=str(slices),
             normalize_code=lambda x: x,
-            search_all_stocks=lambda: [], builder_func=lambda: None, updater_func=lambda: None,
+            search_all_stocks=lambda: [],
             alt_sources={"tdx": {
                 "parquet_file": str(a_dir / "close.parquet"),
                 "detail_file": str(a_dir / "detail.parquet"),
