@@ -351,7 +351,7 @@ TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标
 灾难恢复 / 手工扩池：
 - `refetch_stocks_from_tushare.py` — 从 Tushare 全量重拉个股切片（修复历史单位 bug）
 - `refetch_index_from_tushare.py` — 重拉指数切片
-- `add_us_etf_index.py` — 向美股池增量补充 ticker（编辑 `ADD_LIST` 再运行）
+- `add_us_tickers.py` — 向美股池增量补充 ticker（命令行传参，见「美股股票池」一节）
 
 ### ETF 管道与 etf_cc 的契约
 `etf_data_api.py` 提供 5 个函数供 `D:\git\etf_cc` 调用：`get_a_etf_ohlcv` / `get_a_etf_realtime` / `run_a_etf_daily_update` / `get_us_ohlcv` / `get_a_etf_pool_names`。**改签名前确认 etf_cc 侧兼容**。
