@@ -189,6 +189,14 @@ def _shape_us(raw, ticker):
     return out
 
 
+def refresh_daily_cache(name, market="A"):
+    """让客户端从通达信服务器补拉这只标的的日K 缓存（tq.refresh_kline，只取行情）。
+    「盘后数据下载」只覆盖股票与常用指数，国证/深证细分指数本地日线可停在数月前，
+    TQ 取数就只返回当天一根；刷新后即可取到完整区间（2026-09-25 实测 sz399299）。"""
+    tq = _ensure_tq()
+    return '"ErrorId":"0"' in str(tq.refresh_kline([to_tdx_code(name, market)], "1d"))
+
+
 def fetch_daily(name, start="20100101", end=None, market="A", kind="stock"):
     """取单只标的日线（不复权），按 (market,kind) 输出对应 schema。
 

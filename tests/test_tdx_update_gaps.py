@@ -14,6 +14,17 @@ import pandas as pd
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "tdx"))
 import tdx_update as tu  # noqa: E402
 
+
+def setUpModule():
+    # 刷新缓存会真的去连通达信客户端（CI 上没有），一律替身；返回 False 等同「刷新无效」
+    global _refresh_patch
+    _refresh_patch = patch.object(tu.tf, "refresh_daily_cache", return_value=False)
+    _refresh_patch.start()
+
+
+def tearDownModule():
+    _refresh_patch.stop()
+
 TARGET = pd.Timestamp("2026-09-24")
 # 2026-08-17 ~ 09-24 的 XSHG 交易日
 SESSIONS = sorted(tu._sessions("2026-08-17", "2026-09-24"))
@@ -87,6 +98,19 @@ class TestIndexContinuity(unittest.TestCase):
             status, _ = tu.update_one("sz399004", "A", "index", path, TARGET, None)
         self.assertEqual(status, "skip_gap")
         self.assertEqual(pd.to_datetime(pd.read_parquet(path)["日期"]).max(), pd.Timestamp("2026-08-26"))
+
+    def test_refresh_then_refetch_fills_index(self):
+        # 客户端本地缺（只给当天一根）→ 刷新缓存 → 再取拿到完整区间 → 正常追加，无空档
+        root = tempfile.mkdtemp()
+        path = os.path.join(root, "sz399299.parquet")
+        base = [d for d in SESSIONS if d <= pd.Timestamp("2026-08-26")]
+        _slice(base).to_parquet(path)
+        responses = [_slice([base[-1], TARGET]), _slice(SESSIONS)]
+        with patch.object(tu.tf, "fetch_daily", side_effect=lambda *a, **k: responses.pop(0)),              patch.object(tu.tf, "refresh_daily_cache", return_value=True) as rf:
+            status, _ = tu.update_one("sz399299", "A", "index", path, TARGET, None)
+        rf.assert_called_once()
+        self.assertEqual(status, "append")
+        self.assertTrue(set(SESSIONS) <= set(pd.to_datetime(pd.read_parquet(path)["日期"])))
 
     def test_stock_lone_bar_is_not_blocked_here(self):
         # 个股可能是停牌复牌，单只不拦（由开跑前探针兜底）
