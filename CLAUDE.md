@@ -240,6 +240,7 @@ groupby 出几千个常驻 DataFrame，美股 689MB；现为一块 float64 数�
 N 根则完全正常。给这类新上市标的做匹配时心里要有数。
 
 ### 美股股票池
+⚠ **拆股会在美股切片里留下假断崖**（2026-09-25 全池修复 437 只，见 `docs/数据待办.md` 第 9 条）：`us/update.py` 只追加新 bar，不会回头按新复权因子改历史，拆股日前后差出 N 倍（KLAC 曾高 10 倍）。修法：`scripts/maintenance/refetch_us_history_yfinance.py --only <嫌疑> --apply` 整只重拉替换（默认只诊断；新历史起点晚一年以上会列为待复核，可能是代码复用或改名，确认后加 `--force-short`）。
 ⚠ **2026-09 公司行动**：AVB+EQR 于 08-17 合并为 Vivmark Residential（NYSE: **VMRK**，法律存续方为 EQR，
 yfinance 上 VMRK 带 EQR 全部历史）→ 池中 EQR/AVB 换成 VMRK；LBRDK 于 08-19 被 Charter 收购退市（CHTR 已在池）→ 移出。
 旧切片保留未删。**全项目只有一份股票池**：A 股 `a/stock_pool_filtered.json`、美股 `us/stock_pool_filtered.json`
