@@ -146,6 +146,12 @@ def _first_internal_gap(dates, target_day):
     return missing[0] if missing else None
 
 
+def _client_missing(fresh, dc, since, target_day):
+    """客户端返回的数据是否缺 (since, target_day] 内的交易日。"""
+    got = set() if fresh is None or fresh.empty else set(pd.to_datetime(fresh[dc]).dt.normalize())
+    return bool(_sessions(since + pd.Timedelta(days=1), target_day) - got)
+
+
 def _first_weekly_gap(dates, target_day):
     """近一年内周K 缺了哪一周（该周有交易日却没有 bar）；返回该周首个交易日，无则 None。
     周 bar 的日期是周内最后交易日（可能是未走完周的周中某天），故按 W-FRI 周期比对而非按日期。"""
@@ -246,6 +252,11 @@ def update_one(code, market, kind, out_path, target_day, args):
     end = target_day.strftime("%Y%m%d")
     fresh = tf.fetch_daily(code, start=start, end=end, market=market, kind=kind)
     fresh = _drop_incomplete_today(fresh, market, target_day)
+    if market == "A" and _client_missing(fresh, dc, start_ts, target_day):
+        # 客户端本地缺这段（常见于细分指数），让它从服务器补拉后再取一次；个股停牌也会走到这里，只是白刷一次
+        tf.refresh_daily_cache(code, market)
+        fresh = _drop_incomplete_today(
+            tf.fetch_daily(code, start=start, end=end, market=market, kind=kind), market, target_day)
     fresh = validate_schema(fresh, schema_kind, symbol=code, source="tdx_incremental")
     if fresh is None or fresh.empty:
         return "skip_empty", None
