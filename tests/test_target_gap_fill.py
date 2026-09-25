@@ -33,6 +33,11 @@ class TargetGapFillTests(unittest.TestCase):
     def setUp(self):
         clear_memory_cache()
 
+    def test_last_closed_session_on_non_session_days(self):
+        # 周六（次日周日也不是交易日）与中秋休市（2026-09-25 周五）都应回落到上一交易日，不得抛异常
+        self.assertEqual(last_closed_session("2026-09-26 04:00:00+00:00").strftime("%Y-%m-%d"), "2026-09-24")
+        self.assertEqual(last_closed_session("2026-09-25 05:00:00+00:00").strftime("%Y-%m-%d"), "2026-09-24")
+
     def test_last_closed_session_respects_intraday(self):
         self.assertEqual(
             last_closed_session("2026-07-10 06:00:00+00:00").strftime("%Y-%m-%d"),

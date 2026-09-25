@@ -96,7 +96,9 @@ def last_closed_session(now=None, market="XSHG") -> pd.Timestamp:
     local_day = now_utc.tz_convert("Asia/Shanghai").tz_localize(None).normalize()
     if cal.is_session(local_day):
         return local_day if now_utc >= cal.session_close(local_day) else cal.previous_session(local_day)
-    return cal.previous_session(local_day + pd.Timedelta(days=1))
+    # 非交易日：取不晚于今天的最近交易日。原写法 previous_session(明天) 要求「明天」本身是交易日，
+    # 周六、连着周末的节假日（如 2026-09-25 中秋）都会 NotSessionError，通达信库匹配直接 500。
+    return cal.date_to_session(local_day, direction="previous")
 
 
 def _tdx_frame(target_close, target_dates, target_ohlcv) -> pd.DataFrame:
