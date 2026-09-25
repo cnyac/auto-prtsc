@@ -75,5 +75,29 @@ class TestUpdateOneRepairsGap(unittest.TestCase):
         self.assertTrue(set(SESSIONS) <= set(out))
 
 
+class TestIndexContinuity(unittest.TestCase):
+    """指数不停牌：客户端只给「当天一根」时拒写，库停在原尾部，不造空档。"""
+
+    def test_lone_bar_is_rejected_for_index(self):
+        root = tempfile.mkdtemp()
+        path = os.path.join(root, "sz399004.parquet")
+        base = [d for d in SESSIONS if d <= pd.Timestamp("2026-08-26")]
+        _slice(base).to_parquet(path)
+        with patch.object(tu.tf, "fetch_daily", return_value=_slice([base[-1], TARGET])):
+            status, _ = tu.update_one("sz399004", "A", "index", path, TARGET, None)
+        self.assertEqual(status, "skip_gap")
+        self.assertEqual(pd.to_datetime(pd.read_parquet(path)["日期"]).max(), pd.Timestamp("2026-08-26"))
+
+    def test_stock_lone_bar_is_not_blocked_here(self):
+        # 个股可能是停牌复牌，单只不拦（由开跑前探针兜底）
+        root = tempfile.mkdtemp()
+        path = os.path.join(root, "000016.parquet")
+        base = [d for d in SESSIONS if d <= pd.Timestamp("2026-08-26")]
+        _slice(base).to_parquet(path)
+        with patch.object(tu.tf, "fetch_daily", return_value=_slice([base[-1], TARGET])):
+            status, _ = tu.update_one("000016", "A", "stock", path, TARGET, None)
+        self.assertEqual(status, "append")
+
+
 if __name__ == "__main__":
     unittest.main()

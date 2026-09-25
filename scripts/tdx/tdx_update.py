@@ -77,6 +77,7 @@ _STATUS_TO_MARK = {
     "refetch": "ok",
     "skip_uptodate": "skip",
     "skip_empty": "fail",
+    "skip_gap": "fail",   # 客户端缺这只的盘后日线，下次补了数据再取
     "fail": "fail",
 }
 
@@ -142,6 +143,19 @@ def _first_internal_gap(dates, target_day):
     if ws >= last:
         return None
     missing = sorted(_sessions(ws, last) - set(d))
+    return missing[0] if missing else None
+
+
+def _first_weekly_gap(dates, target_day):
+    """近一年内周K 缺了哪一周（该周有交易日却没有 bar）；返回该周首个交易日，无则 None。
+    周 bar 的日期是周内最后交易日（可能是未走完周的周中某天），故按 W-FRI 周期比对而非按日期。"""
+    d = pd.to_datetime(pd.Series(dates)).dt.normalize()
+    last = d.max()
+    ws = max(d.min(), target_day - pd.Timedelta(days=GAP_LOOKBACK_DAYS))
+    if ws >= last:
+        return None
+    have = set(d.dt.to_period("W-FRI"))
+    missing = sorted(x for x in _sessions(ws, last) if x.to_period("W-FRI") not in have)
     return missing[0] if missing else None
 
 
@@ -236,6 +250,14 @@ def update_one(code, market, kind, out_path, target_day, args):
     if fresh is None or fresh.empty:
         return "skip_empty", None
 
+    # 指数/ETF 不停牌：新数据与库尾之间缺交易日 = 客户端没下载这只的盘后日线（2026-09-24 实测
+    # 389 只细分指数只返回「当天一根」）。宁可停在库尾（匹配时由补缺降级链临时补尾），也不接一根孤 bar 造空档。
+    # 个股有停牌、单只分不清，靠 run_kind 开跑前的客户端覆盖探针兜底。
+    if market == "A" and kind != "stock":
+        got = set(pd.to_datetime(fresh[dc]).dt.normalize())
+        if _sessions(last_date + pd.Timedelta(days=1), max(got)) - got:
+            return "skip_gap", None
+
     merged, matched = overlap_check_and_merge(existing, fresh, market)
     if matched:
         atomic_write(merged, out_path)
@@ -309,12 +331,15 @@ def update_one_weekly(code, kind, out_path, target_day, args):
 
     last_date = pd.to_datetime(existing["日期"]).max().normalize()
     today = pd.Timestamp.today().normalize()
+    gap = _first_weekly_gap(existing["日期"], target_day)
     # last_date<=today 防御 TDX 把未完成周 bar 标为未来的周末日：
     # 若 bar 日期在未来，说明标签不含「数据截至日」信息，保守起见照常重取。
-    if last_date >= target_day and last_date <= today:
+    if last_date >= target_day and last_date <= today and gap is None:
         return "skip_uptodate", None
 
-    start = (last_date - pd.Timedelta(weeks=8)).strftime("%Y%m%d")
+    # 有缺周时从缺口前 8 周起取：fresh 窗口整段替换旧行，顺带清掉残留的半截周 bar
+    start_ts = last_date if gap is None else min(last_date, gap)
+    start = (start_ts - pd.Timedelta(weeks=8)).strftime("%Y%m%d")
     fresh = tf.fetch_weekly(code, start=start, end=end, market="A", kind=tf_kind)
     fresh = validate_schema(fresh, schema_kind, symbol=code, source="tdx_weekly_incremental")
     if fresh is None or fresh.empty:
@@ -380,7 +405,7 @@ def run_kind(kind, args, db_root, target_day, provenance, dlq_path, state):
         print(f"  [{kind}] 从上次中断处续跑，已完成 {resumed_skip}/{len(codes)}，跳过已完成部分")
 
     counts = {"ok_new": 0, "append": 0, "refetch": 0, "skip_uptodate": 0,
-              "skip_empty": 0, "skip_provenance": 0, "fail": 0}
+              "skip_empty": 0, "skip_gap": 0, "skip_provenance": 0, "fail": 0}
     failed = []
     t0 = time.time()
     print(f"[TDX增量] kind={kind} 标的={len(codes)} 输出={out_dir}")
