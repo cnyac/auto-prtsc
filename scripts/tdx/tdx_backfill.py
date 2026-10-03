@@ -28,7 +28,7 @@ import glob
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import tdx_fetchers as tf
+from sonetto import tdx_fetchers as tf
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TDX_DB = os.path.join(ROOT, "tdx_db")

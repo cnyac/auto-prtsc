@@ -11,13 +11,12 @@ from urllib.error import URLError
 
 # ---- 常量 ----
 EM_PCF_URL = "https://fundf10.eastmoney.com/pcf/pcfjson/{code}.json"
-from config import FMP_API_KEY
+from config import FMP_API_KEY, ROOT as ROOT_DIR
 FMP_ETF_HOLDINGS_URL = "https://financialmodelingprep.com/stable/etf/holdings?symbol={symbol}&apikey=" + FMP_API_KEY
 REQUEST_TIMEOUT = 10
 MAX_RETRIES = 1
 ETF_CACHE_TTL = 604800  # 7天缓存
 AKSHARE_MIN_INTERVAL = 1.5  # akshare / 东方财富调用最小间隔（秒），防止IP被封
-ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 _last_call = 0
 _call_lock = __import__('threading').Lock()

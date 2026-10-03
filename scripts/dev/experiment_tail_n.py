@@ -46,7 +46,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from engine import load_local_market_data, vectorized_matching
+from sonetto.engine import load_local_market_data, vectorized_matching
 
 PARQUET = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                        "a", "A_Share_Daily_Close_Wide.parquet")

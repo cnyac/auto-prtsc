@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, ROOT)
 
 import config as _cfg
-from longbridge_fetchers import LongbridgeError, calibrate_units, fetch_history_raw
+from sonetto.longbridge_fetchers import LongbridgeError, calibrate_units, fetch_history_raw
 
 
 def _slice_path(code, kind):
@@ -43,13 +43,13 @@ def main():
     is_index = args.kind in ("index", "etf")
     try:
         if args.source == "tushare":
-            from fallback_fetchers import fetch_history_raw_tushare
+            from sonetto.fallback_fetchers import fetch_history_raw_tushare
             raw = fetch_history_raw_tushare(args.code, start, end, is_index=is_index)
         elif args.source == "baostock":
-            from fallback_fetchers import fetch_history_raw_baostock
+            from sonetto.fallback_fetchers import fetch_history_raw_baostock
             raw = fetch_history_raw_baostock(args.code, start, end, is_index=is_index)
         elif args.source == "jumei":
-            from jumei_fetchers import fetch_history_raw_jumei
+            from sonetto.jumei_fetchers import fetch_history_raw_jumei
             raw = fetch_history_raw_jumei(args.code, start, end, is_index=is_index)
         else:
             raw = fetch_history_raw(args.code, start, end)

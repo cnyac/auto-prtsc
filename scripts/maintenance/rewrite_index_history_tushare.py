@@ -30,7 +30,7 @@ sys.path.insert(0, ROOT)
 import tushare as ts  # noqa: E402
 from config import TUSHARE_TOKEN, QUANT_DATA  # noqa: E402
 from a.update import _index_ts_codes, INDEX_MANIFEST_PATH, _sync_manifest_dates  # noqa: E402
-from slice_schema import validate_schema  # noqa: E402
+from sonetto.slice_schema import validate_schema  # noqa: E402
 
 INDEX_DIR = os.path.join(QUANT_DATA, "index_slices")
 TS_ROW_LIMIT = 8000

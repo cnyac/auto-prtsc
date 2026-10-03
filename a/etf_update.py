@@ -36,9 +36,9 @@ os.environ.pop("https_proxy", None)
 
 import config as _cfg
 from a.etf_fetchers import fetch_range_multi, fetch_snapshot_tencent
-from update_state import UpdateState
-from slice_schema import validate_schema
-from storage_io import atomic_write_json, atomic_write_parquet
+from sonetto.update_state import UpdateState
+from sonetto.slice_schema import validate_schema
+from sonetto.storage_io import atomic_write_json, atomic_write_parquet
 
 ETF_SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "etf_slices")
 ETF_MANIFEST = os.path.join(_cfg.QUANT_DATA, "etf_slice_manifest.json")

@@ -28,8 +28,8 @@ import pandas as pd
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 from config import QUANT_DATA  # noqa: E402
-from slice_schema import validate_schema  # noqa: E402
-from storage_io import atomic_write_parquet  # noqa: E402
+from sonetto.slice_schema import validate_schema  # noqa: E402
+from sonetto.storage_io import atomic_write_parquet  # noqa: E402
 from us.update import _fetch_us_range_yfinance, _us_target_trading_day  # noqa: E402
 
 SLICES = os.path.join(QUANT_DATA, "us", "slices")

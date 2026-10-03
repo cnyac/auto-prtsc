@@ -14,7 +14,7 @@ import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from engine import drop_incomplete_last_week
+from sonetto.engine import drop_incomplete_last_week
 
 
 def _mk(dates):
@@ -70,7 +70,7 @@ class TestSemiDailyForwarding(unittest.TestCase):
         with patch.object(sdm, "parse_tonghuashun_xls", return_value=(close, dates, ohlcv)), \
              patch.object(sdm, "generate_html_report", return_value="r.html") as gen, \
              patch.object(sdm, "run_pattern_search", side_effect=fake_search), \
-             patch("engine.load_ohlcv_detail", return_value={}), \
+             patch("sonetto.engine.load_ohlcv_detail", return_value={}), \
              patch.object(os.path, "exists", return_value=True), \
              patch.object(os, "makedirs"):
             result = sdm.run_semi_daily_match(
@@ -110,7 +110,7 @@ class TestUploadedTableFrequency(unittest.TestCase):
         with patch.object(sdm, "parse_tonghuashun_xls", return_value=(close, dates, ohlcv)), \
              patch.object(sdm, "generate_html_report", return_value="r.html"), \
              patch.object(sdm, "run_pattern_search", side_effect=fake_search), \
-             patch("engine.load_ohlcv_detail", return_value={}), \
+             patch("sonetto.engine.load_ohlcv_detail", return_value={}), \
              patch.object(os.path, "exists", return_value=True), \
              patch.object(os, "makedirs"):
             result = sdm.run_semi_daily_match(

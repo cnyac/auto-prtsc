@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, ROOT)
 
 import config  # noqa: F401  # 加载 %APPDATA%\Sonetto\.env
-from longbridge_fetchers import OAUTH_CLIENT_ID_ENV, oauth_config_kwargs, oauth_token_path
+from sonetto.longbridge_fetchers import OAUTH_CLIENT_ID_ENV, oauth_config_kwargs, oauth_token_path
 
 
 def main():

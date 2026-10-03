@@ -9,7 +9,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from target_gap_fill import (
+from sonetto.target_gap_fill import (
     clear_memory_cache,
     complete_tdx_target,
     last_closed_session,
@@ -136,9 +136,9 @@ class TargetGapFillTests(unittest.TestCase):
         def tushare_ok(code, start, end, *, is_index=False):
             return self._raw_rows(code, vol_scale=0.01, amt_scale=0.001)
 
-        with patch("target_gap_fill.last_closed_session", return_value=pd.Timestamp("2026-07-09")), \
-             patch("target_gap_fill.fetch_history_raw", side_effect=lb_fail), \
-             patch("target_gap_fill.fetch_history_raw_tushare", side_effect=tushare_ok), \
+        with patch("sonetto.target_gap_fill.last_closed_session", return_value=pd.Timestamp("2026-07-09")), \
+             patch("sonetto.target_gap_fill.fetch_history_raw", side_effect=lb_fail), \
+             patch("sonetto.target_gap_fill.fetch_history_raw_tushare", side_effect=tushare_ok), \
              patch.dict("os.environ", {"TUSHARE_TOKEN": "dummy"}):
             result = complete_tdx_target("000001", close, days, ohlcv)
         self.assertEqual(result.as_response()["source"], "tushare")
@@ -161,10 +161,10 @@ class TargetGapFillTests(unittest.TestCase):
         def baostock_ok(code, start, end, *, is_index=False):
             return self._raw_rows(code)
 
-        with patch("target_gap_fill.last_closed_session", return_value=pd.Timestamp("2026-07-09")), \
-             patch("target_gap_fill.fetch_history_raw", side_effect=lb_fail), \
-             patch("target_gap_fill.fetch_history_raw_tushare", side_effect=tushare_polluted), \
-             patch("target_gap_fill.fetch_history_raw_baostock", side_effect=baostock_ok), \
+        with patch("sonetto.target_gap_fill.last_closed_session", return_value=pd.Timestamp("2026-07-09")), \
+             patch("sonetto.target_gap_fill.fetch_history_raw", side_effect=lb_fail), \
+             patch("sonetto.target_gap_fill.fetch_history_raw_tushare", side_effect=tushare_polluted), \
+             patch("sonetto.target_gap_fill.fetch_history_raw_baostock", side_effect=baostock_ok), \
              patch.dict("os.environ", {"TUSHARE_TOKEN": "dummy"}):
             result = complete_tdx_target("000001", close, days, ohlcv)
         self.assertEqual(result.as_response()["source"], "baostock")
@@ -178,10 +178,10 @@ class TargetGapFillTests(unittest.TestCase):
         def fail(*args, **kwargs):
             raise RuntimeError("boom")
 
-        with patch("target_gap_fill.last_closed_session", return_value=pd.Timestamp("2026-07-09")), \
-             patch("target_gap_fill.fetch_history_raw", side_effect=fail), \
-             patch("target_gap_fill.fetch_history_raw_tushare", side_effect=fail), \
-             patch("target_gap_fill.fetch_history_raw_baostock", side_effect=fail), \
+        with patch("sonetto.target_gap_fill.last_closed_session", return_value=pd.Timestamp("2026-07-09")), \
+             patch("sonetto.target_gap_fill.fetch_history_raw", side_effect=fail), \
+             patch("sonetto.target_gap_fill.fetch_history_raw_tushare", side_effect=fail), \
+             patch("sonetto.target_gap_fill.fetch_history_raw_baostock", side_effect=fail), \
              patch.dict("os.environ", {"TUSHARE_TOKEN": "dummy"}):
             with self.assertRaises(Exception) as ctx:
                 complete_tdx_target("000001", close, days, ohlcv)
@@ -200,11 +200,11 @@ class TargetGapFillTests(unittest.TestCase):
         def baostock_ok(code, start, end, *, is_index=False):
             return self._raw_rows(code)
 
-        with patch("target_gap_fill.last_closed_session", return_value=pd.Timestamp("2026-07-09")), \
-             patch("target_gap_fill.fetch_history_raw", side_effect=lb_fail), \
-             patch("target_gap_fill.fetch_history_raw_tushare",
+        with patch("sonetto.target_gap_fill.last_closed_session", return_value=pd.Timestamp("2026-07-09")), \
+             patch("sonetto.target_gap_fill.fetch_history_raw", side_effect=lb_fail), \
+             patch("sonetto.target_gap_fill.fetch_history_raw_tushare",
                    side_effect=lambda *a, **k: tushare_calls.append(a)), \
-             patch("target_gap_fill.fetch_history_raw_baostock", side_effect=baostock_ok), \
+             patch("sonetto.target_gap_fill.fetch_history_raw_baostock", side_effect=baostock_ok), \
              patch.dict("os.environ", {"TUSHARE_TOKEN": ""}):
             result = complete_tdx_target("000001", close, days, ohlcv)
         self.assertEqual(result.as_response()["source"], "baostock")
@@ -233,8 +233,8 @@ class TargetGapFillTests(unittest.TestCase):
                 })
             return pd.DataFrame(rows)
 
-        with patch("target_gap_fill.last_closed_session", return_value=pd.Timestamp("2026-07-09")), \
-             patch("target_gap_fill.fetch_history_raw", side_effect=fake_fetch):
+        with patch("sonetto.target_gap_fill.last_closed_session", return_value=pd.Timestamp("2026-07-09")), \
+             patch("sonetto.target_gap_fill.fetch_history_raw", side_effect=fake_fetch):
             first = complete_tdx_target("000001", close, days, ohlcv)
             first.ohlcv["2026-07-09"]["volume"] = -1  # 验证缓存返回防御性副本
             second = complete_tdx_target("000001", close, days, ohlcv)

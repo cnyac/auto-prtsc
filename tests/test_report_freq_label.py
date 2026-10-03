@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from engine import build_report_filename
+from sonetto.engine import build_report_filename
 
 # 与 report-manager/main.js:63 的 OLD_REPORT_PATTERN 逐字一致。
 # 改这里之前先去改 main.js，反之亦然。

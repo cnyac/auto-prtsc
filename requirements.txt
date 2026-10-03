@@ -3,7 +3,6 @@ python-dotenv>=1.0
 akshare>=1.18
 baostock>=0.8
 duckdb>=1.5
-efinance>=0.5
 numpy>=2.4
 pandas>=3.0
 pyarrow>=24.0
@@ -12,7 +11,6 @@ pyyaml>=6.0
 pytz>=2025.2
 tqdm>=4.67
 tushare>=1.4
-xfinlink>=0.2
 longbridge==4.4.3
 yfinance>=1.3
 exchange-calendars>=4.13   # trade_cal.py / 单只更新 hook（CLAUDE.md §9）；<4.13 日历数据不含 2026，会 DateOutOfBounds

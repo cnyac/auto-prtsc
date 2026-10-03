@@ -5,12 +5,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from fallback_fetchers import (
+from sonetto.fallback_fetchers import (
     classify_kind,
     to_baostock_code,
     to_tushare_code,
 )
-from longbridge_fetchers import LongbridgeError
+from sonetto.longbridge_fetchers import LongbridgeError
 
 
 class CodeMappingTests(unittest.TestCase):

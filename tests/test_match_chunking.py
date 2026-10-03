@@ -20,8 +20,8 @@ from numpy.lib.stride_tricks import sliding_window_view
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import engine
-from engine import vectorized_matching, _build_ma_deviation_matrix, _chunk_size
+from sonetto import engine
+from sonetto.engine import vectorized_matching, _build_ma_deviation_matrix, _chunk_size
 
 
 def _reference(prices_matrix, target_pattern, volume_matrix=None, target_volume=None,

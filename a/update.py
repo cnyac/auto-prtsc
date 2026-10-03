@@ -9,9 +9,9 @@ from concurrent.futures import ThreadPoolExecutor
 from filelock import FileLock, Timeout
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from update_state import UpdateState
-from slice_schema import validate_schema, evaluate_gap_batch
-from storage_io import atomic_write_json
+from sonetto.update_state import UpdateState
+from sonetto.slice_schema import validate_schema, evaluate_gap_batch
+from sonetto.storage_io import atomic_write_json
 
 os.environ.pop("HTTP_PROXY", None)
 os.environ.pop("HTTPS_PROXY", None)

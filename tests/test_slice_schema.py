@@ -13,7 +13,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from slice_schema import (  # noqa: E402
+from sonetto.slice_schema import (  # noqa: E402
     SCHEMAS,
     check_continuity,
     check_price_calibration,

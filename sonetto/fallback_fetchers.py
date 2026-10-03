@@ -18,7 +18,7 @@ from datetime import date
 
 import pandas as pd
 
-from longbridge_fetchers import LongbridgeError, _validate_raw
+from sonetto.longbridge_fetchers import LongbridgeError, _validate_raw
 
 RAW_COLUMNS = [
     "日期", "开盘", "收盘", "最高", "最低",

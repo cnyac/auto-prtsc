@@ -30,11 +30,11 @@ import pandas as pd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
-import tdx_fetchers as tf
+from sonetto import tdx_fetchers as tf
 import trade_cal
 import config as _cfg  # 封装态下 QUANT_DATA/DATA_DIR 指向 SONETTO_DATA_DIR；dev 态回落 ROOT
-from update_state import UpdateState
-from slice_schema import validate_schema
+from sonetto.update_state import UpdateState
+from sonetto.slice_schema import validate_schema
 
 REL_CLOSE_TOL = 1e-3    # 重叠校验收盘价相对容差（日线）
 REL_CLOSE_TOL_W = 5e-3  # 周线容差放宽（周K数据量小，全量重拉成本低，宁可多重拉）

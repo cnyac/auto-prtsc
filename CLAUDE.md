@@ -1,64 +1,7 @@
 # CLAUDE.md
 
-> 目录与每个文件是干什么的：见 `docs/项目结构.md`。运行日志在 `logs/`。
-
-Behavioral guidelines to reduce common LLM coding mistakes.
-
-**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
-
-## 1. Think Before Coding
-
-**Don't assume. Don't hide confusion. Surface tradeoffs.**
-
-Before implementing:
-- State your assumptions explicitly. If uncertain, ask.
-- If multiple interpretations exist, present them - don't pick silently.
-- If a simpler approach exists, say so. Push back when warranted.
-- If something is unclear, stop. Name what's confusing. Ask.
-- 对于金融数据尤其是 A 股相关数据，优先检查 Tushare 可用性并从环境变量读取凭证。
-
-## 2. Simplicity First
-
-**Minimum code that solves the problem. Nothing speculative.**
-
-- No features beyond what was asked.
-- No abstractions for single-use code.
-- No "flexibility" or "configurability" that wasn't requested.
-- No error handling for impossible scenarios.
-- If you write 200 lines and it could be 50, rewrite it.
-
-Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
-
-## 3. Surgical Changes
-
-**Touch only what you must. Clean up only your own mess.**
-
-When editing existing code:
-- Don't "improve" adjacent code, comments, or formatting.
-- Don't refactor things that aren't broken.
-- Match existing style, even if you'd do it differently.
-- If you notice unrelated dead code, mention it - don't delete it.
-
-When your changes create orphans:
-- Remove imports/variables/functions that YOUR changes made unused.
-- Don't remove pre-existing dead code unless asked.
-
-The test: Every changed line should trace directly to the user's request.
-
-## 4. Goal-Driven Execution
-
-**Define success criteria. Loop until verified.**
-
-Transform tasks into verifiable goals:
-- "Add validation" → "Write tests for invalid inputs, then make them pass"
-- "Fix the bug" → "Write a test that reproduces it, then make it pass"
-- "Refactor X" → "Ensure tests pass before and after"
-
-For multi-step tasks, state a brief plan:
-```
-1. [Step] → verify: [check]
-2. [Step] → verify: [check]
-```
+> 工作流与目录归属规则见 `AGENTS.md`；文件地图见 `docs/项目结构.md`。
+> 本文件保留数据管道约束、生产事故背景和运行注意事项。运行日志在 `logs/`。
 
 ## 5. Data Sources & Credentials
 
@@ -178,7 +121,7 @@ For multi-step tasks, state a brief plan:
 ### 指数/ETF 切片 schema（8 列）
 `日期, 开盘, 收盘, 最高, 最低, 成交量, 成交额, symbol`
 
-### 写盘护栏（`slice_schema.py`，A股/美股/ETF/TDX 四条管道共用）
+### 写盘护栏（`sonetto/slice_schema.py`，A股/美股/ETF/TDX 四条管道共用）
 1. **schema 校验** — 多余列丢弃并告警，缺必需列直接拒写。A 股 13 列拆为 8 必需（`日期/开盘/收盘/最高/最低/成交量/成交额/symbol`）+ 5 可选：只有 catch-up 产出全 13 列，daily/single/quarterly 历来只产 8 列核心列。
 2. **断档护栏** — 只挂在 catch-up 的全市场按日快照写入点（`_batch_write_slices`；原 plain 模式的两处随之删除）。单只标的分不清「停牌」与「管道故障」（72% 的 A 股有停牌型历史缺口），故改用批次横截面：缺口只影响批内少数标的→视为停牌放行；影响 ≥10% 或 ≥1000 只→判定系统性故障，**整批拒写并告警**。阈值按 2026-05-14 事故（2109/5768≈36.6%）与长尾发散人口（272 只）之间校准。
 3. **脏行防御** — `_reject_invalid_rows` 拒绝日期 NaT / OHLC 全 NaN 的行落盘。
@@ -186,7 +129,7 @@ For multi-step tasks, state a brief plan:
 
 逐标的显式区间拉取路径**不挂**断档护栏：那里没有批次可比，硬拒会让停牌复牌的标的死锁（重复 fetch 永远返回同样的截断区间）。
 
-### 断点续传与进度（`update_state.py`）
+### 断点续传与进度（`sonetto/update_state.py`）
 A股/美股/ETF/TDX 全部管道接入。同一状态文件既存 done 集合供续跑跳过，也供 launcher 读 current/total/counts/phase 渲染前端进度。`job + target_date` 双匹配才复用 checkpoint（防止拿旧日期记录跳过当日应更新标的）。终态转存 `.prev.json` 供前端「查看上次更新结果」。数据源返回空一律记 `fail` 而非 `skip`（分不清节假日与限频，宁可重试不可静默漏标的）。
 
 ### 宽表
@@ -211,7 +154,7 @@ groupby 出几千个常驻 DataFrame，美股 689MB；现为一块 float64 数�
 **已评估并否决的提速**：① 相似度公式代数展开（Σx²−2mnΣx…）—— 近平段窗口（约 12%）灾难性抵消，
 分数误差最高 42 分、数千个 80 分闸门翻转；② float32 —— 仅快 1.3~1.5× 且分数漂移。核心核函数保持逐位不变。
 
-⚠ **匹配按标的分块，不要改回全量物化**（`engine.py` 的 `_MATCH_CHUNK_BYTES` / `_chunk_size`，2026-08-14 加）。
+⚠ **匹配按标的分块，不要改回全量物化**（`sonetto/engine.py` 的 `_MATCH_CHUNK_BYTES` / `_chunk_size`，2026-08-14 加）。
 `sliding_window_view` 本身是零拷贝视图，但**归一化那一步会把它物化**成
 (标的数 × 窗口数 × L) float64 —— 美股池 L=40 就是 **1.13 GiB**（917×4139×40×8）。
 原写法 `np.sum(rw * (norm_w - norm_t)**2, axis=2)` 还会连开 4 份临时数组，开均线偏离率
@@ -284,7 +227,7 @@ yfinance 上 VMRK 带 EQR 全部历史）→ 池中 EQR/AVB 换成 VMRK；LBRDK 
 成交额=元→÷1000 对齐指数切片的千元。东财对连发请求会直接断连，内置重试一次。**`980111.CNI` 国证生物三家都无实时源**，
 仍会响亮报错。契约见 `tests/test_index_intraday_snapshot.py`。
 
-TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标切片尾部，仅在确有缺口时补日K到最近完整收盘日，**降级链：长桥 `ForwardAdjust` → Tushare（不复权，`fallback_fetchers.py`）→ baostock（不复权，免凭证）**。补齐数据**只在请求内存中使用**，不写 `tdx_db`、manifest 或宽表。每个源独立走同一校准闸门（`normalize_with_tdx`），取数额外包含至少 2 个 TDX 重叠日：收盘价末日偏差须 ≤0.5%；成交量个股只允许自动识别 `×1(股)` / `×100(手→股)`，指数/ETF 另放开 `×0.01(股→手，baostock 指数)`，成交额亦须对账识别倍率（Tushare=手/千元、baostock=股/元，实测校准误差 ~1e-8）；口径不明即降级下一源，全败才拒绝。兜底源不复权的原因：尾部无除权时不复权==前复权；有除权时 TDX 锚点已漂移，连续性护栏必须整体拒绝并引导全库更新。随后才允许腾讯快照拼接今天。
+TDX 源不调用上述 Tushare 管道；改由 `sonetto/target_gap_fill.py` 检查目标切片尾部，仅在确有缺口时补日K到最近完整收盘日，**降级链：长桥 `ForwardAdjust` → Tushare（不复权，`sonetto/fallback_fetchers.py`）→ baostock（不复权，免凭证）**。补齐数据**只在请求内存中使用**，不写 `tdx_db`、manifest 或宽表。每个源独立走同一校准闸门（`normalize_with_tdx`），取数额外包含至少 2 个 TDX 重叠日：收盘价末日偏差须 ≤0.5%；成交量个股只允许自动识别 `×1(股)` / `×100(手→股)`，指数/ETF 另放开 `×0.01(股→手，baostock 指数)`，成交额亦须对账识别倍率（Tushare=手/千元、baostock=股/元，实测校准误差 ~1e-8）；口径不明即降级下一源，全败才拒绝。兜底源不复权的原因：尾部无除权时不复权==前复权；有除权时 TDX 锚点已漂移，连续性护栏必须整体拒绝并引导全库更新。随后才允许腾讯快照拼接今天。
 
 长桥认证**以三件套为准**：`%APPDATA%\Sonetto\.env`（或项目根 `.env`）配 `LONGBRIDGE_APP_KEY/APP_SECRET/ACCESS_TOKEN`，开发者后台生成，Access Token 有效期 3 个月，过期报 401004 后去后台重置再填回。**不要配 OAuth**：本账户主体为长桥新加坡（token `ac=lb_sg`），OAuth 会话在行情后端未开通，全市场返回 500000 internal error（2026-07-12 实测，trace_id=9b9fc8ac33864be48901aa04a69f5e4e）；也不要设 `LONGBRIDGE_REGION=cn`（大陆网关同样 500000），SDK 默认端点 `openapi.longbridge.com` 即可。代码保留 OAuth-first 逻辑（`LONGBRIDGE_OAUTH_CLIENT_ID` 配置时优先），仅供长桥侧修复后启用。
 
@@ -313,7 +256,7 @@ TDX 源不调用上述 Tushare 管道；改由 `target_gap_fill.py` 检查目标
 - 类比预测层 horizons 改为 3/6/12 个月（`forecast["unit"]="个月"`，报告按 unit 显示）；60 个月会把大部分窗口挤出数据尾部。
 - 未完成月K 复用 `include_partial_week` 开关与 `drop_incomplete_last_week(period_freq="M")`（XNYS 日历判断本月是否走完）。
 
-⚠ **`W2D` / `3D2D` 强制关闭成交额加权**（`app_base.py` 的 `_AGG_TO_DAILY_VOL_NOTE`）：目标是多日总量，池子窗口是日成交量，量纲不可比。响应字段沿用 `w2d_volume_note`（前端已接住），文案按频率区分。
+⚠ **`W2D` / `3D2D` 强制关闭成交额加权**（`sonetto/app_base.py` 的 `_AGG_TO_DAILY_VOL_NOTE`）：目标是多日总量，池子窗口是日成交量，量纲不可比。响应字段沿用 `w2d_volume_note`（前端已接住），文案按频率区分。
 
 ⚠ **3日K 按同花顺口径聚合**（`resample_ohlcv_ndays`）—— 老板看的是同花顺的图，口径必须对得上：
 - **按自然年重新起算**，每年从该标的**自己**在该年的首个交易日开始数，跨年不合并
@@ -348,7 +291,7 @@ XLS 模式下隐藏 `W2D`/月线、数据源、盘中开关，成交额加权置
 **仍未对齐、且刻意不做的**：成交额加权（日内路径 `volume_matrix=None` 恒不生效，XLS 末根是盘中不完整成交量，与宽表全日量纲不可比，接上就是假精度）。**未做、可后续补的**：类比预测层（传 `forecast_top_n=100` 即可）、W2D、`default`/`tdx` 数据源切换（`MARKET_CONFIG` 目前是硬编码路径）。
 
 ### 报告文件名的频率后缀
-`build_report_filename()`（`engine.py`）是唯一构造点：日线不加后缀（与历史报告逐字一致），`W`/`W2D` 都加 `_周线`，`3D2D` 加 `_3日线`。
+`build_report_filename()`（`sonetto/engine.py`）是唯一构造点：日线不加后缀（与历史报告逐字一致），`W`/`W2D` 都加 `_周线`，`3D2D` 加 `_3日线`。
 
 ⚠ **Sonetto 报告管理器用 `/^(\d{8})_([^_]+)_(.+)\.html$/`（`report-manager/main.js:63`）解析文件名，解析失败的报告不会被收录。** 第 3 组贪婪、吃得下下划线，所以后缀只能加在第 3 段；第 2 段（代码）永远不得含下划线。契约由 `tests/test_report_freq_label.py` 钉死（测试里抄了一份同样的正则，改一边要改两边）。
 
@@ -371,22 +314,24 @@ XLS 模式下隐藏 `W2D`/月线、数据源、盘中开关，成交额加权置
 
 **末端硬门槛（"最后 N 日必须够像"）—— 已评估，暂不做**。详见 `scripts/dev/experiment_tail_n.py` 头部。
 
-### 维护脚本（`scripts/`，2026-09-24 按用途分为 `tdx/`、`maintenance/`、`datasource/`、`dev/`，每个文件的用途见 `docs/项目结构.md`）
-体检 / 修复类（可反复跑，默认 dry-run，`--apply` 才写盘）：
-- `verify_slices.py` — **全库体检**：扫 10 个切片库的尾部落后、内部缺口、manifest 一致性。`--check-suspension` 用 Tushare `suspend_d` 交叉验证，把缺口拆成「停牌可解释 / 真缺口 / 无法判定」三类
-- `refetch_volume_from_tushare.py` — 用 Tushare 原值重写个股切片的成交量/成交额两列（**只碰这两列，价格原封不动**）。带断点续传，`--limit N` 分段跑；幂等，重跑已一致的标的记 skip
-- `clean_nat_rows.py` — 清理 NaT 脏行（写前强制备份 + 逐文件校验）
+### 维护脚本
 
-- `fix_cni_index_names.py` — 按国证官网权威名修正 `*.CNI` 指数 manifest 的 `name`（只改名，不碰行情；每次运行先联网核对内置快照，核对不过拒绝写盘）
-- `rewrite_index_history_tushare.py` — 用 Tushare 重写指数切片**既有日期范围内**的历史（重叠日整行换 Tushare 值、补范围内缺口、发布前回溯行保留、范围外不碰）；默认只诊断出报告，`--apply` 前整份备份，`--only` 限定名单
-- `thaw_csi_index_slices.py` — 解冻真身在 `.CSI` 的中证指数切片并补回从未落盘的历史。自动探测「交易所后缀取不到数、但 `.CSI` 取得到」的切片；**重叠日收盘校准闸门 ≤0.5%**，对不上整只拒绝（`sz931800` 就是这么被拦的，差 52.6%）。单次拉全量不分批（分批会撞限频后静默返回残缺历史），任何异常整只放弃
-灾难恢复 / 手工扩池：
-- `refetch_stocks_from_tushare.py` — 从 Tushare 全量重拉个股切片（修复历史单位 bug）
-- `refetch_index_from_tushare.py` — 重拉指数切片
-- `add_us_tickers.py` — 向美股池增量补充 ticker（命令行传参，见「美股股票池」一节）
+当前受支持的入口统一放在 `scripts/maintenance/`，文件用途见 `docs/项目结构.md`。
+
+- `verify_slices.py`：全库体检，默认只读。
+- `add_us_tickers.py`：美股扩池。
+- `rewrite_index_history_tushare.py`：指数既有历史诊断/修复，默认只诊断。
+- `refetch_us_history_yfinance.py`：美股负价格、拆股断崖、代码复用修复；问题会复发，保留。
+- `clean_nat_rows.py`：NaT 事故工具；根因与完成情况未核实，暂留，默认只扫描。
+- `refetch_volume_from_tushare.py`：成交量/额事故工具；既有 checkpoint 仍为 running，暂留，默认 dry-run。
+
+2026-10-03 退役：`fix_cni_index_names.py`（两库 16 条名称逐项复核正确）、
+`thaw_csi_index_slices.py`（2026-08-13 一次性补历史已完成）；旧的
+`refetch_index_from_tushare.py` / `refetch_stocks_from_tushare.py`（按倍率猜测并整只覆盖，
+已由有校验的维护路径替代）。事故记录保留，退役源码可从 Git 历史恢复，不再运行旧命令。
 
 ### ETF 管道与 etf_cc 的契约
-`etf_data_api.py` 提供 5 个函数供 `D:\git\etf_cc` 调用：`get_a_etf_ohlcv` / `get_a_etf_realtime` / `run_a_etf_daily_update` / `get_us_ohlcv` / `get_a_etf_pool_names`。**改签名前确认 etf_cc 侧兼容**。
+`etf_data_api.py` 提供 7 个函数供 `D:\git\etf_cc` 调用：`get_a_etf_ohlcv` / `get_a_etf_realtime` / `run_a_etf_daily_update` / `get_us_ohlcv` / `get_a_etf_pool_names` / `run_us_single_update` / `get_us_names`。**改签名前确认 etf_cc / mark_cc 侧兼容**。
 
 ## 9. Frontend: 鉴往 / The Mirror
 
@@ -448,10 +393,10 @@ python scripts/tdx/tdx_build.py
 # 增量更新（重叠校验自动探测除权，对不上则整只全量重拉；库越旧耗时越长，全新鲜时 ~85s）
 python scripts/tdx/tdx_update.py
 ```
-更新为**手动触发**（用户按需，通常半月/一月一次）：前端「更新通达信库」按钮（`launcher.py /api/tdx/update`）或上述命令。需通达信客户端在线，未开则明确报错退出。不挂 scheduler 定时任务。TDX 源匹配时按「长桥→Tushare→baostock」降级链临时补当前目标；缺凭证、无权限、限频、复权/单位不一致或返回空时逐源降级、不污染本地库，全链失败则 TDX_ONLY 新鲜度硬门槛继续阻断并提示全库更新退路。只读行情探针：`longbridge_probe.py --code 000001 --kind stock [--source tushare|baostock|jumei]`（OAuth 注册/授权脚本保留但本账户不可用，见上文认证段）。**聚美智数**（阿里云市场 cmapi00065924，APPCODE 简单认证，`POST /finance/a-kline-restoration`，`type=101 fuquan=0`）已实现 `jumei_fetchers.py` fetcher 与探针，实测口径成交量=手/成交额=元（经重叠日闸门 ×100/×1 自动识别），单次调用返回最近 100 根日K；**当前仅探针验证、默认未挂入 `_default_sources` 降级链**，试用满意后配 `JUMEI_APPCODE` 并在 `target_gap_fill._default_sources` 挂入即可（位置任选，数据真实性由重叠日闸门保证）。
+更新为**手动触发**（用户按需，通常半月/一月一次）：前端「更新通达信库」按钮（`launcher.py /api/tdx/update`）或上述命令。需通达信客户端在线，未开则明确报错退出。不挂 scheduler 定时任务。TDX 源匹配时按「长桥→Tushare→baostock」降级链临时补当前目标；缺凭证、无权限、限频、复权/单位不一致或返回空时逐源降级、不污染本地库，全链失败则 TDX_ONLY 新鲜度硬门槛继续阻断并提示全库更新退路。只读行情探针：`longbridge_probe.py --code 000001 --kind stock [--source tushare|baostock|jumei]`（OAuth 注册/授权脚本保留但本账户不可用，见上文认证段）。**聚美智数**（阿里云市场 cmapi00065924，APPCODE 简单认证，`POST /finance/a-kline-restoration`，`type=101 fuquan=0`）已实现 `sonetto/jumei_fetchers.py` fetcher 与探针，实测口径成交量=手/成交额=元（经重叠日闸门 ×100/×1 自动识别），单次调用返回最近 100 根日K；**当前仅探针验证、默认未挂入 `_default_sources` 降级链**，试用满意后配 `JUMEI_APPCODE` 并在 `target_gap_fill._default_sources` 挂入即可（位置任选，数据真实性由重叠日闸门保证）。
 
 ### 前端切换
-`app_base.py` 读请求体 `data_source`（`default`/`tdx`），经 `_resolve_source()` 选路径。`AppConfig.alt_sources` 配置 TDX 源路径。
+`sonetto/app_base.py` 读请求体 `data_source`（`default`/`tdx`），经 `_resolve_source()` 选路径。`AppConfig.alt_sources` 配置 TDX 源路径。
 
 ## 知识库指针（Obsidian Vault）
 
