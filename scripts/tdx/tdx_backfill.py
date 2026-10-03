@@ -29,16 +29,17 @@ import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from sonetto import tdx_fetchers as tf
+import config as _cfg
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-TDX_DB = os.path.join(ROOT, "tdx_db")
+TDX_DB = _cfg.TDX_DATA_DIR
 
 # 各 (market, kind) 的源代码目录（取裸代码清单）与输出切片目录
 SRC_SLICES = {
-    ("A", "stock"): os.path.join(ROOT, "quant_data", "slices"),
-    ("A", "index"): os.path.join(ROOT, "quant_data", "index_slices"),
-    ("A", "etf"):   os.path.join(ROOT, "quant_data", "etf_slices"),
-    ("US", "stock"): os.path.join(ROOT, "quant_data", "us", "slices"),
+    ("A", "stock"): os.path.join(_cfg.QUANT_DATA, "slices"),
+    ("A", "index"): os.path.join(_cfg.QUANT_DATA, "index_slices"),
+    ("A", "etf"):   os.path.join(_cfg.QUANT_DATA, "etf_slices"),
+    ("US", "stock"): os.path.join(_cfg.QUANT_DATA, "us", "slices"),
 }
 OUT_SLICES = {
     ("A", "stock"): os.path.join(TDX_DB, "quant_data", "slices"),
@@ -69,7 +70,7 @@ def sync_index_manifest():
     开发机：quant_data/index_slice_manifest.json 存在 → 复制覆盖 tdx_db 内的副本。
     端用户机：源不存在 → 保留 tdx_db 内已有副本，不报错。
     """
-    src = os.path.join(ROOT, "quant_data", "index_slice_manifest.json")
+    src = os.path.join(_cfg.QUANT_DATA, "index_slice_manifest.json")
     if not os.path.exists(src):
         return
     dst_dir = os.path.join(TDX_DB, "quant_data")

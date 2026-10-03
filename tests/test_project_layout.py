@@ -23,6 +23,7 @@ def tmp_path():
 def _probe(root, data, code):
     env = os.environ.copy()
     env.update(SONETTO_INSTALL_DIR=str(root), SONETTO_DATA_DIR=str(data),
+               SONETTO_RUNTIME_DIR=str(data / "runtime"),
                SONETTO_READONLY="1", SONETTO_TDX_ONLY="1", SONETTO_NO_BROWSER="1",
                PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
     result = subprocess.run(
@@ -84,6 +85,9 @@ def test_external_python_consumers_keep_their_imports_and_data_contract(tmp_path
     df.rename(columns={"date": "日期", "open": "开盘", "close": "收盘", "high": "最高",
                        "low": "最低", "volume": "成交量", "amount": "成交额"}).to_parquet(a_slices / "SH510050.parquet")
     df.to_parquet(us_slices / "AAPL.parquet")
+    us_names = tmp_path / "us" / "US_Daily_Close_Wide_Names.json"
+    us_names.parent.mkdir()
+    us_names.write_text('{"AAPL":"Apple"}', encoding="utf-8")
     pool = tmp_path / "pool.yaml"
     pool.write_text('etfs:\n  - code: SH510050\n    name: 测试ETF\n', encoding="utf-8")
     _probe(ROOT, tmp_path, """
@@ -104,6 +108,7 @@ u = api.get_us_ohlcv(['AAPL'], '2020-01-01', '2020-01-03')
 assert list(a.columns) == list(u.columns) == ['date', 'code', 'open', 'close', 'high', 'low', 'volume', 'amount']
 assert a.iloc[0]['volume'] == 12300 and a.iloc[0]['amount'] == 129150
 assert u.iloc[0]['close'] == 10.5
+assert api.get_us_names() == {'AAPL': 'Apple'}
 assert api.get_a_etf_pool_names('pool.yaml') == {'SH510050': '测试ETF'}
 with patch('a.etf_update.update_pool', return_value={'ok': 1}) as update:
     assert api.run_a_etf_daily_update('pool.yaml', True) == {'ok': 1}
@@ -122,7 +127,8 @@ def test_cleanup_does_not_descend_into_data_reports_or_linked_directories(tmp_pa
     script = repo / "scripts" / "dev" / "clean_workspace.ps1"
     script.parent.mkdir(parents=True)
     shutil.copy2(ROOT / "scripts" / "dev" / "clean_workspace.ps1", script)
-    protected = ["quant_data", "tdx_db", ".update_state", "semi_daily_data", "etf_weight_reports", "a/报告", "us/报告"]
+    protected = ["quant_data", "tdx_db", ".update_state", "semi_daily_data", "etf_weight_reports", "a/报告", "us/报告",
+                 "data/quant_data", "data/tdx_db", "runtime/.update_state", "runtime/semi_daily_data", "runtime/etf_weight_reports"]
     for directory in protected:
         folder = repo / directory / "__pycache__"
         folder.mkdir(parents=True)

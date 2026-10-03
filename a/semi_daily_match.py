@@ -23,9 +23,9 @@ from sonetto.engine import (
 # 配置
 # ============================================================
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SEMI_DAILY_DIR = os.path.join(ROOT, "semi_daily_data")
 
 import config as _cfg
+SEMI_DAILY_DIR = _cfg.UPLOAD_DIR
 
 MARKET_CONFIG = {
     "A": {

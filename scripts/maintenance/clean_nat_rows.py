@@ -33,7 +33,9 @@ from pathlib import Path
 import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-SLICES_DIR = REPO_ROOT / "quant_data" / "slices"
+sys.path.insert(0, str(REPO_ROOT))
+from config import QUANT_DATA
+SLICES_DIR = Path(QUANT_DATA) / "slices"
 
 # OHLC 及相关数值列 —— 若日期为 NaT 或这些列全为 NaN，判定为脏行
 NUMERIC_COLS = [
@@ -212,7 +214,7 @@ def main():
 
     # ---- 备份 ----
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    backup_dir = REPO_ROOT / "quant_data" / f".backup_nat_{ts}"
+    backup_dir = Path(QUANT_DATA) / f".backup_nat_{ts}"
     print(f"\n开始备份 {len(results)} 个文件...")
     backup_ok = do_backup(results, backup_dir)
     if not backup_ok:

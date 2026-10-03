@@ -82,7 +82,7 @@ def generate_html_report(matches, target_info, target_code, target_name, output_
     _echarts_js = ""
     try:
         import config as _cfg_for_echarts
-        _ec_path = os.path.join(_cfg_for_echarts.INSTALL_DIR, "static", "lib", "echarts.min.js")
+        _ec_path = os.path.join(_cfg_for_echarts.WEB_DIR, "static", "lib", "echarts.min.js")
         if os.path.exists(_ec_path):
             with open(_ec_path, "r", encoding="utf-8") as _f:
                 _echarts_js = _f.read()
@@ -99,7 +99,7 @@ def generate_html_report(matches, target_info, target_code, target_name, output_
     _jszip_js = ""
     try:
         import config as _cfg_for_jszip
-        _jszip_path = os.path.join(_cfg_for_jszip.INSTALL_DIR, "static", "lib", "jszip.min.js")
+        _jszip_path = os.path.join(_cfg_for_jszip.WEB_DIR, "static", "lib", "jszip.min.js")
         if os.path.exists(_jszip_path):
             with open(_jszip_path, "r", encoding="utf-8") as _f:
                 _jszip_js = _f.read()

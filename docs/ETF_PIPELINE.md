@@ -10,11 +10,11 @@ A 股 ETF 切片为 `etf_cc` / `mark_cc` 提供数据，与个股和指数管道
 | `a/etf_fetchers.py` | Tushare 历史、腾讯快照、AKShare 历史兜底及单位转换 |
 | `a/etf_update.py` | 池内标的缺口 / 尾部更新、全量回填 |
 | `etf_data_api.py` | A 股 ETF / 美股区间数据、更新触发及名称读取 |
-| `quant_data/etf_slices/<code>.parquet` | A 股 ETF 独立切片 |
-| `quant_data/etf_slice_manifest.json` | ETF 历史日期范围 |
-| `quant_data/etf_dlq.jsonl` | 更新失败明细 |
-| `quant_data/etf_update_summary_<ts>.json` | 单次汇总 |
-| `quant_data/us/slices/<code>.parquet` | 美股复用现有切片 |
+| `data/quant_data/etf_slices/<code>.parquet` | A 股 ETF 独立切片 |
+| `data/quant_data/etf_slice_manifest.json` | ETF 历史日期范围 |
+| `data/quant_data/etf_dlq.jsonl` | 更新失败明细 |
+| `data/quant_data/etf_update_summary_<ts>.json` | 单次汇总 |
+| `data/quant_data/us/slices/<code>.parquet` | 美股复用现有切片 |
 
 ETF 不混入个股池或个股宽表。当前接口直接读切片，不依赖 ETF 宽表重建。
 旧 `a/etf_build.py` 与默认库 Universe 长表已经退役。

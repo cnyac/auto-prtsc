@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 > 工作流与目录归属规则见 `AGENTS.md`；文件地图见 `docs/项目结构.md`。
-> 本文件保留数据管道约束、生产事故背景和运行注意事项。运行日志在 `logs/`。
+> 本文件保留数据管道约束、生产事故背景和运行注意事项。运行日志在 `runtime/logs/`。
 
 ## 5. Data Sources & Credentials
 
@@ -54,7 +54,7 @@
 `us/build_universe.py`（绕过写盘护栏与外盘路由，`us/update.py` 的自适应窗口已覆盖）、`pool_filter.py`（会整份覆盖手工维护的股票池）、
 子应用无人调用的 `/api/update`、`/api/build`、`/api/job_status`，以及 A 股/美股的 `--quarterly-backfill`（名为"全量回填"，实际只从各切片末尾往后补，与 catch-up / 美股自适应窗口重复，且慢几十倍、降级链含 akshare）。**更新入口只剩下表这几条。**
 
-⚠ **本仓库没有「从零建库」脚本**（被删的 `a/build_universe.py` 走 akshare、`us/build_universe.py` 同样被日更覆盖）：新机器靠数据包 / 拷贝 `quant_data/`；新增美股标的用 `scripts/maintenance/add_us_tickers.py`（拉全历史）。
+⚠ **本仓库没有「从零建库」脚本**（被删的 `a/build_universe.py` 走 akshare、`us/build_universe.py` 同样被日更覆盖）：新机器靠数据包 / 拷贝 `data/quant_data/`；新增美股标的用 `scripts/maintenance/add_us_tickers.py`（拉全历史）。
 
 ### 美股更新
 - `python us/update.py` — 日常增量（yfinance → akshare 新浪兜底；落后 >5 天自动改区间下载，不会留缺口）
@@ -63,7 +63,7 @@
 
 ### ETF 更新（独立管道，为 `D:\git\etf_cc` 供数据）
 - `python a/etf_update.py` — 日常增量（39 只，池配置在 `etf_cc/config/pool_a.yaml`）
-- 数据目录 `quant_data/etf_slices/`，**不要混入** `slices/` 或 `index_slices/`
+- 数据目录 `data/quant_data/etf_slices/`，**不要混入** `slices/` 或 `index_slices/`
 - 不要把 ETF 加进 `stock_pool_filtered.json` 或 `A_Share_Daily_Close_Wide.parquet`
 
 ## 8. Data Pipeline Reference
@@ -74,10 +74,10 @@
 
 | 目录 | 内容 | 单位约定 |
 |---|---|---|
-| `quant_data/slices/` | A 股个股（~5768 只） | 成交量=股, 成交额=元 |
-| `quant_data/index_slices/` | A 股指数（658 只） | vol/amount = Tushare 原值（手/千元），**不做转换** |
-| `quant_data/us/slices/` | 美股（914 只） | volume=股, 无 amount |
-| `quant_data/etf_slices/` | A 股 ETF（39 只） | 成交量=股, 成交额=元 |
+| `data/quant_data/slices/` | A 股个股（~5768 只） | 成交量=股, 成交额=元 |
+| `data/quant_data/index_slices/` | A 股指数（658 只） | vol/amount = Tushare 原值（手/千元），**不做转换** |
+| `data/quant_data/us/slices/` | 美股（914 只） | volume=股, 无 amount |
+| `data/quant_data/etf_slices/` | A 股 ETF（39 只） | 成交量=股, 成交额=元 |
 
 ✅ `slices/` 的成交量/成交额已于 2026-07-30 用 Tushare 原值全库重写对齐（`scripts/maintenance/refetch_volume_from_tushare.py`），5766/5768 只逐值相符。两处例外见 `docs/数据待办.md` 第 3 条。
 
@@ -109,7 +109,7 @@
 
 ⚠ **整个 CSI 命名空间（8000 只，权益相关约 3800）与 SW 申万（950 只）仍未进库** ——
 `a/crawl_index.py` 只查 Tushare `index_basic` 的 SSE/SZSE（2026-09-24 起纯 Tushare，去掉了 akshare 列表与腾讯日线源），只新增库里没有的指数（按裸代码判重，深交所 98xxxx 国证按 `.CNI` 命名）；先 `--dry-run` 看清单。扩池范围待定，见 `docs/数据待办.md` 第 8 条。
-⚠ **指数切片与 Tushare 的一致性**（2026-09-24 全库诊断 `scripts/maintenance/rewrite_index_history_tushare.py`，报告在 `quant_data/index_rewrite_report_*.json`）：658 只里 590 只有差异，其中 530 只只是价格第三位小数的舍入差；**收盘差 >0.1% 的 10 只已用 Tushare 重写**（sh000001/000007/000170/000849/000867/000869、sz399299/399302/980001/980023，备份 `quant_data/_backup_index_rewrite_20260924_223550/`）。**未修（用户决定暂不动）**：约 50 只成交量口径不同（如 sz399001 深证成指 2010~2026-07 量为 Tushare 的 1.3~16 倍）、范围内缺 23340 个交易日（如 sz399812 只有 Tushare 的一半）、28986 行指数发布前的回溯历史 Tushare 没有（来源为旧爬虫，无从核实）。要修就对名单跑 `--apply --only ...`；注意宽表里的指数改了会让匹配结果与旧报告不可比。
+⚠ **指数切片与 Tushare 的一致性**（2026-09-24 全库诊断 `scripts/maintenance/rewrite_index_history_tushare.py`，报告在 `data/quant_data/index_rewrite_report_*.json`）：658 只里 590 只有差异，其中 530 只只是价格第三位小数的舍入差；**收盘差 >0.1% 的 10 只已用 Tushare 重写**（sh000001/000007/000170/000849/000867/000869、sz399299/399302/980001/980023，备份 `data/quant_data/_backup_index_rewrite_20260924_223550/`）。**未修（用户决定暂不动）**：约 50 只成交量口径不同（如 sz399001 深证成指 2010~2026-07 量为 Tushare 的 1.3~16 倍）、范围内缺 23340 个交易日（如 sz399812 只有 Tushare 的一半）、28986 行指数发布前的回溯历史 Tushare 没有（来源为旧爬虫，无从核实）。要修就对名单跑 `--apply --only ...`；注意宽表里的指数改了会让匹配结果与旧报告不可比。
 目前只按需单独补了 **`931008.CSI` 汽车指数**（2026-08-13，用户点名）：文件名直接用 ts_code
 `931008.CSI.parquet`（同国证 `.CNI` 惯例，不再造"sh/sz 前缀却不属于交易所"的命名谎言）；
 **只收 2017-08-02 起 2193 行**，因为 2013-07-15~2017-08-01 那 989 行只有收盘、Tushare 与中证官网
@@ -246,7 +246,7 @@ TDX 源不调用上述 Tushare 管道；改由 `sonetto/target_gap_fill.py` 检�
 ⚠ **月线 `M`**（2026-09-24 加，长线用）：月线宽表 `us/US_Monthly_Close_Wide.parquet` 由 `us/build.py`
 的 `build_monthly_from_daily()` 从日线宽表取**每月最后一个交易日那一行**（标签是真实交易日，不是自然月末 ——
 周线宽表用 `resample('W-FRI')` 标自然周五，月线刻意不照抄，否则候选展示对不上 Detail）。`--from-universe` 末尾自动跑，
-或单跑 `--monthly`；`tdx_db/us` 副本同理。宽表 2010 起截断 → **只有约 200 根月K**，覆盖不到 2000/2008 两轮熊市。
+或单跑 `--monthly`；`data/tdx_db/us` 副本同理。宽表 2010 起截断 → **只有约 200 根月K**，覆盖不到 2000/2008 两轮熊市。
 - 候选的展示K线经 `run_pattern_search(bar_period=...)` → `_aggregate_detail()` 从日线 Detail **真聚合**成月K/周K。
   周线 `W`（主匹配与日内匹配）同样传 `bar_period="W-FRI"`：**2026-09-24 前周线报告的候选K线其实是「周五那天的日K」**，
   开高低全错，且节假日周五直接缺根。
@@ -335,7 +335,7 @@ XLS 模式下隐藏 `W2D`/月线、数据源、盘中开关，成交额加权置
 
 ## 9. Frontend: 鉴往 / The Mirror
 
-暗色 zinc 主题 + 红强调，纯色背景。`templates/index.html` 单文件嵌入所有 CSS+JS+HTML。
+暗色 zinc 主题 + 红强调，纯色背景。`web/templates/index.html` 单文件嵌入所有 CSS+JS+HTML。
 
 ### 护栏（违反必出 bug）
 1. **绝不引入 Tailwind `forms` 插件** — `!important` 白底覆盖暗色主题自绘控件
@@ -350,16 +350,16 @@ XLS 模式下隐藏 `W2D`/月线、数据源、盘中开关，成交额加权置
 「更新通达信库」及其进度面板在数据管理页。数据状态只在数据管理页可见时轮询。
 
 ### 报告内嵌的 echarts 是精简构建
-`static/lib/echarts.min.js` 被 `engine.generate_html_report` **整段内嵌进每份报告**，故做了按需构建（1000KB → 545KB，
+`web/static/lib/echarts.min.js` 被 `engine.generate_html_report` **整段内嵌进每份报告**，故做了按需构建（1000KB → 545KB，
 仅含 candlestick/line/bar + grid/title/tooltip/axisPointer/markArea/dataZoom-inside + canvas）。
 **报告新增图表类型或组件时必须按文件头说明重建**，否则对应配置静默不生效、不报错。
 
 ### 打包同步
 前端改动后端用户版目录不自动跟随。正式打包：`python build_client.py all`（详见 `docs/打包发布指南.md`）。端用户版为 TDX_ONLY 模式（`SONETTO_TDX_ONLY=1`）：A 股历史库仅走通达信，无 Tushare 全库管道；如需当前目标临时补缺，长桥三件套 + `TUSHARE_TOKEN`（降级源）放 `%APPDATA%\Sonetto\.env`，baostock 免凭证兜底。旧的单体打包流程已经退役。
 
-## 10. TDX 通达信双库 — `tdx_db/`
+## 10. TDX 通达信双库 — `data/tdx_db/`
 
-隔离数据库 `tdx_db/`（gitignored），前端「现有库/通达信库」切换。**现有库零改动**。
+隔离数据库 `data/tdx_db/`（gitignored），前端「现有库/通达信库」切换。**现有库零改动**。
 
 ### 关键约束
 - **取数前必须启动并登录通达信客户端**，否则 `tq.initialize` 报错
@@ -378,7 +378,7 @@ XLS 模式下隐藏 `W2D`/月线、数据源、盘中开关，成交额加权置
 - **日线增量补洞**：近一年内有内部缺口时从缺口前起取、重叠合并（停牌也会命中，只是多取一段）；周K 本就按窗口整段替换
 - 补完盘后数据后须 `--no-resume` 重跑（当天的 checkpoint 已把各标的记为完成）。2026-09-25 实测修复：个股 5504→57（剩余均为停牌，与现有库一致），周K指数全修复
 - **周K 缺周检测**（`_first_weekly_gap`，按 W-FRI 周期比对）：原先只看最后一根，最后一根新就跳过，中间缺周永远补不上
-- **指数/ETF 连续性拒写**（`skip_gap`）：指数不停牌，新数据与库尾间缺交易日即拒写、停在原尾部（匹配时由补缺降级链补尾）。⚠ 客户端「盘后数据下载」只覆盖股票与常用指数：国证/深证细分指数的本地日线（`D:/tdx/vipdoc/<sh|sz>/lday/*.day`）停在 2026-05-28，TQ 取数只返回当天一根。**解法：`tf.refresh_daily_cache()`（`tq.refresh_kline`）让客户端从服务器补拉该标的日K**，`update_one` 发现取回数据缺交易日时自动先刷新再重取。2026-09-25 以此修复 390 只：369 只因重叠日对不上走全量重拉，经 Tushare 核对**旧值是错的**（6~7 月若干天整段错位一日，如 sz399811 旧 07-10 收盘=真 07-09），新值与 Tushare 逐位一致；历史无丢失，指数日线空档归零。先撤掉的孤立 09-24 bar 备份在 `tdx_db/_backup_orphan_bar_0924_20260925_161450/`
+- **指数/ETF 连续性拒写**（`skip_gap`）：指数不停牌，新数据与库尾间缺交易日即拒写、停在原尾部（匹配时由补缺降级链补尾）。⚠ 客户端「盘后数据下载」只覆盖股票与常用指数：国证/深证细分指数的本地日线（`D:/tdx/vipdoc/<sh|sz>/lday/*.day`）停在 2026-05-28，TQ 取数只返回当天一根。**解法：`tf.refresh_daily_cache()`（`tq.refresh_kline`）让客户端从服务器补拉该标的日K**，`update_one` 发现取回数据缺交易日时自动先刷新再重取。2026-09-25 以此修复 390 只：369 只因重叠日对不上走全量重拉，经 Tushare 核对**旧值是错的**（6~7 月若干天整段错位一日，如 sz399811 旧 07-10 收盘=真 07-09），新值与 Tushare 逐位一致；历史无丢失，指数日线空档归零。先撤掉的孤立 09-24 bar 备份在 `data/tdx_db/_backup_orphan_bar_0924_20260925_161450/`
 
 ### 更新命令
 ```bash

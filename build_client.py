@@ -35,6 +35,7 @@ import tempfile
 import time
 import urllib.request
 import zipfile
+import config as _cfg
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DIST_DIR = os.path.join(BASE_DIR, "dist")
@@ -280,9 +281,9 @@ def _copy_code():
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(src, dst)
     # templates/ 与 static/ 整目录
-    shutil.copytree(os.path.join(BASE_DIR, "templates"),
+    shutil.copytree(os.path.join(_cfg.WEB_DIR, "templates"),
                     os.path.join(CLIENT_DIR, "templates"), ignore=_IGNORE)
-    shutil.copytree(os.path.join(BASE_DIR, "static"),
+    shutil.copytree(os.path.join(_cfg.WEB_DIR, "static"),
                     os.path.join(CLIENT_DIR, "static"), ignore=_IGNORE)
 
 
@@ -429,7 +430,7 @@ def build_data():
 
     # 1. tdx_db（排除 us 镜像副本与诊断日志）
     _print_step("[data] 复制 tdx_db（A 股宽表 + slices/index_slices/etf_slices）")
-    tdx_src = os.path.join(BASE_DIR, "tdx_db")
+    tdx_src = _cfg.TDX_DATA_DIR
     tdx_dst = os.path.join(DATA_DIR_IN_STAGING, "tdx_db")
     shutil.copytree(os.path.join(tdx_src, "a"), os.path.join(tdx_dst, "a"), ignore=_IGNORE)
     for sub in TDX_QUANT_SUBDIRS:
@@ -448,7 +449,7 @@ def build_data():
 
     # 2. 美股 default 源：quant_data/us（排除 US_Universe.parquet 171MB，打包态运行时不读）
     _print_step("[data] 复制 quant_data/us（美股切片 + manifest）")
-    qd_us_src = os.path.join(BASE_DIR, "quant_data", "us")
+    qd_us_src = os.path.join(_cfg.QUANT_DATA, "us")
     qd_us_dst = os.path.join(DATA_DIR_IN_STAGING, "quant_data", "us")
     shutil.copytree(qd_us_src, qd_us_dst,
                     ignore=shutil.ignore_patterns(
@@ -459,13 +460,13 @@ def build_data():
     # 3. A 股搜索用小文件：quant_data 根 manifest + a/ 池与 Names
     _print_step("[data] 复制 A 股小文件（manifest / 池 / Names）")
     for name in QUANT_ROOT_SMALL_FILES:
-        src = os.path.join(BASE_DIR, "quant_data", name)
+        src = os.path.join(_cfg.QUANT_DATA, name)
         if os.path.exists(src):
             shutil.copy2(src, os.path.join(DATA_DIR_IN_STAGING, "quant_data", name))
     a_dst = os.path.join(DATA_DIR_IN_STAGING, "a")
     os.makedirs(a_dst, exist_ok=True)
     for name in A_SMALL_FILES:
-        src = os.path.join(BASE_DIR, "a", name)
+        src = os.path.join(_cfg.A_DATA_DIR, name)
         if os.path.exists(src):
             shutil.copy2(src, os.path.join(a_dst, name))
 
@@ -474,9 +475,9 @@ def build_data():
     us_dst = os.path.join(DATA_DIR_IN_STAGING, "us")
     os.makedirs(us_dst, exist_ok=True)
     for pattern in US_DATA_GLOBS:
-        for f in glob.glob(os.path.join(BASE_DIR, "us", pattern)):
+        for f in glob.glob(os.path.join(_cfg.US_DATA_DIR, pattern)):
             shutil.copy2(f, us_dst)
-    us_etf_cache = os.path.join(BASE_DIR, "us", "etf_cache")
+    us_etf_cache = os.path.join(_cfg.US_DATA_DIR, "etf_cache")
     if os.path.isdir(us_etf_cache):
         shutil.copytree(us_etf_cache, os.path.join(us_dst, "etf_cache"))
 

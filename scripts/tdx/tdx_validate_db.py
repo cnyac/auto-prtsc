@@ -4,13 +4,16 @@
 用法：python scripts/tdx/tdx_validate_db.py
 """
 import os
+import sys
 import json
 import glob
 import random
 import pandas as pd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-TDX = os.path.join(ROOT, "tdx_db")
+sys.path.insert(0, ROOT)
+import config as _cfg
+TDX = _cfg.TDX_DATA_DIR
 
 
 def hr(t):
@@ -40,8 +43,8 @@ def cmp_wide(label, old_p, new_p):
 
 
 hr('1. 宽表列覆盖 + Close 对账')
-cmp_wide('A日线', 'a/A_Share_Daily_Close_Wide.parquet', 'tdx_db/a/A_Share_Daily_Close_Wide.parquet')
-cmp_wide('US日线', 'us/US_Daily_Close_Wide.parquet', 'tdx_db/us/US_Daily_Close_Wide.parquet')
+cmp_wide('A日线', os.path.join(_cfg.A_DATA_DIR, 'A_Share_Daily_Close_Wide.parquet'), os.path.join(TDX, 'a', 'A_Share_Daily_Close_Wide.parquet'))
+cmp_wide('US日线', os.path.join(_cfg.US_DATA_DIR, 'US_Daily_Close_Wide.parquet'), os.path.join(TDX, 'us', 'US_Daily_Close_Wide.parquet'))
 
 hr('2. 切片计数')
 for label, old_d, new_d in [
@@ -50,8 +53,8 @@ for label, old_d, new_d in [
     ('ETF', 'quant_data/etf_slices', 'tdx_db/quant_data/etf_slices'),
     ('美股', 'quant_data/us/slices', 'tdx_db/quant_data/us/slices'),
 ]:
-    no = len(glob.glob(os.path.join(ROOT, old_d, '*.parquet')))
-    nn = len(glob.glob(os.path.join(ROOT, new_d, '*.parquet')))
+    no = len(glob.glob(os.path.join(_cfg.DATA_DIR, old_d, '*.parquet')))
+    nn = len(glob.glob(os.path.join(_cfg.DATA_DIR, new_d, '*.parquet')))
     print(f'   {label}: 现有={no}  TDX={nn}  {"OK" if no == nn else "差异!"}')
 
 hr('3. provenance 来源分布')
