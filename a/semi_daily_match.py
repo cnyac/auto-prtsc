@@ -14,7 +14,7 @@ from datetime import datetime
 
 # 添加父目录到路径，以便导入 engine 模块
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from engine import (
+from sonetto.engine import (
     run_pattern_search, generate_html_report, calc_ma_dict,
     resample_ohlcv_weekly, resample_ohlcv_ndays, trim_partial_last_bar,
 )
@@ -297,7 +297,7 @@ _detail_cache = {}
 
 def _cached_detail(detail_path):
     """只缓存最近用过的一份 Detail（A 股或美股），按文件 mtime 失效，重建宽表后自动重读。"""
-    from engine import load_ohlcv_detail
+    from sonetto.engine import load_ohlcv_detail
     try:
         mtime = os.path.getmtime(detail_path)
     except OSError:

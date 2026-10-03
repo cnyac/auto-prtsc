@@ -18,7 +18,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from engine import (  # noqa: E402
+from sonetto.engine import (  # noqa: E402
     _build_ma_deviation_matrix,
     _effective_n,
     _recency_weights,

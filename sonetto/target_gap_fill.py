@@ -16,13 +16,13 @@ import exchange_calendars as ec
 import numpy as np
 import pandas as pd
 
-from engine import calc_ma_dict, resample_ohlcv_weekly
-from fallback_fetchers import (
+from sonetto.engine import calc_ma_dict, resample_ohlcv_weekly
+from sonetto.fallback_fetchers import (
     fetch_history_raw_baostock,
     fetch_history_raw_tushare,
 )
-from jumei_fetchers import fetch_history_raw_jumei
-from longbridge_fetchers import (
+from sonetto.jumei_fetchers import fetch_history_raw_jumei
+from sonetto.longbridge_fetchers import (
     LongbridgeError,
     UnitCalibration,
     fetch_history_raw,

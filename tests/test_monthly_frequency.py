@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from engine import (
+from sonetto.engine import (
     _aggregate_detail, build_report_filename, drop_incomplete_last_week,
     resample_ohlcv_monthly,
 )

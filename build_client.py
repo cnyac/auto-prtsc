@@ -52,12 +52,14 @@ GET_PIP_URL = "https://bootstrap.pypa.io/get-pip.py"
 # 新增维护/实验脚本不会自动进入客户包。新增运行时模块时必须在这里显式登记，
 # 缺失的登记文件会让打包立即失败，而不是静默产出不完整包。
 ROOT_PY_INCLUDE = {
-    "analog_forecast.py", "app_base.py", "config.py", "engine.py",
+    "config.py", "launcher.py", "trade_cal.py",
+}
+SONETTO_PY_INCLUDE = {
+    "__init__.py", "analog_forecast.py", "app_base.py", "engine.py",
     "error_messages.py", "etf_extractor.py", "fallback_fetchers.py",
     "jumei_fetchers.py", "launcher.py", "longbridge_fetchers.py",
-    "mirror_membrane.py",
-    "slice_schema.py", "storage_io.py", "target_gap_fill.py", "tdx_fetchers.py",
-    "trade_cal.py", "update_state.py",
+    "mirror_membrane.py", "reporting.py", "slice_schema.py", "storage_io.py",
+    "target_gap_fill.py", "tdx_fetchers.py", "update_state.py",
 }
 A_PY_INCLUDE = {
     "app.py", "build.py", "etf_fetchers.py",
@@ -78,7 +80,6 @@ US_DATA_GLOBS = [
     "US_Daily_Close_Wide_Names.json",
     "stock_pool*.json",
     "etf_sources.json",
-    "stock_list_*.json",
 ]
 # data/a/ 只带小文件（池 + Names；无宽表——A 股匹配走 tdx_db）：
 #   stock_pool_filtered.json  自选池页面 / a/app.py pool_file / tdx_build 建宽表（全项目唯一股票池）
@@ -262,8 +263,8 @@ def _copy_code():
         if not os.path.isfile(src):
             raise FileNotFoundError(f"运行时白名单文件不存在: {src}")
         shutil.copy2(src, os.path.join(CLIENT_DIR, name))
-    # a/ us/
-    for sub, include in (("a", A_PY_INCLUDE), ("us", US_PY_INCLUDE)):
+    # 内部共用模块与市场入口，全部显式登记。
+    for sub, include in (("sonetto", SONETTO_PY_INCLUDE), ("a", A_PY_INCLUDE), ("us", US_PY_INCLUDE)):
         dst = os.path.join(CLIENT_DIR, sub)
         os.makedirs(dst, exist_ok=True)
         for name in sorted(include):

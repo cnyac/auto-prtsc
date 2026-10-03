@@ -10,6 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 MAX_TRACKED_BYTES = 5 * 1024 * 1024
 FORBIDDEN_DIRS = {"__pycache__", ".pytest_cache", ".ruff_cache", ".venv", "dist", "node_modules", "etf_cache"}
 FORBIDDEN_SUFFIXES = {".log", ".parquet", ".pyc", ".pyo"}
+ROOT_PYTHON_FILES = {"launcher.py", "build_client.py", "config.py", "etf_data_api.py", "trade_cal.py"}
 
 
 def _git(*args):
@@ -33,6 +34,8 @@ def main():
         if path.suffix.lower() in FORBIDDEN_SUFFIXES:
             failures.append(f"generated file is tracked: {rel}")
         full = ROOT / pathlib.Path(*path.parts)
+        if len(path.parts) == 1 and path.suffix == ".py" and full.is_file() and rel not in ROOT_PYTHON_FILES:
+            failures.append(f"shared implementation belongs in sonetto/, not the root: {rel}")
         if full.is_file() and full.stat().st_size > MAX_TRACKED_BYTES:
             failures.append(f"tracked file exceeds 5 MiB: {rel} ({full.stat().st_size} bytes)")
 

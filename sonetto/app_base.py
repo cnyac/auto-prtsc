@@ -10,17 +10,17 @@ import pandas as pd
 from flask import Flask, request, jsonify, send_from_directory
 from cachetools import LRUCache
 
-from engine import (
+from sonetto.engine import (
     load_local_market_data, load_ohlcv_detail, get_stock_name,
     load_ohlcv_from_slice, run_pattern_search, generate_html_report, calc_ma_dict,
     resample_ohlcv_weekly, resample_ohlcv_monthly, resample_ohlcv_ndays,
     trim_partial_last_bar,
 )
-from etf_extractor import (
+from sonetto.etf_extractor import (
     search_a_share_etfs, fetch_a_share_etf_constituents,
     search_us_etfs, fetch_us_etf_constituents
 )
-from error_messages import ErrorMessage
+from sonetto.error_messages import ErrorMessage
 import config as _cfg
 
 
@@ -52,8 +52,9 @@ class AppConfig:
 
 
 def create_app(config):
-    app = Flask(__name__, template_folder=os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), 'templates'))
+    app = Flask(__name__,
+                template_folder=os.path.join(_cfg.INSTALL_DIR, 'templates'),
+                static_folder=os.path.join(_cfg.INSTALL_DIR, 'static'))
 
     _pool_lock = threading.Lock()
     _etf_sources_lock = threading.Lock()
@@ -664,8 +665,8 @@ def create_app(config):
         target_gap_warning = None
         if not src["is_default"] and config.market == "A":
             try:
-                from longbridge_fetchers import LongbridgeError
-                from target_gap_fill import complete_tdx_target
+                from sonetto.longbridge_fetchers import LongbridgeError
+                from sonetto.target_gap_fill import complete_tdx_target
                 completed = complete_tdx_target(
                     target_code, target_close, target_dates, target_ohlcv,
                     is_index=(target_code.lower().startswith(("sh", "sz")) or "." in target_code),
@@ -688,7 +689,7 @@ def create_app(config):
         staleness_warning = None
         if not src["is_default"] and config.market == "A":
             from trade_cal import missing_sessions
-            from target_gap_fill import last_closed_session
+            from sonetto.target_gap_fill import last_closed_session
             last_date = target_dates[-1]
             today = pd.Timestamp.now().normalize()
 
@@ -756,7 +757,7 @@ def create_app(config):
                     intraday_date = daily_target_dates[-1]
                     first_affected = min(first_affected, intraday_date) if first_affected else intraday_date
                 if first_affected:
-                    from target_gap_fill import patch_native_weekly_tail
+                    from sonetto.target_gap_fill import patch_native_weekly_tail
                     target_close, target_dates, target_ohlcv = patch_native_weekly_tail(
                         native_close, native_dates, native_ohlcv,
                         daily_target_close, daily_target_dates, daily_target_ohlcv,
@@ -838,7 +839,7 @@ def create_app(config):
         forecast = None
         analog_candidates = target_info.pop('analog_candidates', [])   # 不进报告 DATA，避免冗余
         try:
-            from analog_forecast import compute as _analog_compute
+            from sonetto.analog_forecast import compute as _analog_compute
             # 月线：前向 3/6/12 个月（60 个月会把 2010 年后的大部分类比窗口挤出数据尾部）
             horizons = (3, 6, 12) if frequency == "M" else (5, 20, 60)
             forecast = _analog_compute(analog_candidates, active_parquet, horizons=horizons)
@@ -885,7 +886,7 @@ def create_app(config):
         """瘦膜端点：供「鉴往」报告层使用。只出 top-2 匹配结果 + Fit Score + 后续走势，
         不返回 HTML、不返回全部 15 条、不暴露匹配方法与历史标的身份。
         与 /api/run 不同：不联网做单只前置更新（数据新鲜度是独立职责），保持纯函数式出结果。"""
-        from mirror_membrane import build_mirror_payload
+        from sonetto.mirror_membrane import build_mirror_payload
 
         data = request.get_json() or {}
         target_code = data.get("code", "").strip()

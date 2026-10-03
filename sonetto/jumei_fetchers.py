@@ -20,8 +20,8 @@ from datetime import date
 import pandas as pd
 import requests
 
-from fallback_fetchers import RAW_COLUMNS, _finalize, to_tushare_code
-from longbridge_fetchers import LongbridgeError
+from sonetto.fallback_fetchers import RAW_COLUMNS, _finalize, to_tushare_code
+from sonetto.longbridge_fetchers import LongbridgeError
 
 API_URL = "https://jmqqgphqcx.market.alicloudapi.com/finance/a-kline-restoration"
 APPCODE_ENV = "JUMEI_APPCODE"

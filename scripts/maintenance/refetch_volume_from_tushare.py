@@ -1,4 +1,7 @@
 """
+Owner: 项目维护者。安全默认：dry-run；--apply 才写成交量/成交额，不改价格。
+移除条件：既有 a_volfix 断点及例外全部结案、独立复核通过后退役。
+2026-10-03 整理：checkpoint 仍为 running，暂留；不因目录整理重跑修复。
 维护脚本：用 Tushare 原值重写 A 股个股切片的「成交量 / 成交额」两列，修复单位混写。
 
 背景（2026-07-30 用 Tushare 原值实测确认，非推断）：quant_data/slices/ 里这两列
@@ -49,7 +52,7 @@ import pandas as pd
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from update_state import UpdateState  # noqa: E402
+from sonetto.update_state import UpdateState  # noqa: E402
 
 SLICES_DIR = REPO_ROOT / "quant_data" / "slices"
 BACKUP_DIR = REPO_ROOT / "quant_data" / ".backup_volfix"

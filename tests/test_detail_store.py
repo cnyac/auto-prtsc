@@ -5,7 +5,7 @@
 import numpy as np
 import pandas as pd
 
-from engine import DetailStore
+from sonetto.engine import DetailStore
 
 
 def _old_load(df):

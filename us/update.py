@@ -16,9 +16,9 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(BASE_DIR, ".."))
 
 import config as _cfg
-from update_state import UpdateState
-from slice_schema import validate_schema
-from storage_io import atomic_write_json, atomic_write_parquet
+from sonetto.update_state import UpdateState
+from sonetto.slice_schema import validate_schema
+from sonetto.storage_io import atomic_write_json, atomic_write_parquet
 SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "us", "slices")
 MANIFEST_PATH = os.path.join(_cfg.QUANT_DATA, "us", "slice_manifest.json")
 POOL_FILE = os.path.join(_cfg.US_DATA_DIR, "stock_pool_filtered.json")

@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from engine import trim_partial_last_bar
+from sonetto.engine import trim_partial_last_bar
 
 
 def _series(dates):

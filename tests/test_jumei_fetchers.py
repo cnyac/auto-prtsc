@@ -7,9 +7,9 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import jumei_fetchers
-from jumei_fetchers import fetch_history_raw_jumei, to_jumei_symbol
-from longbridge_fetchers import LongbridgeError
+from sonetto import jumei_fetchers
+from sonetto.jumei_fetchers import fetch_history_raw_jumei, to_jumei_symbol
+from sonetto.longbridge_fetchers import LongbridgeError
 
 
 class SymbolMappingTests(unittest.TestCase):

@@ -22,8 +22,8 @@ import json
 import numpy as np
 import pandas as pd
 
-from storage_io import atomic_write_json as _atomic_write_json
-from storage_io import atomic_write_parquet as _atomic_write_parquet
+from sonetto.storage_io import atomic_write_json as _atomic_write_json
+from sonetto.storage_io import atomic_write_parquet as _atomic_write_parquet
 
 
 def atomic_write_parquet(df, path, **kwargs):

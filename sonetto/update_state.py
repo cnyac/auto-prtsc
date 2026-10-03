@@ -10,7 +10,7 @@ import time
 import datetime
 
 from config import DATA_DIR
-from storage_io import atomic_write_json
+from sonetto.storage_io import atomic_write_json
 
 STATE_DIR = os.path.join(DATA_DIR, ".update_state")
 

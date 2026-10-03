@@ -2,7 +2,7 @@
 import os, sys, re, threading, webbrowser
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config as _cfg
-from app_base import create_app, AppConfig
+from sonetto.app_base import create_app, AppConfig
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 

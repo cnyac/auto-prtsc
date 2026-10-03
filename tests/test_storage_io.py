@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from storage_io import atomic_write_json, atomic_write_parquet
+from sonetto.storage_io import atomic_write_json, atomic_write_parquet
 
 
 class AtomicWriteTests(unittest.TestCase):

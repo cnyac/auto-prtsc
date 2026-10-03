@@ -13,7 +13,7 @@ import tushare as ts
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import TUSHARE_TOKEN
-from storage_io import atomic_write_json
+from sonetto.storage_io import atomic_write_json
 from a.update import INDEX_SLICES_DIR, INDEX_MANIFEST_PATH, _write_a_slice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")

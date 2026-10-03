@@ -12,10 +12,10 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import app_base
-from app_base import AppConfig
-from longbridge_fetchers import UnitCalibrationError
-from target_gap_fill import GapFillResult
+from sonetto import app_base
+from sonetto.app_base import AppConfig
+from sonetto.longbridge_fetchers import UnitCalibrationError
+from sonetto.target_gap_fill import GapFillResult
 
 
 class AppLongbridgeFlowTests(unittest.TestCase):
@@ -90,8 +90,8 @@ class AppLongbridgeFlowTests(unittest.TestCase):
     def test_tdx_target_is_completed_before_match_without_touching_slice(self):
         before = self.slice_path.read_bytes()
         fake_info = {"vol_weight_degraded": False}
-        with patch("target_gap_fill.complete_tdx_target", side_effect=self.completed_result), \
-             patch("target_gap_fill.last_closed_session", return_value=pd.Timestamp("2026-07-09")), \
+        with patch("sonetto.target_gap_fill.complete_tdx_target", side_effect=self.completed_result), \
+             patch("sonetto.target_gap_fill.last_closed_session", return_value=pd.Timestamp("2026-07-09")), \
              patch.object(app_base, "run_pattern_search", return_value=([{"x": 1}], fake_info)) as search, \
              patch.object(app_base, "generate_html_report", return_value=str(Path(self.tmp.name) / "r.html")), \
              patch.object(app_base._cfg, "TDX_ONLY", True):
@@ -115,8 +115,8 @@ class AppLongbridgeFlowTests(unittest.TestCase):
             "最高": 10.6, "最低": 10.4,
             "成交量": 123456.0, "成交额": 1300000.0,
         }
-        with patch("target_gap_fill.complete_tdx_target", side_effect=self.completed_result), \
-             patch("target_gap_fill.last_closed_session", return_value=pd.Timestamp("2026-07-09")), \
+        with patch("sonetto.target_gap_fill.complete_tdx_target", side_effect=self.completed_result), \
+             patch("sonetto.target_gap_fill.last_closed_session", return_value=pd.Timestamp("2026-07-09")), \
              patch("a.etf_fetchers.fetch_snapshot_tencent_raw", return_value=snapshot), \
              patch.object(app_base, "run_pattern_search", return_value=([{"x": 1}], fake_info)) as search, \
              patch.object(app_base, "generate_html_report", return_value=str(Path(self.tmp.name) / "r.html")), \
@@ -132,8 +132,8 @@ class AppLongbridgeFlowTests(unittest.TestCase):
         self.assertEqual(search.call_args.kwargs["target_dates"][-1], "2026-07-10")
 
     def test_stale_tdx_is_blocked_when_volume_calibration_fails(self):
-        with patch("target_gap_fill.complete_tdx_target", side_effect=UnitCalibrationError("成交量无法与 TDX 对齐")), \
-             patch("target_gap_fill.last_closed_session", return_value=pd.Timestamp("2026-07-09")), \
+        with patch("sonetto.target_gap_fill.complete_tdx_target", side_effect=UnitCalibrationError("成交量无法与 TDX 对齐")), \
+             patch("sonetto.target_gap_fill.last_closed_session", return_value=pd.Timestamp("2026-07-09")), \
              patch.object(app_base._cfg, "TDX_ONLY", True):
             response = self.app.test_client().post("/api/run", json={
                 "code": "000001", "data_source": "tdx", "min_len": 2, "max_len": 3,

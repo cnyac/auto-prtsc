@@ -18,7 +18,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from engine import resample_ohlcv_ndays, drop_incomplete_last_ndays
+from sonetto.engine import resample_ohlcv_ndays, drop_incomplete_last_ndays
 
 
 def _mk(dates, start=1.0):
