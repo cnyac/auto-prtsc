@@ -53,8 +53,8 @@ class AppConfig:
 
 def create_app(config):
     app = Flask(__name__,
-                template_folder=os.path.join(_cfg.INSTALL_DIR, 'templates'),
-                static_folder=os.path.join(_cfg.INSTALL_DIR, 'static'))
+                template_folder=os.path.join(_cfg.WEB_DIR, 'templates'),
+                static_folder=os.path.join(_cfg.WEB_DIR, 'static'))
 
     _pool_lock = threading.Lock()
     _etf_sources_lock = threading.Lock()

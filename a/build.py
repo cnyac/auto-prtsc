@@ -1,5 +1,6 @@
 import urllib.request
 import os
+import sys
 import time
 import datetime
 import json
@@ -22,7 +23,9 @@ os.environ['NO_PROXY'] = '*'
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(BASE_DIR)
-POOL_FILE = os.path.join(BASE_DIR, "stock_pool_filtered.json")  # 前端「选股建池」维护的那份，全项目唯一股票池
+sys.path.insert(0, ROOT)
+import config as _cfg
+POOL_FILE = os.path.join(_cfg.A_DATA_DIR, "stock_pool_filtered.json")  # 前端维护的唯一股票池
 
 # ==========================================
 # 2. 代码提纯与前缀组装
@@ -40,7 +43,7 @@ def get_sina_symbol(raw_code):
 def build_sina_foundation_database(save_path=None):
     import akshare as ak
     if save_path is None:
-        save_path = os.path.join(BASE_DIR, "A_Share_Daily_Close_Wide.parquet")
+        save_path = os.path.join(_cfg.A_DATA_DIR, "A_Share_Daily_Close_Wide.parquet")
     print(f"[{datetime.datetime.now()}] 启动自定义股票池建库程序...")
 
     if not os.path.exists(POOL_FILE):
@@ -136,9 +139,9 @@ def build_from_universe(pool_path=None, slices_dir=None, save_path=None, index_s
     if pool_path is None:
         pool_path = POOL_FILE
     if slices_dir is None:
-        slices_dir = os.path.join(ROOT, "quant_data", "slices")
+        slices_dir = os.path.join(_cfg.QUANT_DATA, "slices")
     if save_path is None:
-        save_path = os.path.join(BASE_DIR, "A_Share_Daily_Close_Wide.parquet")
+        save_path = os.path.join(_cfg.A_DATA_DIR, "A_Share_Daily_Close_Wide.parquet")
 
     if not os.path.exists(pool_path):
         print(f"错误：未找到股票池文件 {pool_path}")
@@ -162,7 +165,7 @@ def build_from_universe(pool_path=None, slices_dir=None, save_path=None, index_s
     missing = 0
 
     if index_slices_dir is None:
-        index_slices_dir = os.path.join(ROOT, "quant_data", "index_slices")
+        index_slices_dir = os.path.join(_cfg.QUANT_DATA, "index_slices")
     slice_files = []
     for item in stock_list:
         code = item["code"]
@@ -252,7 +255,7 @@ def build_weekly_from_daily(daily_path=None, save_path=None):
     a/semi_daily_match.py 的周线日内匹配读的就是它，故补上构建入口。
     """
     if daily_path is None:
-        daily_path = os.path.join(BASE_DIR, "A_Share_Daily_Close_Wide.parquet")
+        daily_path = os.path.join(_cfg.A_DATA_DIR, "A_Share_Daily_Close_Wide.parquet")
     if save_path is None:
         save_path = daily_path.replace("Daily", "Weekly")
     if not os.path.exists(daily_path):

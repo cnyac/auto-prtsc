@@ -8,7 +8,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 MAX_TRACKED_BYTES = 5 * 1024 * 1024
-FORBIDDEN_DIRS = {"__pycache__", ".pytest_cache", ".ruff_cache", ".venv", "dist", "node_modules", "etf_cache"}
+FORBIDDEN_DIRS = {"__pycache__", ".pytest_cache", ".ruff_cache", ".venv", "dist", "node_modules", "etf_cache", "data", "runtime"}
 FORBIDDEN_SUFFIXES = {".log", ".parquet", ".pyc", ".pyo"}
 ROOT_PYTHON_FILES = {"launcher.py", "build_client.py", "config.py", "etf_data_api.py", "trade_cal.py"}
 

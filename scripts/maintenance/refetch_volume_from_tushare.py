@@ -27,7 +27,7 @@ Owner: 项目维护者。安全默认：dry-run；--apply 才写成交量/成交
     python scripts/maintenance/refetch_volume_from_tushare.py --apply --limit 1500    # 实际写盘，本轮最多 1500 只
     python scripts/maintenance/refetch_volume_from_tushare.py --apply                 # 跑完剩余全部
 
-断点续传：状态存 <DATA_DIR>/.update_state/a_volfix.json。--limit 是「本轮处理上限」，
+断点续传：状态存 config.STATE_DIR/a_volfix.json（开发态 runtime/.update_state/）。--limit 是「本轮处理上限」，
 已完成的标的下一轮自动跳过，可反复调用直到全部完成（前台 10 分钟超时下分段跑用）。
 
 安全设计：
@@ -53,9 +53,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 from sonetto.update_state import UpdateState  # noqa: E402
+from config import QUANT_DATA
 
-SLICES_DIR = REPO_ROOT / "quant_data" / "slices"
-BACKUP_DIR = REPO_ROOT / "quant_data" / ".backup_volfix"
+SLICES_DIR = Path(QUANT_DATA) / "slices"
+BACKUP_DIR = Path(QUANT_DATA) / ".backup_volfix"
 JOB = "a_volfix"
 
 VOL_COL = "成交量"

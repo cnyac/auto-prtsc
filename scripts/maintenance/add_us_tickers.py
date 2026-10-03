@@ -18,10 +18,11 @@ import pandas as pd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
+import config as _cfg
 
-POOL_PATH = os.path.join(ROOT, "us", "stock_pool_filtered.json")
-SLICES_DIR = os.path.join(ROOT, "quant_data", "us", "slices")
-MANIFEST_PATH = os.path.join(ROOT, "quant_data", "us", "slice_manifest.json")
+POOL_PATH = os.path.join(_cfg.US_DATA_DIR, "stock_pool_filtered.json")
+SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "us", "slices")
+MANIFEST_PATH = os.path.join(_cfg.QUANT_DATA, "us", "slice_manifest.json")
 
 
 def parse_spec(spec):

@@ -653,7 +653,7 @@ def catch_up_update(pool_path=None, parquet_path=None, resume=True):
     if pool_path is None:
         pool_path = POOL_FILE
     if parquet_path is None:
-        parquet_path = os.path.join(BASE_DIR, "A_Share_Daily_Close_Wide.parquet")
+        parquet_path = os.path.join(_cfg.A_DATA_DIR, "A_Share_Daily_Close_Wide.parquet")
 
     import tushare as ts
     pro = ts.pro_api(TUSHARE_TOKEN)

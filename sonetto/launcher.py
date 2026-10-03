@@ -127,7 +127,7 @@ _crawl_start_time = 0
 _crawl_lock = threading.Lock()
 _crawl_timeout_thread = None
 _crawl_job = None  # 当前/上一次 _crawl_proc 对应的 update_state job 名（None=无 checkpoint，纯正则）
-LOG_DIR = os.path.join(BASE_DIR, "logs")  # 运行日志统一放这里（gitignore 的 *.log），不再散落在项目根
+LOG_DIR = _cfg.LOG_DIR
 os.makedirs(LOG_DIR, exist_ok=True)
 CRAWL_LOG = os.path.join(LOG_DIR, "crawl_output.log")
 CRAWL_LOG_PREV = os.path.join(LOG_DIR, "crawl_output.prev.log")
@@ -513,8 +513,8 @@ def _parse_crawl_progress_legacy():
 
 
 
-app = Flask(__name__, template_folder=os.path.join(BASE_DIR, "templates"),
-            static_folder=os.path.join(BASE_DIR, "static"))
+app = Flask(__name__, template_folder=os.path.join(_cfg.WEB_DIR, "templates"),
+            static_folder=os.path.join(_cfg.WEB_DIR, "static"))
 
 @app.route("/")
 def index():
@@ -630,7 +630,7 @@ def proxy_report_list(market):
 
 @app.route("/static/<path:filename>")
 def serve_static(filename):
-    return send_from_directory(os.path.join(BASE_DIR, "static"), filename)
+    return send_from_directory(os.path.join(_cfg.WEB_DIR, "static"), filename)
 
 @app.route("/api/data/stop", methods=["POST"])
 def api_data_stop():
@@ -865,7 +865,7 @@ def api_tdx_update_log():
 
 
 # ========== 日内数据匹配 ==========
-SEMI_DAILY_DIR = os.path.join(BASE_DIR, "semi_daily_data")
+SEMI_DAILY_DIR = _cfg.UPLOAD_DIR
 
 @app.route("/api/semi_daily/run", methods=["POST"])
 def api_semi_daily_run():

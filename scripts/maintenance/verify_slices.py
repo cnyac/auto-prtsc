@@ -56,7 +56,7 @@ sys.path.insert(0, ROOT)
 import config  # noqa: E402
 import trade_cal  # noqa: E402
 
-TDX_DB = os.path.join(ROOT, "tdx_db")  # 与 scripts/tdx/tdx_backfill.py 保持一致的路径约定
+TDX_DB = config.TDX_DATA_DIR
 
 WORKERS = 12
 

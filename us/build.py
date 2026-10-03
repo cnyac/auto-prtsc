@@ -7,9 +7,9 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(BASE_DIR, ".."))
 sys.path.insert(0, ROOT)
 import config as _cfg  # 封装态下 QUANT_DATA 指向 SONETTO_DATA_DIR；dev 态回落项目根
-POOL_FILE = os.path.join(BASE_DIR, "stock_pool_filtered.json")  # 全项目唯一美股池
+POOL_FILE = os.path.join(_cfg.US_DATA_DIR, "stock_pool_filtered.json")  # 全项目唯一美股池
 SLICES_DIR = os.path.join(_cfg.QUANT_DATA, "us", "slices")
-SAVE_PATH = os.path.join(BASE_DIR, "US_Daily_Close_Wide.parquet")
+SAVE_PATH = os.path.join(_cfg.US_DATA_DIR, "US_Daily_Close_Wide.parquet")
 
 # 宽表/详情只保留 2010 年以后的历史，与 A 股 (a/build.py 同一条 WHERE) 对齐。
 # 切片仍保留全量原始历史，这里只截断派生产物 —— 需要更早的数据时改这个常量重建即可。

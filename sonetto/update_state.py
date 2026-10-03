@@ -1,6 +1,6 @@
 """统一更新状态模块 —— 断点续传 checkpoint + 前端进度上报（刻意合并的同一份状态文件）。
 
-状态文件：<DATA_DIR>/.update_state/<job>.json，原子写（tmp + os.replace）。
+状态文件：config.STATE_DIR/<job>.json，原子写（tmp + os.replace）。
 不做优雅收尾：进程被杀时文件停留在最后一次 flush 内容，status 仍为 "running"，
 这本身就是"上次异常中断"的信号，调用方（launcher）据此判断。
 """
@@ -9,10 +9,8 @@ import os
 import time
 import datetime
 
-from config import DATA_DIR
+from config import STATE_DIR
 from sonetto.storage_io import atomic_write_json
-
-STATE_DIR = os.path.join(DATA_DIR, ".update_state")
 
 FLUSH_EVERY = 50          # 每 N 次 mark() 触发一次 flush
 FLUSH_INTERVAL_SEC = 5    # 或距上次 flush 超过 N 秒，取先到者

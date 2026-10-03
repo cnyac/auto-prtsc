@@ -11,7 +11,7 @@ from urllib.error import URLError
 
 # ---- 常量 ----
 EM_PCF_URL = "https://fundf10.eastmoney.com/pcf/pcfjson/{code}.json"
-from config import FMP_API_KEY, ROOT as ROOT_DIR
+from config import FMP_API_KEY, A_DATA_DIR, US_DATA_DIR
 FMP_ETF_HOLDINGS_URL = "https://financialmodelingprep.com/stable/etf/holdings?symbol={symbol}&apikey=" + FMP_API_KEY
 REQUEST_TIMEOUT = 10
 MAX_RETRIES = 1
@@ -31,7 +31,7 @@ def _rate_limit():
         _last_call = time.time()
 
 def _etf_cache_dir(market):
-    d = os.path.join(ROOT_DIR, "a" if market == "A" else "us", "etf_cache")
+    d = os.path.join(A_DATA_DIR if market == "A" else US_DATA_DIR, "etf_cache")
     os.makedirs(d, exist_ok=True)
     return d
 

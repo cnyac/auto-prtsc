@@ -33,3 +33,7 @@ dist/
 # 更新 checkpoint 状态文件（运行时产物，见 update_state.py）
 .update_state/
 logs/
+
+# Consolidated local databases and runtime files (including migration checkpoints)
+data/
+runtime/

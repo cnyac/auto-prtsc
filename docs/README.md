@@ -24,6 +24,7 @@ A 股 / 美股子应用端口仍为 5000 / 5001。
 ## 数据与日常操作
 
 新机器使用已有数据包或拷贝完整行情库。本仓库没有默认库从零建库脚本。
+开发目录的切片库放 `data/quant_data/`，通达信库放 `data/tdx_db/`；宽表、池、名称仍在 `a/` / `us/`。
 需要重建宽表时：
 
 ```powershell
@@ -79,5 +80,9 @@ powershell -ExecutionPolicy Bypass -File scripts\dev\clean_workspace.ps1 -Apply
 ```
 
 `-IncludeBuilds` / `-IncludeLogs` 分别选择构建产物 / 日志。行情库、报告、上传原件、断点与目录链接均被排除。
+
+网页源文件统一放在 `web/templates/`、`web/static/`。运行产物统一放在 `runtime/`：
+logs（日常日志）、semi_daily_data（上传原件）、.update_state（更新断点）、etf_weight_reports（历史产物）。
+HTTP 的 `/static/` 地址、报告位置和原启动命令保持不变。
 
 仅供个人研究；历史相似形态不代表未来走势重演。
