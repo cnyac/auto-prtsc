@@ -95,7 +95,7 @@ def test_explicit_roots_win_over_existing_local_folders(layout_root):
 
 
 def test_data_package_keeps_the_existing_customer_layout(layout_root, monkeypatch):
-    import build_client
+    from scripts.dev import build_client
 
     source = layout_root / "source"
     fixtures = {

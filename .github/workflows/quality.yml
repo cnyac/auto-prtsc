@@ -14,10 +14,10 @@ jobs:
           python-version: "3.14"
           cache: pip
           cache-dependency-path: |
-            requirements-client.txt
-            requirements-dev.txt
+            scripts/dev/requirements/client.txt
+            scripts/dev/requirements/dev.txt
       - name: Install dependencies
-        run: python -m pip install -r requirements-client.txt -r requirements-dev.txt
+        run: python -m pip install -r scripts/dev/requirements/client.txt -r scripts/dev/requirements/dev.txt
       - name: Run quality gate
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\dev\test.ps1

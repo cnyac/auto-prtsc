@@ -120,7 +120,7 @@ UPDATE_SCRIPTS = {
     "US": os.path.join(BASE_DIR, "us", "update.py"),
     "ETF": os.path.join(BASE_DIR, "a", "etf_update.py"),
 }
-# market -> update_state job 名（约定见 update_state.py / CLAUDE.md）
+# market -> update_state job 名（约定见 update_state.py / docs/运行护栏.md）
 UPDATE_JOB_NAMES = {"A": "a_catchup", "US": "us_daily", "ETF": "a_etf"}
 _crawl_proc = None
 _crawl_start_time = 0
@@ -557,9 +557,8 @@ def proxy_report(market, filename):
     info = APPS.get(market)
     if not info:
         return "Not found", 404
-    report_dir = os.path.join(os.path.dirname(info["script"]), "报告")
-    fp = os.path.join(report_dir, filename)
-    if not os.path.exists(fp):
+    fp = _cfg.find_report_path(market, filename)
+    if fp is None:
         return "Not found", 404
     with open(fp, "rb") as f:
         return Response(f.read(), content_type="text/html")
@@ -611,20 +610,16 @@ def proxy_report_list(market):
     info = APPS.get(market)
     if not info:
         return jsonify({"error": "unknown market"}), 400
-    report_dir = os.path.join(os.path.dirname(info["script"]), "报告")
-    if not os.path.isdir(report_dir):
-        return jsonify([])
-    files = []
-    for fn in os.listdir(report_dir):
-        fp = os.path.join(report_dir, fn)
-        if os.path.isfile(fp) and fn.endswith(".html"):
-            stat = os.stat(fp)
-            files.append({
-                "file_name": fn,
-                "size": stat.st_size,
-                "mtime": stat.st_mtime,
-                "market": market,
-            })
+    files, seen = [], set()
+    for report_dir in _cfg.report_directories(market):
+        if not os.path.isdir(report_dir):
+            continue
+        for fn in os.listdir(report_dir):
+            fp = os.path.join(report_dir, fn)
+            if fn not in seen and os.path.isfile(fp) and fn.endswith(".html"):
+                stat = os.stat(fp)
+                files.append({"file_name": fn, "size": stat.st_size, "mtime": stat.st_mtime, "market": market})
+                seen.add(fn)
     files.sort(key=lambda x: x["mtime"], reverse=True)
     return jsonify(files)
 
@@ -846,7 +841,7 @@ def api_tdx_update_status():
     except Exception:
         progress = None
     # 契约读取侧：tdx_update job 名预留给未来的 update_state 写入方；当前脚本尚未接入，
-    # read_state 恒返回 None，此调用只是提前把读取侧准备好（见 CLAUDE.md job 命名约定）
+    # read_state 恒返回 None，此调用只是提前把读取侧准备好（见 docs/运行护栏.md job 命名约定）
     state_progress = _progress_from_state("tdx_update")
     return jsonify({
         "running": running,
@@ -951,15 +946,13 @@ def api_semi_daily_run():
 @app.route("/reports/a/<filename>")
 def serve_semi_daily_report(filename):
     """A 股日内匹配报告"""
-    report_dir = os.path.join(BASE_DIR, "a", "报告")
-    return send_from_directory(report_dir, filename)
+    return proxy_report("A", filename)
 
 
 @app.route("/reports/us/<filename>")
 def serve_semi_daily_report_us(filename):
     """美股日内匹配报告"""
-    report_dir = os.path.join(BASE_DIR, "us", "报告")
-    return send_from_directory(report_dir, filename)
+    return proxy_report("US", filename)
 
 def main():
     # 定时更新已移除：全库更新一律手动（前端"更新"按钮或命令行 python a/update.py --catch-up）

@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import build_client  # noqa: E402
+from scripts.dev import build_client  # noqa: E402
 
 
 @pytest.fixture
@@ -24,6 +24,7 @@ def _probe(root, data, code):
     env = os.environ.copy()
     env.update(SONETTO_INSTALL_DIR=str(root), SONETTO_DATA_DIR=str(data),
                SONETTO_RUNTIME_DIR=str(data / "runtime"),
+               SONETTO_REPORTS_DIR=str(data / "reports"),
                SONETTO_READONLY="1", SONETTO_TDX_ONLY="1", SONETTO_NO_BROWSER="1",
                PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
     result = subprocess.run(
@@ -128,7 +129,8 @@ def test_cleanup_does_not_descend_into_data_reports_or_linked_directories(tmp_pa
     script.parent.mkdir(parents=True)
     shutil.copy2(ROOT / "scripts" / "dev" / "clean_workspace.ps1", script)
     protected = ["quant_data", "tdx_db", ".update_state", "semi_daily_data", "etf_weight_reports", "a/报告", "us/报告",
-                 "data/quant_data", "data/tdx_db", "runtime/.update_state", "runtime/semi_daily_data", "runtime/etf_weight_reports"]
+                 "data/quant_data", "data/tdx_db", "runtime/.update_state", "runtime/semi_daily_data", "runtime/etf_weight_reports",
+                 "reports/a", "reports/us"]
     for directory in protected:
         folder = repo / directory / "__pycache__"
         folder.mkdir(parents=True)

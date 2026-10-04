@@ -29,7 +29,7 @@ class AppConfig:
                  pool_file, etf_sources_file, report_dir, slices_dir,
                  normalize_code, search_all_stocks,
                  volume_file=None, single_updater_func=None, slice_manifest_file=None,
-                 weekly_parquet_file=None, monthly_parquet_file=None, alt_sources=None):
+                 weekly_parquet_file=None, monthly_parquet_file=None, alt_sources=None, legacy_report_dirs=None):
         self.market = market
         self.port = port
         self.parquet_file = parquet_file
@@ -38,6 +38,7 @@ class AppConfig:
         self.pool_file = pool_file
         self.etf_sources_file = etf_sources_file
         self.report_dir = report_dir
+        self.legacy_report_dirs = legacy_report_dirs or []
         self.slices_dir = slices_dir
         self.normalize_code = normalize_code
         self.search_all_stocks = search_all_stocks
@@ -936,7 +937,13 @@ def create_app(config):
 
     @app.route("/reports/<path:filename>")
     def serve_report(filename):
-        return send_from_directory(config.report_dir, filename)
+        from werkzeug.exceptions import NotFound
+        for directory in [config.report_dir, *config.legacy_report_dirs]:
+            try:
+                return send_from_directory(directory, filename)
+            except NotFound:
+                continue
+        raise NotFound()
 
     @app.route("/api/data_freshness", methods=["GET"])
     def api_data_freshness():

@@ -2,13 +2,13 @@
 
 两个独立产物（数据与代码分离，方便分别更新）：
 
-  python build_client.py software  →  dist/sonetto-client/ + dist/Sonetto匹配程序_v<YYYYMMDD>.zip
-      文件夹 + 启动.bat + 嵌入式 Python + requirements-client.txt 依赖 + 源码
+  python scripts/dev/build_client.py software  →  dist/sonetto-client/ + dist/Sonetto匹配程序_v<YYYYMMDD>.zip
+      文件夹 + 启动.bat + 嵌入式 Python + scripts/dev/requirements/client.txt 依赖 + 源码
       + .env（补缺链凭证：长桥/Tushare/聚美，作者从开发机预填，客户零配置）
       运行时（python + site-packages）缓存于 dist/_client_runtime/，
-      缓存键 = requirements-client.txt 内容 hash，未变时整目录复用不重装。
+      缓存键 = scripts/dev/requirements/client.txt 内容 hash，未变时整目录复用不重装。
 
-  python build_client.py data      →  dist/sonetto-client-data/ + dist/Sonetto数据包_v<YYYYMMDD>.7z
+  python scripts/dev/build_client.py data      →  dist/sonetto-client-data/ + dist/Sonetto数据包_v<YYYYMMDD>.7z
       数据快照，客户解压到 <安装目录>/data/（= 启动.bat 设置的 SONETTO_DATA_DIR）：
         data/tdx_db/           A 股通达信库（宽表 + slices/index_slices/etf_slices + provenance）
                                ** 排除 tdx_db/us 与 tdx_db/quant_data/us（美股走 default 源，省 ~440MB）**
@@ -18,7 +18,7 @@
         data/us/               美股宽表 + 池 + Names + etf_cache
         data/data_ready.tag
 
-  python build_client.py all       →  依次 software + data
+  python scripts/dev/build_client.py all       →  依次 software + data
 
 端用户运行方式：解压软件 zip → 解压数据 7z 到同目录 → 双击 启动.bat。
 启动.bat 设 SONETTO_TDX_ONLY=1 + SONETTO_READONLY=1 + SONETTO_DATA_DIR=<安装目录>\\data。
@@ -35,16 +35,16 @@ import tempfile
 import time
 import urllib.request
 import zipfile
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, BASE_DIR)
 import config as _cfg
-
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DIST_DIR = os.path.join(BASE_DIR, "dist")
 RUNTIME_CACHE = os.path.join(DIST_DIR, "_client_runtime")   # python + site-packages 缓存
 RUNTIME_HASH_FILE = os.path.join(RUNTIME_CACHE, ".hash")
 CLIENT_DIR = os.path.join(DIST_DIR, "sonetto-client")        # 软件包 staging
 DATA_STAGING = os.path.join(DIST_DIR, "sonetto-client-data") # 数据包 staging
 DATA_DIR_IN_STAGING = os.path.join(DATA_STAGING, "data")     # 客户解压后实际位置
-REQ_FILE = os.path.join(BASE_DIR, "requirements-client.txt")
+REQ_FILE = os.path.join(BASE_DIR, "scripts", "dev", "requirements", "client.txt")
 
 PYTHON_EMBED_URL = "https://www.python.org/ftp/python/3.14.4/python-3.14.4-embed-amd64.zip"
 GET_PIP_URL = "https://bootstrap.pypa.io/get-pip.py"
@@ -144,7 +144,7 @@ def _download(url, dest, attempts=4):
 # ════════════ 运行时缓存（embedded Python + 依赖） ════════════════════════════
 
 def _runtime_hash():
-    """缓存键：requirements-client.txt 内容 + Python embed 版本"""
+    """缓存键：scripts/dev/requirements/client.txt 内容 + Python embed 版本"""
     h = hashlib.sha256()
     with open(REQ_FILE, "rb") as f:
         h.update(f.read())
@@ -196,7 +196,7 @@ def _build_runtime(py_dir):
                     "setuptools", "wheel", "--target", target,
                     "--no-warn-script-location", "--no-cache-dir"],
                    cwd=py_dir, check=True, env=env)
-    print("  装 requirements-client.txt...")
+    print("  装 scripts/dev/requirements/client.txt...")
     subprocess.run([os.path.join(py_dir, "python.exe"), "-m", "pip", "install",
                     "-r", REQ_FILE, "--target", target,
                     "--no-warn-script-location", "--no-cache-dir"],
@@ -245,7 +245,7 @@ def _ensure_runtime():
         if have == want:
             print(f"[runtime] 缓存命中（{want[:12]}...），复用 {py_dir}")
             return py_dir
-        print("[runtime] requirements-client.txt 已变化，重建运行时")
+        print("[runtime] scripts/dev/requirements/client.txt 已变化，重建运行时")
     os.makedirs(RUNTIME_CACHE, exist_ok=True)
     _rm(RUNTIME_HASH_FILE)
     _build_runtime(py_dir)

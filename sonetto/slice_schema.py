@@ -17,7 +17,7 @@ entity_name/gics_sector、ETF 39 只切片的"昨收"）本次不清理——那
   - 一律不静默：丢列/拒绝都打印清楚"标的 + 来源 + 列名"
 
 已知例外（A 股个股 13 列 schema 里，5 列不算"必需"）：
-  CLAUDE.md §8 文档化的 A 股个股 13 列 schema 是 catch_up_update 按日批量写入这一条
+  docs/运行护栏.md §8 文档化的 A 股个股 13 列 schema 是 catch_up_update 按日批量写入这一条
   路径产出的完整列集合。但 daily_incremental_update 的快照写入器、update_single_stock
   单只补缺、quarterly_backfill 的区间拉取——这些早已存在、正常运行的写盘路径，
   只产出核心 8 列（日期/开盘/收盘/最高/最低/成交量/成交额/symbol），不产出

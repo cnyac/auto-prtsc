@@ -37,3 +37,4 @@ logs/
 # Consolidated local databases and runtime files (including migration checkpoints)
 data/
 runtime/
+reports/

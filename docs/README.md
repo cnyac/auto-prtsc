@@ -19,7 +19,7 @@ powershell -ExecutionPolicy Bypass -File scripts\dev\test.ps1
 A 股 / 美股子应用端口仍为 5000 / 5001。
 客户版按 [客户安装手册](客户安装手册.md) 解压软件与数据包，再运行 `启动.bat`。
 
-开发规则见根 `AGENTS.md`；模块用途见 [项目结构](项目结构.md)；数据与运行护栏见根 `CLAUDE.md`。
+开发规则见根 `AGENTS.md`；模块用途见 [项目结构](项目结构.md)；数据与运行护栏见 `docs/运行护栏.md`。
 
 ## 数据与日常操作
 
@@ -50,7 +50,7 @@ XLS 支持 D / W / 3D2D，成交额加权不生效；「包含未完成周K」�
 
 ## 报告与外部接口
 
-报告存放在 `a/报告/`、`us/报告/`，可离线查看、导出图片或保存网页。
+报告存放在根目录 `reports/a/`、`reports/us/`，可离线查看、导出图片或保存网页。
 日线文件名保持 `YYYYMMDD_代码_名称.html`；其他周期后缀放在名称后，兼容报告管理器。
 
 - [前端接口](frontend_api.md)：启动、代理、匹配、股票池和数据任务。
@@ -68,7 +68,7 @@ npm start
 
 ## 打包与清理
 
-客户软件和数据包入口仍为 `python build_client.py all`，具体步骤见 [打包发布指南](打包发布指南.md)。
+客户软件和数据包入口仍为 `python scripts/dev/build_client.py all`，具体步骤见 [打包发布指南](打包发布指南.md)。
 软件源码按显式白名单复制，维护脚本和实验不会自动混入客户包。
 
 缓存清理默认只预览：
@@ -83,6 +83,6 @@ powershell -ExecutionPolicy Bypass -File scripts\dev\clean_workspace.ps1 -Apply
 
 网页源文件统一放在 `web/templates/`、`web/static/`。运行产物统一放在 `runtime/`：
 logs（日常日志）、semi_daily_data（上传原件）、.update_state（更新断点）、etf_weight_reports（历史产物）。
-HTTP 的 `/static/` 地址、报告位置和原启动命令保持不变。
+HTTP 的 `/static/` 地址、报告 URL 和原启动命令保持不变。
 
 仅供个人研究；历史相似形态不代表未来走势重演。

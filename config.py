@@ -53,6 +53,41 @@ LOG_DIR = _runtime_path("logs", os.path.join(_legacy_runtime_root, "logs"))
 UPLOAD_DIR = _runtime_path("semi_daily_data", os.path.join(_legacy_runtime_root, "semi_daily_data"))
 STATE_DIR = _runtime_path(".update_state", os.path.join(DATA_DIR, ".update_state"))
 ETF_WEIGHT_REPORT_DIR = _runtime_path("etf_weight_reports", os.path.join(_legacy_runtime_root, "etf_weight_reports"))
+REPORTS_DIR = os.environ.get("SONETTO_REPORTS_DIR", os.path.join(ROOT, "reports"))
+A_REPORT_DIR = os.path.join(REPORTS_DIR, "a")
+US_REPORT_DIR = os.path.join(REPORTS_DIR, "us")
+
+
+def report_directories(market):
+    """New reports first; retain pre-centralization paths for older clients.
+
+    Drop legacy reads when all clients and external report managers have migrated.
+    An explicit SONETTO_REPORTS_DIR is isolated and does not read legacy reports.
+    """
+    market = str(market).lower()
+    if market not in ("a", "us"):
+        raise ValueError("Unknown report market")
+    candidates = [os.path.join(REPORTS_DIR, market)]
+    if "SONETTO_REPORTS_DIR" not in os.environ:
+        candidates.append(os.path.join(ROOT, market, "报告"))
+    result, seen = [], set()
+    for directory in candidates:
+        identity = os.path.normcase(os.path.realpath(directory))
+        if identity not in seen:
+            result.append(directory)
+            seen.add(identity)
+    return result
+
+
+def find_report_path(market, filename):
+    """Return a flat report file without allowing directory traversal."""
+    if not filename or filename in (".", "..") or os.path.basename(filename) != filename:
+        return None
+    for directory in report_directories(market):
+        path = os.path.join(directory, filename)
+        if os.path.isfile(path):
+            return path
+    return None
 READONLY = os.environ.get("SONETTO_READONLY", "0") == "1"
 TDX_ONLY = os.environ.get("SONETTO_TDX_ONLY", "").strip() == "1"
 
@@ -99,7 +134,7 @@ def _validate_tokens():
     if missing:
         # 不用 emoji（嵌入式 Python 在 GBK 终端 print 会 UnicodeEncodeError）
         print(f"[WARN] 以下 API 密钥未配置或使用默认值: {', '.join(missing)}")
-        print("       请复制 .env.example 为 .env 并填入真实密钥（或通过 Sonetto 首启向导配置）")
+        print("       开发环境：复制 scripts/dev/env.example 为 .env；客户版：按安装手册配置")
         print("       部分功能可能受限，但系统会自动降级到其他数据源")
         return False
     return True
