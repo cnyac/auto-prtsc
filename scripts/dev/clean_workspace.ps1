@@ -12,7 +12,7 @@ $targets = New-Object System.Collections.Generic.List[string]
 $reportName = [string][char]0x62A5 + [char]0x544A
 $protectedPaths = @(
     'quant_data', 'tdx_db', '.update_state', 'semi_daily_data', 'etf_weight_reports',
-    'data', 'runtime\.update_state', 'runtime\semi_daily_data', 'runtime\etf_weight_reports',
+    'data', 'reports', 'runtime\.update_state', 'runtime\semi_daily_data', 'runtime\etf_weight_reports',
     "a\$reportName", "us\$reportName", '.claude\worktrees'
 ) | ForEach-Object { Join-Path $repoRoot $_ }
 

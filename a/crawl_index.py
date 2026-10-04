@@ -29,7 +29,7 @@ _SUFFIX_TO_PREFIX = {"SH": "sh", "SZ": "sz"}
 def get_index_list(pro):
     """Tushare index_basic 的 SSE + SZSE 指数 → [{symbol, code, ts_code, name}]。
     切片前缀按 ts_code 后缀定（.SH→sh / .SZ→sz），不按代码首位猜。
-    例外：深交所列表里 98xxxx 是国证指数，切片名统一用 `.CNI`（CLAUDE.md「指数切片命名」：
+    例外：深交所列表里 98xxxx 是国证指数，切片名统一用 `.CNI`（docs/运行护栏.md「指数切片命名」：
     通达信只认这个形式；其中 980016/17/18/22/27/30 在 Tushare 只挂在 .SZ 下，库里早以 .CNI 存在，
     按 sz 前缀命名会重复建一份错名切片）。取数仍用原 ts_code。"""
     indices, seen = [], set()

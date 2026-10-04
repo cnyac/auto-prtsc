@@ -35,7 +35,7 @@ MARKET_CONFIG = {
         "slices":         os.path.join(_cfg.QUANT_DATA, "slices"),
         "index_slices":   os.path.join(_cfg.QUANT_DATA, "index_slices"),
         "names":          os.path.join(_cfg.A_DATA_DIR, "A_Share_Daily_Close_Wide_Names.json"),
-        "report_dir":     os.path.join(ROOT, "a", "报告"),
+        "report_dir":     _cfg.A_REPORT_DIR,
         # A 股同花顺导出"手"为单位，要 ×100 转股
         "volume_unit_factor": 100,
     },
@@ -46,7 +46,7 @@ MARKET_CONFIG = {
         "slices":         os.path.join(_cfg.QUANT_DATA, "us", "slices"),
         "index_slices":   None,                # 美股无独立指数切片
         "names":          os.path.join(_cfg.US_DATA_DIR, "US_Daily_Close_Wide_Names.json"),
-        "report_dir":     os.path.join(ROOT, "us", "报告"),
+        "report_dir":     _cfg.US_REPORT_DIR,
         # 美股 XLS 成交量已经是股数，无需换算
         "volume_unit_factor": 1,
     },

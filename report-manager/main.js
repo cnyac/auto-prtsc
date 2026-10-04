@@ -49,7 +49,7 @@ async function loadReportsUI() {
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
-// 后台扫描 <PY_ROOT>/a/报告/ 与 /us/报告/，把没收录的报告 ingest 到 catalog "未分类" 分组
+// 扫描 reports/a、reports/us 并兼容旧目录，将未收录报告加入未分类分组
 function _nodeUid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
@@ -121,10 +121,10 @@ async function autoIngestEngineReports() {
     catalog.categories.push(unsorted);
   }
 
-  // 扫描用户配置的报告来源目录（<sourceRoot>/a/报告/ 与 <sourceRoot>/us/报告/）
+  // 从用户配置的项目根或 reports 根发现报告目录
   const sourceRoot = getReportSourceDir();
   if (!sourceRoot) return 0;   // 未配置来源目录：静默跳过
-  const dirs = [path.join(sourceRoot, 'a', '报告'), path.join(sourceRoot, 'us', '报告')];
+  const dirs = reportSourceDirectories(sourceRoot);
   const existingFilenames = new Set(
     Object.values(catalog.reports).map(r => r.filename)
   );
@@ -198,7 +198,26 @@ function _writeConfig(cfg) {
   fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2), 'utf8');
 }
 
-// 报告来源目录：匹配程序安装目录（其下有 a/报告/、us/报告/）
+// 新布局和旧安装共存；真实路径去重，避免兼容 junction 被重复扫描。
+// 旧目录支持服务 2026-10-04 前客户包，全部迁移后可撤掉。
+function reportSourceDirectories(sourceRoot) {
+  const candidates = [
+    path.join(sourceRoot, 'reports', 'a'), path.join(sourceRoot, 'reports', 'us'),
+    path.join(sourceRoot, 'a'), path.join(sourceRoot, 'us'),
+    path.join(sourceRoot, 'a', '报告'), path.join(sourceRoot, 'us', '报告'),
+  ];
+  const seen = new Set();
+  return candidates.filter(dir => {
+    try {
+      const identity = fs.realpathSync(dir).toLowerCase();
+      if (seen.has(identity) || !fs.statSync(dir).isDirectory()) return false;
+      seen.add(identity);
+      return true;
+    } catch (_) { return false; }
+  });
+}
+
+// 来源可为匹配程序根目录或其 reports 目录；已有项目根配置不用重设。
 function getReportSourceDir() {
   const cfg = _readConfig();
   return cfg.reportSourceDir || null;
@@ -213,7 +232,7 @@ function setReportSourceDir(newPath) {
 async function chooseReportSourceDir() {
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ['openDirectory'],
-    title: '选择报告来源文件夹（匹配程序安装目录，其下需有 a/报告/ 或 us/报告/）',
+    title: '选择项目根目录或 reports 文件夹（内含 a/us 报告）',
   });
   if (result.canceled || !result.filePaths.length) return { canceled: true };
   const chosen = result.filePaths[0];

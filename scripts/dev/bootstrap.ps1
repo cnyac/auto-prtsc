@@ -34,10 +34,10 @@ if (-not (Test-Path -LiteralPath $venvPython)) {
 if (-not $SkipInstall) {
     Write-Host "[setup] installing development dependencies"
     $runtimeRequirements = if ($FullRuntime) {
-        Join-Path $repoRoot "requirements.txt"
+        Join-Path $repoRoot "scripts\dev\requirements\full.txt"
     }
     else {
-        Join-Path $repoRoot "requirements-client.txt"
+        Join-Path $repoRoot "scripts\dev\requirements\client.txt"
     }
     Write-Host "[setup] runtime requirements=$runtimeRequirements"
     New-Item -ItemType Directory -Force -Path $pipCache | Out-Null
@@ -45,7 +45,7 @@ if (-not $SkipInstall) {
     if ($LASTEXITCODE -ne 0) {
         throw "pip upgrade failed."
     }
-    & $venvPython -m pip install -r $runtimeRequirements -r (Join-Path $repoRoot "requirements-dev.txt")
+    & $venvPython -m pip install -r $runtimeRequirements -r (Join-Path $repoRoot "scripts\dev\requirements\dev.txt")
     if ($LASTEXITCODE -ne 0) {
         throw "Dependency installation failed."
     }

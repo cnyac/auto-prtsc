@@ -4,7 +4,7 @@ import json
 import os
 
 import numpy as np
-from config import ROOT
+from config import REPORTS_DIR
 
 class NpEncoder(json.JSONEncoder):
     def default(self, obj):
@@ -57,7 +57,7 @@ def build_report_filename(today_str, target_code, target_name, frequency=None):
 
 def generate_html_report(matches, target_info, target_code, target_name, output_dir=None, mode_label=None, forecast=None, frequency=None):
     if output_dir is None:
-        output_dir = os.path.join(ROOT, "报告")
+        output_dir = REPORTS_DIR
     os.makedirs(output_dir, exist_ok=True)
 
     today_str = datetime.date.today().strftime("%Y%m%d")
@@ -112,7 +112,7 @@ def generate_html_report(matches, target_info, target_code, target_name, output_
     )
 
     # ---- 类比预测面板（Phase 1）：纯字符串注入，避免与报告 f-string 的花括号转义冲突。----
-    # 涨=红/跌=蓝（CLAUDE.md §9 禁纯绿）。forecast 为 None 时脚本自隐藏，产物零变化。
+    # 涨=红/跌=蓝（docs/运行护栏.md §9 禁纯绿）。forecast 为 None 时脚本自隐藏，产物零变化。
     forecast_css = """
 .fc-wrap { margin: 0 28px 24px; background:#0a0a0a; border:1px solid #333; border-radius:10px; padding:16px 18px; }
 .fc-head { font-size:15px; font-weight:700; color:#fff; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
