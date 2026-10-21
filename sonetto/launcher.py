@@ -897,8 +897,8 @@ def api_semi_daily_run():
 
         if market not in ('A', 'US'):
             return jsonify({"error": f"market 参数必须为 A 或 US (收到: {market})"}), 400
-        if frequency not in ('D', 'W', '3D2D'):
-            frequency = 'D'
+        from sonetto.engine import normalize_match_frequency
+        frequency = normalize_match_frequency(frequency)
 
         if not target_code:
             return jsonify({"error": "请提供股票代码"}), 400

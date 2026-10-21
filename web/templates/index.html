@@ -45,7 +45,7 @@ h1,h2,h3,h4,h5,h6{font-family:var(--font-display);letter-spacing:-0.02em;line-he
 .brand-nav:hover{opacity:.7}
 .brand-nav .wordmark-cn{font-size:19px;color:var(--foreground)}
 .brand-nav .tagline-en{font-size:10px;color:var(--muted-foreground);margin-top:3px;letter-spacing:.08em}
-#brand-sig{position:fixed;bottom:38px;right:36px;z-index:2;pointer-events:none;text-align:right;user-select:none;opacity:.55;transition:opacity .3s}
+#brand-sig{position:fixed;bottom:38px;right:36px;z-index:2;pointer-events:none;text-align:right;user-select:none;opacity:.8;transition:opacity .3s}
 #brand-sig .wordmark-cn{font-size:44px;color:var(--foreground);line-height:1;display:block}
 #brand-sig .tagline-en{font-size:14px;color:var(--muted-foreground);margin-top:8px;letter-spacing:.12em;display:block}
 
@@ -66,7 +66,7 @@ h1,h2,h3,h4,h5,h6{font-family:var(--font-display);letter-spacing:-0.02em;line-he
 .btn-outline:hover:not(:disabled){background:var(--muted);border-color:var(--muted-foreground)}
 .btn-ghost{background:transparent;color:var(--muted-foreground);border-color:transparent;border-radius:var(--radius)}
 .btn-ghost:hover:not(:disabled){background:var(--muted);color:var(--foreground)}
-.btn-danger{background:var(--destructive);color:#fff}
+.btn-danger{background:var(--primary-container);color:#fff}
 .btn-danger:hover:not(:disabled){background:var(--primary-hover)}
 
 /* 表单控件（自绘） */
@@ -83,7 +83,7 @@ input[type="file"]{padding:6px 10px;font-size:13px}
 input:focus,select:focus,textarea:focus{
   border-color:var(--ring);box-shadow:0 0 0 3px rgba(239,68,68,.15);
 }
-input::placeholder,textarea::placeholder{color:var(--muted-foreground);opacity:.6}
+input::placeholder,textarea::placeholder{color:var(--muted-foreground);opacity:1}
 input[type="range"]{accent-color:var(--primary)}
 
 input[type="checkbox"],input[type="radio"]{
@@ -309,7 +309,7 @@ details.fold>summary:hover{color:var(--foreground)}
     <div id="targetXls" style="display:none">
       <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">XLS 文件</label>
       <input type="file" id="semiXlsFile" accept=".xls,.xlsx" style="width:100%">
-      <p class="text-xs mt-2 mb-4" style="color:var(--on-surface-variant)">需含列：日期、开盘、最高、最低、收盘、成交量、成交额。表格本身是日线/3日线/周线会自动识别。</p>
+      <p class="text-xs mt-2 mb-4" style="color:var(--on-surface-variant)">需含列：日期、开盘、最高、最低、收盘、成交量、成交额。自动识别日线、3日线、周线、月线和季线；高于日线的周期均匹配日线。</p>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">股票代码</label>
@@ -338,16 +338,15 @@ details.fold>summary:hover{color:var(--foreground)}
     <div class="opt-row">
       <span style="color:var(--on-surface-variant)">K线周期：</span>
       <label class="opt"><input type="radio" name="freqToggle" id="freqD" value="D" checked onchange="onFreqToggleChange()"> 日线</label>
-      <label class="opt"><input type="radio" name="freqToggle" id="freqW" value="W" onchange="onFreqToggleChange()"> 周线</label>
       <label class="opt" id="freqW2DLabel"><input type="radio" name="freqToggle" id="freqW2D" value="W2D" onchange="onFreqToggleChange()"> 周K→日K</label>
       <label class="opt" title="3日K→日K：按同花顺口径把目标聚合成3日K（每年从该标的首个交易日起每 3 根一组，年末一根吃余数），再拿这串形态去日线库里滑窗比对。末根常未走完，默认剔除。">
         <input type="radio" name="freqToggle" id="freq3D2D" value="3D2D" onchange="onFreqToggleChange()"> 3日K→日K</label>
-      <label class="opt" style="display:none" id="freqMLabel"
-             title="月线：目标按自然月聚合成月K，去美股月线库（2010 年起）里滑窗比对。长度单位是「月」。">
-        <input type="radio" name="freqToggle" id="freqM" value="M" onchange="onFreqToggleChange()"> 月线</label>
-      <label class="opt" style="display:none" id="freqM2DLabel"
+      <label class="opt" id="freqM2DLabel"
              title="月K→日K：目标按自然月聚合成月K，再拿这串形态去日线库里滑窗比对（与周K→日K同理）。长度单位是「月K根数」。">
         <input type="radio" name="freqToggle" id="freqM2D" value="M2D" onchange="onFreqToggleChange()"> 月K→日K</label>
+      <label class="opt" id="freqQ2DLabel"
+             title="季K→日K：目标按自然季度（1–3、4–6、7–9、10–12月）聚合成季K，再到日线库匹配。长度单位是「季K根数」。">
+        <input type="radio" name="freqToggle" id="freqQ2D" value="Q2D" onchange="onFreqToggleChange()"> 季K→日K</label>
       <label class="opt" style="display:none" id="partialWeekLabel">
         <input type="checkbox" id="includePartialWeek"> <span id="partialWeekText">包含未完成周K</span></label>
     </div>
@@ -414,7 +413,7 @@ details.fold>summary:hover{color:var(--foreground)}
       <input type="text" id="poolFilterInput" placeholder="🔍 过滤池内标的（代码 / 名称）..." autocomplete="off" oninput="renderPoolGrid()" style="flex:1;min-width:180px">
       <span class="text-sm" style="color:var(--on-surface-variant)">已选 <strong id="poolSelectedCount">0</strong> 只</span>
       <button id="poolDeleteBtn" class="btn btn-danger" onclick="deleteSelectedPoolStocks()" style="display:none;font-size:13px;padding:6px 14px">&#128465; 删除选中</button>
-      <button class="btn btn-outline" onclick="clearPool()" style="border-color:#ef4444;color:#ef4444;font-size:13px;padding:6px 14px">清空全部</button>
+      <button class="btn btn-outline" onclick="clearPool()" style="border-color:#ef4444;color:var(--primary-fixed-dim);font-size:13px;padding:6px 14px">清空全部</button>
     </div>
     <!-- 三列网格 -->
     <div id="poolGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;max-height:360px;overflow-y:auto;border:1px solid var(--outline-variant);border-radius:8px;padding:8px;background:var(--surface-container-low)">
@@ -1056,23 +1055,9 @@ function setMatchMarket(mkt, btn) {
   document.getElementById('runResult').style.display = 'none';
   updateIntradayToggle();
   updateUsFreshnessHint();
-  setMonthlyFreqVisible();
   const xlsPh = mkt === 'US' ? ['如：AAPL', '如：苹果'] : ['如：000001', '如：平安银行'];
   document.getElementById('semiCode').placeholder = xlsPh[0];
   document.getElementById('semiName').placeholder = xlsPh[1];
-}
-
-// 月线只有美股有月线库，XLS 路径也不支持月K：不可用时隐藏并回落日线
-function setMonthlyFreqVisible() {
-  const ok = matchMarket === 'US' && targetSource === 'db';
-  document.getElementById('freqMLabel').style.display = ok ? 'flex' : 'none';
-  document.getElementById('freqM2DLabel').style.display = ok ? 'flex' : 'none';
-  const w2dHidden = targetSource === 'xls';
-  const checked = (document.querySelector('input[name="freqToggle"]:checked') || {}).value;
-  if ((!ok && (checked === 'M' || checked === 'M2D')) || (w2dHidden && checked === 'W2D')) {
-    document.getElementById('freqD').checked = true;
-    onFreqToggleChange();
-  }
 }
 
 // 端用户版：美股 tab 激活时显示本地数据截至日期（yfinance 可能因无代理连不上，
@@ -1108,22 +1093,22 @@ function onDsToggleChange() {
   updateIntradayToggle();
 }
 
-// K线周期切换：周线（W）/ 周K→日K（W2D）/ 3日K→日K（3D2D）都要显示「包含未完成K」开关
+// 所有聚合周期均匹配日线，按目标周期显示长度与未完成K提示。
 // —— 3D2D 按同花顺口径（每年从年内首个交易日起每3根一组）末根经常是残的，
 // 三天里有两天今天都不是收官日，所以这个开关对它同样必需。
-// 聚合K打日线库（W2D / 3D2D）下量价加权量纲不一致（多日量 vs 日量），
+// 聚合K打日线库下量价加权量纲不一致（多日量 vs 日量），
 // 置灰禁用（后端同步强制关闭）。
 function onFreqToggleChange() {
   const freq = (document.querySelector('input[name="freqToggle"]:checked') || {value:'D'}).value;
   const label = document.getElementById('partialWeekLabel');
-  const needsPartial = (freq === 'W' || freq === 'W2D' || freq === '3D2D' || freq === 'M' || freq === 'M2D');
+  const needsPartial = freq !== 'D';
   label.style.display = needsPartial ? 'flex' : 'none';
   document.getElementById('partialWeekText').textContent =
-    (freq === '3D2D') ? '包含未完成3日K' : (freq === 'M' || freq === 'M2D') ? '包含未完成月K' : '包含未完成周K';
-  const unit = {D:'日K', W:'周K', W2D:'周K', '3D2D':'3日K', M:'月K', M2D:'月K'}[freq] || '日K';
+    ({W2D:'包含未完成周K', '3D2D':'包含未完成3日K', M2D:'包含未完成月K', Q2D:'包含未完成季K'})[freq] || '包含未完成K';
+  const unit = {D:'日K', W2D:'周K', '3D2D':'3日K', M2D:'月K', Q2D:'季K'}[freq] || '日K';
   document.getElementById('lenLabel').textContent = '匹配长度范围（' + unit + '根数）';
   const useVol = document.getElementById('useVolume');
-  const aggToDaily = (freq === 'W2D' || freq === '3D2D' || freq === 'M2D');
+  const aggToDaily = freq !== 'D';
   const volOff = aggToDaily || targetSource === 'xls';  // XLS 路径后端恒不接成交量
   useVol.disabled = volOff;
   if (volOff) useVol.checked = false;
@@ -1376,9 +1361,9 @@ async function runMatch() {
     ? (matchMarket === 'US' ? 'default' : 'tdx')
     : (document.querySelector('input[name="dsToggle"]:checked') || {value:'default'}).value;
   const includeIntraday = document.getElementById('includeIntraday').checked && matchMarket !== 'US';
-  const includePartialWeek = (freq === 'W' || freq === 'W2D' || freq === '3D2D' || freq === 'M' || freq === 'M2D') && document.getElementById('includePartialWeek').checked;
+  const includePartialWeek = freq !== 'D' && document.getElementById('includePartialWeek').checked;
   // 3D2D 走日线库，量价加权已在 onFreqToggleChange 置灰；后端亦强制关闭，此处不额外处理
-  appendLog('matchLog', 'matchLogBtn', '发起匹配请求：' + selectedRunCode + ' (' + matchMarket + '股) 长度=' + minLenVal + '–' + maxLenVal + ' 频率=' + freq + ' 数据源=' + (dataSource==='tdx'?'通达信':'现有') + (includeIntraday ? ' 盘中=开' : '') + (includePartialWeek ? ' 未完成周=含' : ''));
+  appendLog('matchLog', 'matchLogBtn', '发起匹配请求：' + selectedRunCode + ' (' + matchMarket + '股) 长度=' + minLenVal + '–' + maxLenVal + ' 频率=' + freq + ' 数据源=' + (dataSource==='tdx'?'通达信':'现有') + (includeIntraday ? ' 盘中=开' : '') + (includePartialWeek ? ' 未完成K=含' : ''));
   const t0 = Date.now();
   let waitTimer = setInterval(() => {
     appendLog('matchLog', 'matchLogBtn', '服务端处理中... (已等待 ' + ((Date.now()-t0)/1000).toFixed(1) + 's)');
@@ -1719,11 +1704,9 @@ function setTargetSource(src, btn) {
   document.getElementById('targetDb').style.display = xls ? 'none' : '';
   document.getElementById('targetXls').style.display = xls ? '' : 'none';
   document.getElementById('runResult').style.display = 'none';
-  // XLS 路径只支持 日线/周线/3日K→日K，且不走数据源切换与盘中快照
-  document.getElementById('freqW2DLabel').style.display = xls ? 'none' : 'flex';
+  // XLS 与数据库共用所有周期；XLS 不走数据源切换与盘中快照。
   document.getElementById('intradayRow').style.display = xls ? 'none' : '';
   if (!window.SONETTO_TDX_ONLY) document.getElementById('dsToggleGroup').style.display = xls ? 'none' : '';
-  setMonthlyFreqVisible();
   onFreqToggleChange();
 }
 
@@ -1740,7 +1723,7 @@ async function runXlsMatch() {
   const useMa = document.getElementById('useMa').checked;
   const useRecency = document.getElementById('useRecency').checked;
   const freq = (document.querySelector('input[name="freqToggle"]:checked') || {value:'D'}).value;
-  const includePartialWeek = (freq === 'W' || freq === '3D2D') && document.getElementById('includePartialWeek').checked;
+  const includePartialWeek = freq !== 'D' && document.getElementById('includePartialWeek').checked;
 
   if (!fileInput.files.length) { showToast('请选择 XLS 文件', 'warning'); return; }
   if (!codeInput) { showToast('请输入股票代码', 'warning'); return; }

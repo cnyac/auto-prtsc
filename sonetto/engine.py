@@ -287,6 +287,15 @@ def load_ohlcv_from_slice(code, slices_dir, index_slices_dir=None):
     return closes, dates, ohlcv
 
 
+def normalize_match_frequency(frequency):
+    """统一匹配周期；旧客户端 W/M/Q 请求也只匹配日线库。
+
+    保留旧值别名供升级前的网页和 CLI 使用，移除条件是这些消费者全部升级。
+    """
+    frequency = {"W": "W2D", "M": "M2D", "Q": "Q2D"}.get(frequency, frequency)
+    return frequency if frequency in ("D", "W2D", "3D2D", "M2D", "Q2D") else "D"
+
+
 def resample_ohlcv_weekly(target_close, target_dates, target_ohlcv):
     """把日级目标序列（close/dates/ohlcv）正确聚合为周K：
     open=当周首日开盘, high=当周最高, low=当周最低, close=当周末日收盘,
@@ -299,6 +308,11 @@ def resample_ohlcv_weekly(target_close, target_dates, target_ohlcv):
 def resample_ohlcv_monthly(target_close, target_dates, target_ohlcv):
     """同 resample_ohlcv_weekly，按自然月聚合为月K，标签取当月最后一个交易日。"""
     return _resample_ohlcv_period(target_close, target_dates, target_ohlcv, "M")
+
+
+def resample_ohlcv_quarterly(target_close, target_dates, target_ohlcv):
+    """按自然季度（1–3、4–6、7–9、10–12 月）聚合，标签为季度末个交易日。"""
+    return _resample_ohlcv_period(target_close, target_dates, target_ohlcv, "Q-DEC")
 
 
 def _resample_ohlcv_period(target_close, target_dates, target_ohlcv, period_freq):
@@ -424,7 +438,7 @@ def drop_incomplete_last_week(target_close, target_dates, target_ohlcv, market, 
     """若目标周K序列最后一根所属周尚未走完（本周最后一个交易时段未收盘），
     剔除最后一根。返回 (close, dates, ohlcv, dropped: bool)。
     market: 'A' -> XSHG 日历；'US' -> XNYS 日历。
-    period_freq: "W-FRI"=周K；"M"=月K（判断本月是否走完，逻辑相同）。
+    period_freq: "W-FRI"=周K；"M"=月K；"Q-DEC"=自然季K。
     """
     if len(target_dates) == 0:
         return target_close, target_dates, target_ohlcv, False
@@ -466,12 +480,14 @@ def trim_partial_last_bar(target_close, target_dates, target_ohlcv, frequency, m
                           include_partial, nday_sizes=None):
     """聚合K末根未走完时的统一处理（/api/run 与日内匹配共用）。
 
-    周/月（W、W2D、M、M2D）按交易所日历判断本期是否收盘；3日K（3D2D）看末组天数
+    周/月/季按交易所日历判断本期是否收盘；3日K（3D2D）看末组天数
     （需传 resample_ohlcv_ndays 返回的 sizes）。include_partial=False 剔除残根，
     True 保留并提示。返回 (close, dates, ohlcv, note)，末根完整或日线时 note=None。
     """
-    if frequency in ("W", "W2D", "M", "M2D"):
-        period_freq, unit = ("M", "月") if frequency in ("M", "M2D") else ("W-FRI", "周")
+    frequency = normalize_match_frequency(frequency)
+    periods = {"W2D": ("W-FRI", "周"), "M2D": ("M", "月"), "Q2D": ("Q-DEC", "季")}
+    if frequency in periods:
+        period_freq, unit = periods[frequency]
         c, d, o, incomplete = drop_incomplete_last_week(
             target_close, target_dates, target_ohlcv, market, period_freq=period_freq)
         if not incomplete:

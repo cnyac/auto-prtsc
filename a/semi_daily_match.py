@@ -16,7 +16,8 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sonetto.engine import (
     run_pattern_search, generate_html_report, calc_ma_dict,
-    resample_ohlcv_weekly, resample_ohlcv_ndays, trim_partial_last_bar,
+    resample_ohlcv_weekly, resample_ohlcv_monthly, resample_ohlcv_quarterly,
+    resample_ohlcv_ndays, trim_partial_last_bar, normalize_match_frequency,
 )
 
 # ============================================================
@@ -30,7 +31,6 @@ SEMI_DAILY_DIR = _cfg.UPLOAD_DIR
 MARKET_CONFIG = {
     "A": {
         "parquet":        os.path.join(_cfg.A_DATA_DIR, "A_Share_Daily_Close_Wide.parquet"),
-        "weekly_parquet": os.path.join(_cfg.A_DATA_DIR, "A_Share_Weekly_Close_Wide.parquet"),
         "detail":         os.path.join(_cfg.A_DATA_DIR, "A_Share_Daily_Close_Wide_Detail.parquet"),
         "slices":         os.path.join(_cfg.QUANT_DATA, "slices"),
         "index_slices":   os.path.join(_cfg.QUANT_DATA, "index_slices"),
@@ -41,7 +41,6 @@ MARKET_CONFIG = {
     },
     "US": {
         "parquet":        os.path.join(_cfg.US_DATA_DIR, "US_Daily_Close_Wide.parquet"),
-        "weekly_parquet": os.path.join(_cfg.US_DATA_DIR, "US_Weekly_Close_Wide.parquet"),
         "detail":         os.path.join(_cfg.US_DATA_DIR, "US_Daily_Close_Wide_Detail.parquet"),
         "slices":         os.path.join(_cfg.QUANT_DATA, "us", "slices"),
         "index_slices":   None,                # 美股无独立指数切片
@@ -238,7 +237,7 @@ def parse_tonghuashun_xls(xls_path: str, volume_unit_factor: int = 100) -> tuple
 def detect_xls_frequency(target_dates, market="A"):
     """从 XLS 自带的日期列反推**这份表格本身**是什么周期的 K 线。
 
-    返回 'D'（日线）/ '3D'（3日线）/ 'W'（周线）/ None（判不出）。
+    返回 D（日）/ 3D（3日）/ W（周）/ M（月）/ Q（自然季）/ None（判不出）。
 
     判据是相邻两行之间隔了几个**交易日**（用交易所日历数，不是自然日），取中位数
     抗噪（年末残根、停牌、长假都只影响个别行）。实测：同花顺 3 日线导出 1110 行里
@@ -275,6 +274,14 @@ def detect_xls_frequency(target_dates, market="A"):
         return "3D"
     if med in (4, 5, 6):
         return "W"
+    # 月/季还需满足自然周期相邻且每期只有一根，避免把任意稀疏数据判为聚合K。
+    valid_dates = pd.DatetimeIndex([d for d in target_dates if d in pos])
+    for period, label, gap_lo, gap_hi in (("M", "M", 15, 24), ("Q-DEC", "Q", 45, 70)):
+        periods = valid_dates.to_period(period)
+        if gap_lo <= med <= gap_hi and periods.is_unique:
+            steps = np.diff(periods.asi8)
+            if np.median(steps) == 1:
+                return label
     return None
 
 
@@ -324,18 +331,18 @@ def run_semi_daily_match(xls_path: str,
     执行日内数据形态匹配。
 
     market: "A" / "US" —— 决定走 A 股池子还是美股池子
-    frequency: "D"(日线) / "W"(周线) / "3D2D"(3日K→日K库)
-        —— W 时把 XLS 日线降采样为周K并打周线宽表；
-           3D2D 时聚合为 3 日K，池子仍是日线宽表（与 /api/run 同语义）
+    frequency: D / W2D / 3D2D / M2D / Q2D；目标按所选周期聚合，候选始终为日K。
+        旧 W/M/Q 参数归一到对应的 *2D（与 /api/run 同语义）。
     use_recency: 近因加权，越靠近末端的 K 线在距离里权重越大（与主力匹配同一实现）
-    include_partial_week: 周线模式下是否保留尚未走完的最新一根周K。
-        日内 XLS 的末根本身就是当日盘中的未完成 bar，降周线后末周几乎必然残缺，
+    include_partial_week: 是否保留尚未走完的最新一根聚合K（周/月/季/3日）。
+        日内 XLS 的末根本身就是当日盘中的未完成 bar，聚合后的末根也可能残缺，
         故默认剔除，与主力匹配语义一致。
     """
     if market not in MARKET_CONFIG:
         return {"status": "error", "message": f"未知 market: {market}"}
-    if frequency not in ("D", "W", "3D2D"):
-        frequency = "D"
+    frequency = normalize_match_frequency(frequency)
+    # XLS 盘中成交量无法与完整日量比较，所有周期都不启用成交额加权。
+    use_volume = False
     cfg = MARKET_CONFIG[market]
 
     print(f"[{datetime.now()}] 开始日内数据匹配 (market={market}, frequency={frequency})...")
@@ -355,39 +362,41 @@ def run_semi_daily_match(xls_path: str,
     # 表格自己是什么周期？界面上分不出来，只能从日期列反推——否则拿一份同花顺
     # 3 日线导出去跑 3D2D，会被再聚合一次变成 9 日线。
     native_freq = detect_xls_frequency(target_dates, market)
-    _FREQ_CN = {"D": "日线", "3D": "3日线", "W": "周线"}
+    _FREQ_CN = {"D": "日线", "3D": "3日线", "W": "周线", "M": "月线", "Q": "季线"}
     print(f"  表格自带周期识别：{_FREQ_CN.get(native_freq, '判不出（按日线处理）')}")
-    _WANTED = {"D": "D", "W": "W", "3D2D": "3D"}[frequency]
+    _WANTED = {"D": "D", "W2D": "W", "3D2D": "3D", "M2D": "M", "Q2D": "Q"}[frequency]
     if native_freq is not None and native_freq != _WANTED and native_freq != "D":
         return {"status": "error",
                 "message": (f"上传的表格是{_FREQ_CN[native_freq]}数据，与所选「"
                             f"{_FREQ_CN[_WANTED]}」不符。请改选对应周期，或换一份日线导出。")}
     already_aggregated = (native_freq == _WANTED and _WANTED != "D")
 
-    # 周线模式：把日线目标降采样到周线
+    # 周/月/季：只聚合目标；上传表格已是目标周期时直接使用。
     partial_week_note = None
-    if frequency == "W":
+    if frequency in ("W2D", "M2D", "Q2D"):
+        unit = {"W2D": "周", "M2D": "月", "Q2D": "季"}[frequency]
+        aggregate = {"W2D": resample_ohlcv_weekly, "M2D": resample_ohlcv_monthly,
+                     "Q2D": resample_ohlcv_quarterly}[frequency]
         try:
             if already_aggregated:
-                print("  表格本身已是周线，直接使用，不再降采样")
+                print(f"  表格本身已是{unit}线，直接使用，不再降采样")
             else:
-                target_close, target_dates, target_ohlcv = resample_ohlcv_weekly(
+                target_close, target_dates, target_ohlcv = aggregate(
                     target_close, target_dates, target_ohlcv
                 )
-                print(f"  周线降采样后：{len(target_dates)} 个周")
+                print(f"  {unit}线聚合后：{len(target_dates)} 根")
 
-            # XLS 末根是当日盘中的未完成 bar，降周线后末周几乎必然残缺。
-            # 默认剔除；勾选保留时如实提示，不静默让残缺周参与匹配。
+            # XLS 末根可能在周期内继续变化，默认剔除；勾选保留时如实提示。
             target_close, target_dates, target_ohlcv, partial_week_note = trim_partial_last_bar(
-                target_close, target_dates, target_ohlcv, "W", market, include_partial_week)
+                target_close, target_dates, target_ohlcv, frequency, market, include_partial_week)
             if partial_week_note:
-                print(f"  {partial_week_note}，剩余 {len(target_dates)} 个周")
+                print(f"  {partial_week_note}，剩余 {len(target_dates)} 根")
 
             if len(target_dates) < max(length_range[0], 2):
                 return {"status": "error",
-                        "message": f"XLS 数据不足以构成周线形态（需要 ≥{length_range[0]} 周，实际 {len(target_dates)} 周）"}
+                        "message": f"XLS 数据不足以构成{unit}线形态（需要 ≥{length_range[0]} 根，实际 {len(target_dates)} 根）"}
         except Exception as e:
-            return {"status": "error", "message": f"周线降采样失败：{str(e)}"}
+            return {"status": "error", "message": f"{unit}线聚合失败：{str(e)}"}
 
     elif frequency == "3D2D":
         # 3日K→日K库：目标按同花顺口径聚合成 3 日K，池子仍是日线宽表。
@@ -416,8 +425,8 @@ def run_semi_daily_match(xls_path: str,
         except Exception as e:
             return {"status": "error", "message": f"3日K聚合失败：{str(e)}"}
 
-    # 步骤 2：选用宽表（按 frequency 切到日线 / 周线；3D2D 用日线）
-    parquet_path = cfg["weekly_parquet"] if frequency == "W" else cfg["parquet"]
+    # 步骤 2：所有周期均选日线宽表。
+    parquet_path = cfg["parquet"]
     detail_path = cfg["detail"]
     if not os.path.exists(parquet_path):
         return {"status": "error", "message": f"宽表文件不存在：{parquet_path}"}
@@ -458,7 +467,7 @@ def run_semi_daily_match(xls_path: str,
             use_volume=use_volume,
             use_ma=use_ma,
             use_recency=use_recency,
-            bar_period="W-FRI" if frequency == "W" else None,
+            bar_period=None,
         )
     except ValueError as e:
         return {"status": "error", "message": f"匹配失败：{str(e)}"}
@@ -525,10 +534,11 @@ if __name__ == "__main__":
     parser.add_argument("--volume", action="store_true", help="启用成交额加权")
     parser.add_argument("--ma", action="store_true", help="启用均线偏离率加权")
     parser.add_argument("--market", choices=["A", "US"], default="A", help="市场（默认 A 股）")
-    parser.add_argument("--frequency", choices=["D", "W"], default="D", help="K 线周期 D=日线 W=周线")
+    parser.add_argument("--frequency", choices=["D", "W2D", "3D2D", "M2D", "Q2D", "W", "M", "Q"],
+                        default="D", help="目标K线周期；周/月/季/3日K均匹配日线库（W/M/Q 为旧值别名）")
     parser.add_argument("--recency", action="store_true", help="启用近因加权")
     parser.add_argument("--include-partial-week", action="store_true",
-                        help="周线模式下保留未完成的最新一根周K（默认剔除）")
+                        help="保留未完成的最新一根聚合K（周/月/季/3日，默认剔除）")
 
     args = parser.parse_args()
 

@@ -33,8 +33,7 @@ class TestReportFilenameFrequency(unittest.TestCase):
         )
 
     def test_weekly_and_w2d_share_the_same_suffix(self):
-        """用户决策：文件名只区分"看的是哪种K线"，W 与 W2D 都标周线。
-        池子用日线还是周线属于方法细节，由报告内的 mode badge 承载。"""
+        """旧报告调用方 W 与新 W2D 共用周线后缀，保持文件名兼容。"""
         expected = "20260803_000001_平安银行_周线.html"
         self.assertEqual(build_report_filename("20260803", "000001", "平安银行", "W"), expected)
         self.assertEqual(build_report_filename("20260803", "000001", "平安银行", "W2D"), expected)
@@ -48,7 +47,7 @@ class TestReportFilenameFrequency(unittest.TestCase):
 
     def test_all_frequencies_stay_parseable_by_sonetto(self):
         """加后缀后 Sonetto 仍须能解析出正确的日期与代码。"""
-        for freq in (None, "D", "W", "W2D", "3D2D", "M", "M2D"):
+        for freq in (None, "D", "W", "W2D", "3D2D", "M", "M2D", "Q2D"):
             with self.subTest(frequency=freq):
                 name = build_report_filename("20260803", "000001", "平安银行", freq)
                 m = SONETTO_PATTERN.match(name)
