@@ -10,14 +10,16 @@ from a import semi_daily_match as sdm
 from sonetto import app_base
 from sonetto.app_base import AppConfig
 from sonetto.engine import (
-    normalize_match_frequency, resample_ohlcv_monthly, resample_ohlcv_quarterly,
+    normalize_match_frequency, resample_ohlcv_monthly, resample_ohlcv_quarterly, resample_ohlcv_nperiods,
     resample_ohlcv_weekly, run_pattern_search, trim_partial_last_bar,
 )
 from sonetto.reporting import build_report_filename, _freq_badge_html
 
 
 AGGREGATORS = {"W2D": resample_ohlcv_weekly, "M2D": resample_ohlcv_monthly,
-               "Q2D": resample_ohlcv_quarterly}
+               "Q2D": resample_ohlcv_quarterly,
+               "3M2D": lambda *a: resample_ohlcv_nperiods(*a, period="M")[:3],
+               "3Q2D": lambda *a: resample_ohlcv_nperiods(*a, period="Q-DEC")[:3]}
 
 
 @pytest.fixture
@@ -46,6 +48,7 @@ def market_data(tmp_path):
 
 @pytest.mark.parametrize("market", ["A", "US"])
 @pytest.mark.parametrize("frequency,canonical", [("W2D", "W2D"), ("M2D", "M2D"), ("Q2D", "Q2D"),
+                                                 ("3M2D", "3M2D"), ("3Q2D", "3Q2D"),
                                                  ("W", "W2D"), ("M", "M2D"), ("Q", "Q2D")])
 def test_api_searches_daily_candidates_and_generates_correct_report(market_data, market, frequency, canonical):
     root, target = market_data
@@ -80,9 +83,12 @@ def test_api_searches_daily_candidates_and_generates_correct_report(market_data,
     assert captured["parquet"] == str(root / "daily.parquet")
     assert captured["bar_period"] is None and captured["use_volume"] is False
     expected = AGGREGATORS[canonical](*target)
+    if canonical in ("3M2D", "3Q2D"):
+        sizes = resample_ohlcv_nperiods(*target, period="M" if canonical == "3M2D" else "Q-DEC")[3]
+        expected = trim_partial_last_bar(*expected, canonical, market, False, sizes)[:3]
     np.testing.assert_allclose(captured["target_close"], expected[0])
     assert captured["target_dates"] == expected[1]
-    assert canonical[0] in ("W", "M", "Q") and "量纲" in payload["w2d_volume_note"]
+    assert "量纲" in payload["w2d_volume_note"]
     matches, info = captured["result"]
     assert matches and len(info["dates"]) <= len(expected[1])
     for match in matches:
@@ -94,11 +100,12 @@ def test_api_searches_daily_candidates_and_generates_correct_report(market_data,
     assert forecast.call_args.kwargs["horizons"] == (5, 20, 60)
     assert forecast.call_args.args[1] == str(root / "daily.parquet")
     html = next((root / "reports").glob("*.html")).read_text(encoding="utf-8")
-    assert {"W2D": "周K→日K", "M2D": "月K→日K", "Q2D": "季K→日K"}[canonical] in html
+    assert {"W2D": "周K→日K", "M2D": "月K→日K", "Q2D": "季K→日K",
+            "3M2D": "3月K→日K", "3Q2D": "3季K→日K"}[canonical] in html
 
 
 @pytest.mark.parametrize("market", ["A", "US"])
-@pytest.mark.parametrize("frequency", ["W2D", "M2D", "Q2D", "W", "M"])
+@pytest.mark.parametrize("frequency", ["W2D", "M2D", "Q2D", "W", "M", "3M2D", "3Q2D"])
 def test_xls_uses_daily_pool_and_does_not_reaggregate_native_bars(market_data, market, frequency):
     root, target = market_data
     canonical = normalize_match_frequency(frequency)
@@ -110,7 +117,7 @@ def test_xls_uses_daily_pool_and_does_not_reaggregate_native_bars(market_data, m
               {d: {"open": float(i + 1), "close": float(i + 1), "high": float(i + 1),
                    "low": float(i + 1), "volume": 10., "amount": 100.} for i, d in enumerate(dates)})
     native = AGGREGATORS[canonical](*target)
-    period = {"W2D": "W", "M2D": "M", "Q2D": "Q"}[canonical]
+    period = {"W2D": "W", "M2D": "M", "Q2D": "Q", "3M2D": "Q", "3Q2D": "3Q"}[canonical]
     assert sdm.detect_xls_frequency(native[1], market) == period
     cfg = {**sdm.MARKET_CONFIG[market], "parquet": str(root / "daily.parquet"),
            "detail": str(root / "detail.parquet"), "names": None, "report_dir": str(root / "reports")}
@@ -120,7 +127,7 @@ def test_xls_uses_daily_pool_and_does_not_reaggregate_native_bars(market_data, m
              patch.object(sdm, "run_pattern_search", return_value=([{"code": "OTHER"}], {})) as search, \
              patch.object(sdm, "generate_html_report", return_value=str(root / "r.html")) as report:
             result = sdm.run_semi_daily_match("dummy.xls", "TARGET", market=market, frequency=frequency,
-                                               length_range=(3, 4), use_volume=True)
+                                               length_range=(3, 4), use_volume=True, include_partial_week=True)
         assert result["status"] == "ok", result
         kwargs = search.call_args.kwargs
         assert kwargs["parquet_path"] == cfg["parquet"] and kwargs["bar_period"] is None
@@ -164,7 +171,7 @@ def test_quarter_report_filename_and_badge():
     assert "季K→日K" in _freq_badge_html("Q2D")
 
 
-@pytest.mark.parametrize("frequency", ["W2D", "M2D", "Q2D", "W", "M"])
+@pytest.mark.parametrize("frequency", ["W2D", "M2D", "Q2D", "W", "M", "3M2D", "3Q2D"])
 def test_upload_endpoint_forwards_higher_frequency(tmp_path, frequency):
     from sonetto import launcher
     with patch.object(launcher, "SEMI_DAILY_DIR", str(tmp_path)), \

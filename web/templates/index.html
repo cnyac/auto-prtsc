@@ -309,7 +309,7 @@ details.fold>summary:hover{color:var(--foreground)}
     <div id="targetXls" style="display:none">
       <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">XLS 文件</label>
       <input type="file" id="semiXlsFile" accept=".xls,.xlsx" style="width:100%">
-      <p class="text-xs mt-2 mb-4" style="color:var(--on-surface-variant)">需含列：日期、开盘、最高、最低、收盘、成交量、成交额。自动识别日线、3日线、周线、月线和季线；高于日线的周期均匹配日线。</p>
+      <p class="text-xs mt-2 mb-4" style="color:var(--on-surface-variant)">需含列：日期、开盘、最高、最低、收盘、成交量、成交额。可上传日线或对应周期表格；高于日线的周期均匹配日线。</p>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">股票代码</label>
@@ -344,9 +344,13 @@ details.fold>summary:hover{color:var(--foreground)}
       <label class="opt" id="freqM2DLabel"
              title="月K→日K：目标按自然月聚合成月K，再拿这串形态去日线库里滑窗比对（与周K→日K同理）。长度单位是「月K根数」。">
         <input type="radio" name="freqToggle" id="freqM2D" value="M2D" onchange="onFreqToggleChange()"> 月K→日K</label>
+      <label class="opt" title="先聚合月K，每年从标的首根月K起每3根合为一根，年末余数单独成根，不跨年；再匹配日线。">
+        <input type="radio" name="freqToggle" id="freq3M2D" value="3M2D" onchange="onFreqToggleChange()"> 3月K→日K</label>
       <label class="opt" id="freqQ2DLabel"
              title="季K→日K：目标按自然季度（1–3、4–6、7–9、10–12月）聚合成季K，再到日线库匹配。长度单位是「季K根数」。">
         <input type="radio" name="freqToggle" id="freqQ2D" value="Q2D" onchange="onFreqToggleChange()"> 季K→日K</label>
+      <label class="opt" title="先聚合季K，每年从标的首根季K起每3根合为一根，年末余数单独成根，不跨年；再匹配日线。">
+        <input type="radio" name="freqToggle" id="freq3Q2D" value="3Q2D" onchange="onFreqToggleChange()"> 3季K→日K</label>
       <label class="opt" style="display:none" id="partialWeekLabel">
         <input type="checkbox" id="includePartialWeek"> <span id="partialWeekText">包含未完成周K</span></label>
     </div>
@@ -1104,8 +1108,8 @@ function onFreqToggleChange() {
   const needsPartial = freq !== 'D';
   label.style.display = needsPartial ? 'flex' : 'none';
   document.getElementById('partialWeekText').textContent =
-    ({W2D:'包含未完成周K', '3D2D':'包含未完成3日K', M2D:'包含未完成月K', Q2D:'包含未完成季K'})[freq] || '包含未完成K';
-  const unit = {D:'日K', W2D:'周K', '3D2D':'3日K', M2D:'月K', Q2D:'季K'}[freq] || '日K';
+    ({W2D:'包含未完成周K', '3D2D':'包含未完成3日K', M2D:'包含未完成月K', Q2D:'包含未完成季K', '3M2D':'包含未完成3月K', '3Q2D':'包含未完成3季K'})[freq] || '包含未完成K';
+  const unit = {D:'日K', W2D:'周K', '3D2D':'3日K', M2D:'月K', Q2D:'季K', '3M2D':'3月K', '3Q2D':'3季K'}[freq] || '日K';
   document.getElementById('lenLabel').textContent = '匹配长度范围（' + unit + '根数）';
   const useVol = document.getElementById('useVolume');
   const aggToDaily = freq !== 'D';

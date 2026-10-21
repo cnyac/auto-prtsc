@@ -14,7 +14,7 @@ from sonetto.engine import (
     load_local_market_data, load_ohlcv_detail, get_stock_name,
     load_ohlcv_from_slice, run_pattern_search, generate_html_report, calc_ma_dict,
     resample_ohlcv_weekly, resample_ohlcv_monthly, resample_ohlcv_quarterly, resample_ohlcv_ndays,
-    trim_partial_last_bar, normalize_match_frequency,
+    trim_partial_last_bar, normalize_match_frequency, resample_ohlcv_nperiods,
 )
 from sonetto.etf_extractor import (
     search_a_share_etfs, fetch_a_share_etf_constituents,
@@ -612,6 +612,8 @@ def create_app(config):
             "3D2D": "3日K→日K模式下已自动关闭量价加权（周期量纲不一致）",
             "M2D": "月K→日K模式下已自动关闭量价加权（周期量纲不一致）",
             "Q2D": "季K→日K模式下已自动关闭量价加权（周期量纲不一致）",
+            "3M2D": "3月K→日K模式下已自动关闭量价加权（周期量纲不一致）",
+            "3Q2D": "3季K→日K模式下已自动关闭量价加权（周期量纲不一致）",
         }
         w2d_volume_note = None
         if use_volume and frequency in _AGG_TO_DAILY_VOL_NOTE:
@@ -719,7 +721,14 @@ def create_app(config):
 
         weekly_source_warning = None
         nday_sizes = None
-        if frequency == "M2D":
+        if frequency in ("3M2D", "3Q2D"):
+            try:
+                target_close, target_dates, target_ohlcv, nday_sizes = resample_ohlcv_nperiods(
+                    target_close, target_dates, target_ohlcv,
+                    period="M" if frequency == "3M2D" else "Q-DEC", n=3)
+            except ValueError as e:
+                return jsonify(ErrorMessage.pattern_validation_failed(str(e))), 400
+        elif frequency == "M2D":
             # M2D 长度语义同 W2D：length_range 是「月K根数」，滑窗在日线宽表上按同样点数滑动
             target_close, target_dates, target_ohlcv = resample_ohlcv_monthly(
                 target_close, target_dates, target_ohlcv)
