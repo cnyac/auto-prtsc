@@ -4,7 +4,7 @@
 日内数据形态匹配模块
 
 用途：解析同花顺导出的 XLS/XLSX 文件（任意时点数据），调用现有引擎进行形态匹配。
-定位：临时方案，最小侵入现有代码。
+原表模式用于任意级别K线；旧周期转换保留给显式选择频率的CLI和Python调用方。
 """
 import os
 import sys
@@ -64,174 +64,19 @@ A_SHARE_REPORT_DIR   = MARKET_CONFIG["A"]["report_dir"]
 # ============================================================
 
 def parse_tonghuashun_xls(xls_path: str, volume_unit_factor: int = 100) -> tuple:
-    """
-    解析同花顺导出的 XLS/XLSX 文件。
-
-    期望列名：日期、开盘、最高、最低、收盘、成交量、成交额
-    返回：(target_close: np.ndarray, target_dates: List[str], target_ohlcv: Dict)
-
-    volume_unit_factor: A 股 100（手→股），美股 1（已是股数）
-    """
-    if not os.path.exists(xls_path):
-        raise FileNotFoundError(f"XLS 文件不存在：{xls_path}")
-
-    df = None
-    last_error = None
-
-    # 尝试 1: 作为真正的 Excel 文件读取 (.xlsx)
-    if xls_path.endswith('.xlsx') and df is None:
-        try:
-            df = pd.read_excel(xls_path, engine='openpyxl')
-        except Exception as e:
-            last_error = e
-
-    # 尝试 2: 作为真正的 Excel 文件读取 (.xls)
-    if xls_path.endswith('.xls') and df is None:
-        try:
-            df = pd.read_excel(xls_path, engine='xlrd')
-        except Exception as e:
-            # 可能是同花顺的"伪 XLS"（实际是 GBK 文本），继续尝试下面的方法
-            last_error = e
-
-    # 尝试 3: 作为 GBK 编码的文本文件读取（同花顺导出的"伪 XLS"）
-    if df is None:
-        for sep in ['\t', ',', ';']:
-            for encoding in ['gbk', 'gb2312', 'utf-8']:
-                try:
-                    df = pd.read_csv(xls_path, sep=sep, encoding=encoding, low_memory=False)
-                    if df is not None and not df.empty:
-                        print(f"[提示] 文件实际为 {encoding} 编码的文本文件，分隔符：'{sep}'")
-                        break
-                except Exception:
-                    continue
-            if df is not None and not df.empty:
-                break
-
-    # 尝试 4: 无编码指定的 read_csv（让 pandas 自动检测）
-    if df is None:
-        try:
-            df = pd.read_csv(xls_path, low_memory=False)
-        except Exception as e:
-            last_error = e
-
-    if df is None or df.empty:
-        raise ValueError(f"无法解析文件：{xls_path}。可能是格式错误或文件损坏。原始错误：{last_error}")
-
-    # 打印调试信息
-    print(f"[调试] 列名：{df.columns.tolist()}")
-    print(f"[调试] 行数：{len(df)}")
-
-    # 清洗数据：移除数字列中的引号和千位分隔符
-    # 同花顺导出的格式："995,587,050" -> 995587050
-    def clean_numeric(val):
-        if pd.isna(val):
-            return val
-        s = str(val).strip('"').strip("'").replace(',', '')
-        try:
-            return float(s)
-        except:
-            return val
-
-    # 对可能是数字的列进行清洗
-    # 注意「金额」必须在列——下面 col_map 把「金额」也映射成 amount，漏掉它就会
-    # 在 float('42,767') 处炸掉。同花顺的日线导出没有金额列，所以这个缺陷一直没暴露，
-    # 直到 2026-08-13 喂进一份带金额列的 3 日线导出才发现。
-    numeric_cols = ['总手', '成交量', '成交额', '金额', '开盘', '收盘', '最高', '最低', 'amount']
-    for col in df.columns:
-        if any(cn in col for cn in numeric_cols):
-            df[col] = df[col].apply(clean_numeric)
-
-    # 标准化列名映射（支持多种可能的列名别名）
-    col_map = {}
-    for cn, en in [
-        ('日期', 'date'), ('时间', 'date'),
-        ('收盘价', 'close'), ('收盘', 'close'),
-        ('开盘价', 'open'), ('开盘', 'open'),
-        ('最高价', 'high'), ('最高', 'high'),
-        ('最低价', 'low'), ('最低', 'low'),
-        ('成交量', 'volume'), ('总手', 'volume'), ('成交量 (手)', 'volume'),
-        ('成交额', 'amount'), ('成交额 (元)', 'amount'), ('金额', 'amount'),
-    ]:
-        if cn in df.columns:
-            col_map[cn] = en
-
-    # 检查必需列（检查原始列名或映射后的列名）
-    # 必需列的中文别名
-    required_aliases = {
-        'date': ['日期', '时间'],
-        'open': ['开盘价', '开盘'],
-        'high': ['最高价', '最高'],
-        'low': ['最低价', '最低'],
-        'close': ['收盘价', '收盘'],
-        'volume': ['成交量', '总手', '成交量 (手)'],
-    }
-
-    missing = []
-    for en_name, cn_aliases in required_aliases.items():
-        # 检查是否有任何一个别名存在于 df 中
-        if not any(cn in df.columns for cn in cn_aliases):
-            # 找到缺失的英文列名对应的中文名称
-            missing.append(cn_aliases[0])
-
-    if missing:
-        raise ValueError(f"XLS 缺少必需列：{missing}。当前列名：{df.columns.tolist()}")
-
-    df = df.rename(columns=col_map)
-
-    # 确保有成交额列（如果没有，用 0 填充）
-    if 'amount' not in df.columns:
-        df['amount'] = 0.0
-
-    # 成交量单位转换：A 股 手→股（×100）；美股保持原值（×1）
-    if volume_unit_factor != 1:
-        df['volume'] = df['volume'] * volume_unit_factor
-
-    # 日期解析：兼容 "2025-02-10，一" 这种带中文星期和引号的格式
-    # 先用正则提取日期部分（YYYY-MM-DD 或 YYYY/MMDD 等）
-    import re
-    def extract_date(val):
-        if pd.isna(val):
-            return None
-        s = str(val).strip('"').strip("'")  # 移除引号
-        # 提取日期部分，忽略中文星期（如"，一"、"，二"等）
-        m = re.match(r'(\d{4})[-/](\d{1,2})[-/](\d{1,2})', s)
-        if m:
-            return f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
-        # 尝试匹配 YYYYMMDD
-        m = re.match(r'(\d{4})(\d{2})(\d{2})', s)
-        if m:
-            return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
-        return None  # 无法匹配则返回 None，后续会被 dropna 过滤
-
-    df['date'] = df['date'].apply(extract_date)
-    df['date'] = pd.to_datetime(df['date'], errors='coerce')
-    df = df.dropna(subset=['date'])
-    df['date'] = df['date'].dt.strftime('%Y-%m-%d')
-    df = df.sort_values('date').reset_index(drop=True)
-
-    # 提取目标数据
-    target_close = df['close'].values.astype(float)
-    target_dates = df['date'].tolist()
-
-    # 构建 ohlcv 字典
-    target_ohlcv = {}
-    for _, row in df.iterrows():
-        target_ohlcv[row['date']] = {
-            'open': float(row['open']),
-            'close': float(row['close']),
-            'high': float(row['high']),
-            'low': float(row['low']),
-            'volume': float(row['volume']),
-            'amount': float(row['amount']) if pd.notna(row['amount']) else 0.0
-        }
-
-    # 计算 MA
-    ma_data = calc_ma_dict(target_close)
-    for i, date in enumerate(target_dates):
-        for n in [5, 10, 20, 30, 60]:
-            target_ohlcv[date][f'ma{n}'] = ma_data[f'ma{n}'][i]
-
-    return target_close, target_dates, target_ohlcv
+    """同花顺原表解析，保持既有三元组接口供旧周期转换调用方使用。"""
+    from sonetto.table_import import read_table
+    close, dates, ohlcv, _, _ = read_table(xls_path, volume_unit_factor)
+    # 旧聚合函数接受float/NaN；原表路径保留None用于如实显示缺失。
+    for bar in ohlcv.values():
+        for key in ("volume", "amount"):
+            if bar[key] is None:
+                bar[key] = np.nan
+    ma = calc_ma_dict(close)
+    for i, date in enumerate(dates):
+        for n in (5, 10, 20, 30, 60):
+            ohlcv[date][f"ma{n}"] = ma[f"ma{n}"][i]
+    return close, dates, ohlcv
 
 
 def detect_xls_frequency(target_dates, market="A"):
@@ -340,7 +185,7 @@ def _cached_detail(detail_path):
 
 
 def run_semi_daily_match(xls_path: str,
-                         target_code: str,
+                         target_code: str = "",
                          target_name: str = "",
                          length_range: tuple = (9, 12),
                          use_volume: bool = False,
@@ -348,10 +193,12 @@ def run_semi_daily_match(xls_path: str,
                          market: str = "A",
                          frequency: str = "D",
                          use_recency: bool = False,
-                         include_partial_week: bool = False) -> dict:
+                         include_partial_week: bool = False,
+                         original_bars: bool = False) -> dict:
     """
     执行日内数据形态匹配。
 
+    original_bars: 原表每行一根K线直接匹配日线；跳过周期识别/聚合，支持量能代理。
     market: "A" / "US" —— 决定走 A 股池子还是美股池子
     frequency: D / W2D / 3D2D / M2D / Q2D / 3M2D / 3Q2D；候选始终为日K。
         旧 W/M/Q 参数归一到对应的 *2D（与 /api/run 同语义）。
@@ -362,9 +209,9 @@ def run_semi_daily_match(xls_path: str,
     """
     if market not in MARKET_CONFIG:
         return {"status": "error", "message": f"未知 market: {market}"}
-    frequency = normalize_match_frequency(frequency)
-    # XLS 盘中成交量无法与完整日量比较，所有周期都不启用成交额加权。
-    use_volume = False
+    frequency = "D" if original_bars else normalize_match_frequency(frequency)
+    # 原表模式比较无量纲量能形状；旧周期转换调用继续保留原有禁用行为。
+    use_volume = bool(use_volume and original_bars)
     cfg = MARKET_CONFIG[market]
 
     print(f"[{datetime.now()}] 开始日内数据匹配 (market={market}, frequency={frequency})...")
@@ -372,110 +219,130 @@ def run_semi_daily_match(xls_path: str,
     print(f"  目标代码：{target_code}")
     print(f"  形态长度：{length_range[0]}-{length_range[1]}")
 
+    import_info = None
+    activity = None
     # 步骤 1：解析 XLS（带单位换算因子）
     try:
-        target_close, target_dates, target_ohlcv = parse_tonghuashun_xls(
-            xls_path, volume_unit_factor=cfg["volume_unit_factor"]
-        )
+        if original_bars:
+            from sonetto.table_import import read_table
+            target_close, target_dates, target_ohlcv, activity, import_info = read_table(xls_path)
+            target_code = target_code or import_info["code"]
+            target_name = target_name or import_info["name"]
+            import re
+            target_code = re.sub(r'[^A-Za-z0-9.^=\-]', '-', target_code)[:80] or import_info["code"]
+            target_name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '-', target_name)[:100] or "导入原表"
+            ma = calc_ma_dict(target_close)
+            for i, date in enumerate(target_dates):
+                for n in (5, 10, 20, 30, 60):
+                    target_ohlcv[date][f"ma{n}"] = ma[f"ma{n}"][i]
+        else:
+            target_close, target_dates, target_ohlcv = parse_tonghuashun_xls(
+                xls_path, volume_unit_factor=cfg["volume_unit_factor"]
+            )
         print(f"  XLS 解析成功，共 {len(target_dates)} 个交易日")
     except Exception as e:
         return {"status": "error", "message": f"XLS 解析失败：{str(e)}"}
 
     # 表格自己是什么周期？界面上分不出来，只能从日期列反推——否则拿一份同花顺
     # 3 日线导出去跑 3D2D，会被再聚合一次变成 9 日线。
-    native_freq = detect_xls_frequency(target_dates, market)
-    _FREQ_CN = {"D": "日线", "3D": "3日线", "W": "周线", "M": "月线", "Q": "季线",
-                "3M": "3月线", "3Q": "3季线"}
-    print(f"  表格自带周期识别：{_FREQ_CN.get(native_freq, '判不出（按日线处理）')}")
-    _WANTED = {"D": "D", "W2D": "W", "3D2D": "3D", "M2D": "M", "Q2D": "Q",
-               "3M2D": "3M", "3Q2D": "3Q"}[frequency]
-    if frequency in ("3M2D", "3Q2D") and native_freq is None:
-        return {"status": "error", "message": "无法识别表格原始周期，请上传至少5根可识别的日线、月线或季线，避免重复聚合。"}
-    accepted = {_WANTED, "D"}
-    if frequency == "3M2D":
-        accepted.update(("M", "Q"))  # 自然季K与年初起算的三月K同构，不重复聚合
-    elif frequency == "3Q2D":
-        accepted.add("Q")
-    if native_freq is not None and native_freq not in accepted:
-        return {"status": "error",
-                "message": (f"上传的表格是{_FREQ_CN[native_freq]}数据，与所选「"
-                            f"{_FREQ_CN[_WANTED]}」不符。请改选对应周期，或换一份日线导出。")}
-    already_aggregated = (native_freq == _WANTED and _WANTED != "D") or (frequency == "3M2D" and native_freq == "Q")
-
-    # 周/月/季：只聚合目标；上传表格已是目标周期时直接使用。
     partial_week_note = None
-    if frequency in ("3M2D", "3Q2D"):
-        unit, period = ("月", "M") if frequency == "3M2D" else ("季", "Q-DEC")
-        try:
-            if already_aggregated:
-                # 日期不能还原全部组内根数，只恢复末组（与原生三日K导出同样的边界）。
-                sizes = [3] * len(target_dates)
-                last = pd.Timestamp(target_dates[-1])
-                last_unit = last.month if unit == "月" else last.quarter
-                previous = pd.Timestamp(target_dates[-2]) if len(target_dates) > 1 else None
-                prev_unit = ((previous.month if unit == "月" else previous.quarter)
-                             if previous is not None and previous.year == last.year else 0)
-                sizes[-1] = min(3, last_unit - prev_unit)
-            else:
-                target_close, target_dates, target_ohlcv, sizes = resample_ohlcv_nperiods(
-                    target_close, target_dates, target_ohlcv, period=period, n=3)
-            target_close, target_dates, target_ohlcv, partial_week_note = trim_partial_last_bar(
-                target_close, target_dates, target_ohlcv, frequency, market, include_partial_week, sizes)
-            if len(target_dates) < max(length_range[0], 2):
-                return {"status": "error", "message": f"XLS 数据不足以构成3{unit}线形态（需要 ≥{length_range[0]} 根，实际 {len(target_dates)} 根）"}
-        except Exception as e:
-            return {"status": "error", "message": f"3{unit}K聚合失败：{str(e)}"}
-    elif frequency in ("W2D", "M2D", "Q2D"):
-        unit = {"W2D": "周", "M2D": "月", "Q2D": "季"}[frequency]
-        aggregate = {"W2D": resample_ohlcv_weekly, "M2D": resample_ohlcv_monthly,
-                     "Q2D": resample_ohlcv_quarterly}[frequency]
-        try:
-            if already_aggregated:
-                print(f"  表格本身已是{unit}线，直接使用，不再降采样")
-            else:
-                target_close, target_dates, target_ohlcv = aggregate(
-                    target_close, target_dates, target_ohlcv
-                )
-                print(f"  {unit}线聚合后：{len(target_dates)} 根")
+    if not original_bars:
+        native_freq = detect_xls_frequency(target_dates, market)
+        _FREQ_CN = {"D": "日线", "3D": "3日线", "W": "周线", "M": "月线", "Q": "季线",
+                    "3M": "3月线", "3Q": "3季线"}
+        print(f"  表格自带周期识别：{_FREQ_CN.get(native_freq, '判不出（按日线处理）')}")
+        _WANTED = {"D": "D", "W2D": "W", "3D2D": "3D", "M2D": "M", "Q2D": "Q",
+                   "3M2D": "3M", "3Q2D": "3Q"}[frequency]
+        if frequency in ("3M2D", "3Q2D") and native_freq is None:
+            return {"status": "error", "message": "无法识别表格原始周期，请上传至少5根可识别的日线、月线或季线，避免重复聚合。"}
+        accepted = {_WANTED, "D"}
+        if frequency == "3M2D":
+            accepted.update(("M", "Q"))  # 自然季K与年初起算的三月K同构，不重复聚合
+        elif frequency == "3Q2D":
+            accepted.add("Q")
+        if native_freq is not None and native_freq not in accepted:
+            return {"status": "error",
+                    "message": (f"上传的表格是{_FREQ_CN[native_freq]}数据，与所选「"
+                                f"{_FREQ_CN[_WANTED]}」不符。请改选对应周期，或换一份日线导出。")}
+        already_aggregated = (native_freq == _WANTED and _WANTED != "D") or (frequency == "3M2D" and native_freq == "Q")
 
-            # XLS 末根可能在周期内继续变化，默认剔除；勾选保留时如实提示。
-            target_close, target_dates, target_ohlcv, partial_week_note = trim_partial_last_bar(
-                target_close, target_dates, target_ohlcv, frequency, market, include_partial_week)
-            if partial_week_note:
-                print(f"  {partial_week_note}，剩余 {len(target_dates)} 根")
+        # 周/月/季：只聚合目标；上传表格已是目标周期时直接使用。
+        partial_week_note = None
+        if frequency in ("3M2D", "3Q2D"):
+            unit, period = ("月", "M") if frequency == "3M2D" else ("季", "Q-DEC")
+            try:
+                if already_aggregated:
+                    # 日期不能还原全部组内根数，只恢复末组（与原生三日K导出同样的边界）。
+                    sizes = [3] * len(target_dates)
+                    last = pd.Timestamp(target_dates[-1])
+                    last_unit = last.month if unit == "月" else last.quarter
+                    previous = pd.Timestamp(target_dates[-2]) if len(target_dates) > 1 else None
+                    prev_unit = ((previous.month if unit == "月" else previous.quarter)
+                                 if previous is not None and previous.year == last.year else 0)
+                    sizes[-1] = min(3, last_unit - prev_unit)
+                else:
+                    target_close, target_dates, target_ohlcv, sizes = resample_ohlcv_nperiods(
+                        target_close, target_dates, target_ohlcv, period=period, n=3)
+                target_close, target_dates, target_ohlcv, partial_week_note = trim_partial_last_bar(
+                    target_close, target_dates, target_ohlcv, frequency, market, include_partial_week, sizes)
+                if len(target_dates) < max(length_range[0], 2):
+                    return {"status": "error", "message": f"XLS 数据不足以构成3{unit}线形态（需要 ≥{length_range[0]} 根，实际 {len(target_dates)} 根）"}
+            except Exception as e:
+                return {"status": "error", "message": f"3{unit}K聚合失败：{str(e)}"}
+        elif frequency in ("W2D", "M2D", "Q2D"):
+            unit = {"W2D": "周", "M2D": "月", "Q2D": "季"}[frequency]
+            aggregate = {"W2D": resample_ohlcv_weekly, "M2D": resample_ohlcv_monthly,
+                         "Q2D": resample_ohlcv_quarterly}[frequency]
+            try:
+                if already_aggregated:
+                    print(f"  表格本身已是{unit}线，直接使用，不再降采样")
+                else:
+                    target_close, target_dates, target_ohlcv = aggregate(
+                        target_close, target_dates, target_ohlcv
+                    )
+                    print(f"  {unit}线聚合后：{len(target_dates)} 根")
 
-            if len(target_dates) < max(length_range[0], 2):
-                return {"status": "error",
-                        "message": f"XLS 数据不足以构成{unit}线形态（需要 ≥{length_range[0]} 根，实际 {len(target_dates)} 根）"}
-        except Exception as e:
-            return {"status": "error", "message": f"{unit}线聚合失败：{str(e)}"}
+                # XLS 末根可能在周期内继续变化，默认剔除；勾选保留时如实提示。
+                target_close, target_dates, target_ohlcv, partial_week_note = trim_partial_last_bar(
+                    target_close, target_dates, target_ohlcv, frequency, market, include_partial_week)
+                if partial_week_note:
+                    print(f"  {partial_week_note}，剩余 {len(target_dates)} 根")
 
-    elif frequency == "3D2D":
-        # 3日K→日K库：目标按同花顺口径聚合成 3 日K，池子仍是日线宽表。
-        # 末根按该口径经常是残的（今天多半不是该组收官日），故与周线一样走开关。
-        try:
-            if already_aggregated:
-                # 表格本身就是同花顺 3 日线导出 —— 直接用它自己的聚合，最忠实。
-                nday_sizes = [3] * len(target_dates)
-                nday_sizes[-1] = _last_ndays_bar_size(target_dates, market, n=3)
-                print(f"  表格本身已是3日线（{len(target_dates)} 根），直接使用，"
-                      f"末根走完 {nday_sizes[-1]} 个交易日")
-            else:
-                target_close, target_dates, target_ohlcv, nday_sizes = resample_ohlcv_ndays(
-                    target_close, target_dates, target_ohlcv, n=3)
-                print(f"  3日K聚合后：{len(target_dates)} 根，末根走完 {nday_sizes[-1]} 个交易日")
+                if len(target_dates) < max(length_range[0], 2):
+                    return {"status": "error",
+                            "message": f"XLS 数据不足以构成{unit}线形态（需要 ≥{length_range[0]} 根，实际 {len(target_dates)} 根）"}
+            except Exception as e:
+                return {"status": "error", "message": f"{unit}线聚合失败：{str(e)}"}
 
-            target_close, target_dates, target_ohlcv, partial_week_note = trim_partial_last_bar(
-                target_close, target_dates, target_ohlcv, "3D2D", market,
-                include_partial_week, nday_sizes)
-            if partial_week_note:
-                print(f"  {partial_week_note}，剩余 {len(target_dates)} 根")
+        elif frequency == "3D2D":
+            # 3日K→日K库：目标按同花顺口径聚合成 3 日K，池子仍是日线宽表。
+            # 末根按该口径经常是残的（今天多半不是该组收官日），故与周线一样走开关。
+            try:
+                if already_aggregated:
+                    # 表格本身就是同花顺 3 日线导出 —— 直接用它自己的聚合，最忠实。
+                    nday_sizes = [3] * len(target_dates)
+                    nday_sizes[-1] = _last_ndays_bar_size(target_dates, market, n=3)
+                    print(f"  表格本身已是3日线（{len(target_dates)} 根），直接使用，"
+                          f"末根走完 {nday_sizes[-1]} 个交易日")
+                else:
+                    target_close, target_dates, target_ohlcv, nday_sizes = resample_ohlcv_ndays(
+                        target_close, target_dates, target_ohlcv, n=3)
+                    print(f"  3日K聚合后：{len(target_dates)} 根，末根走完 {nday_sizes[-1]} 个交易日")
 
-            if len(target_dates) < max(length_range[0], 2):
-                return {"status": "error",
-                        "message": f"XLS 数据不足以构成 3 日K形态（需要 ≥{length_range[0]} 根，实际 {len(target_dates)} 根）"}
-        except Exception as e:
-            return {"status": "error", "message": f"3日K聚合失败：{str(e)}"}
+                target_close, target_dates, target_ohlcv, partial_week_note = trim_partial_last_bar(
+                    target_close, target_dates, target_ohlcv, "3D2D", market,
+                    include_partial_week, nday_sizes)
+                if partial_week_note:
+                    print(f"  {partial_week_note}，剩余 {len(target_dates)} 根")
+
+                if len(target_dates) < max(length_range[0], 2):
+                    return {"status": "error",
+                            "message": f"XLS 数据不足以构成 3 日K形态（需要 ≥{length_range[0]} 根，实际 {len(target_dates)} 根）"}
+            except Exception as e:
+                return {"status": "error", "message": f"3日K聚合失败：{str(e)}"}
+
+    if len(target_close) < length_range[1]:
+        return {"status": "error", "message": f"原表只有 {len(target_close)} 根有效K线，最大匹配长度为 {length_range[1]}，请缩短长度。"}
 
     # 步骤 2：所有周期均选日线宽表。
     parquet_path = cfg["parquet"]
@@ -501,6 +368,36 @@ def run_semi_daily_match(xls_path: str,
         except (OSError, json.JSONDecodeError) as exc:
             print(f"  名称映射不可用，回退到代码显示: {str(exc)[:120]}")
 
+    volume_matrix = None
+    if use_volume:
+        prices = pd.read_parquet(parquet_path)
+        amount_path = parquet_path.replace("Close_Wide.parquet", "Amount_Wide.parquet")
+        if amount_path != parquet_path and os.path.exists(amount_path):
+            amounts = pd.read_parquet(amount_path).reindex(index=prices.index, columns=prices.columns)
+            volume_matrix = amounts.to_numpy(dtype=float).T
+            candidate_activity = "日线成交额"
+        else:
+            # 美股没有独立成交额宽表时，从同库详情提取真实成交量。
+            volume_matrix = np.full((len(prices.columns), len(prices.index)), np.nan)
+            for i, code in enumerate(prices.columns):
+                detail = detail_by_code[code] if code in detail_by_code else None
+                if detail is not None and "volume" in detail.columns:
+                    values = pd.to_numeric(detail["volume"], errors="coerce")
+                    volume_matrix[i] = values.reindex(prices.index).to_numpy(float)
+            candidate_activity = "日线成交量"
+        # 宽表的0可能表示无成交/缺档；量能形状匹配中不把它当真实低谷。
+        volume_matrix = np.where(volume_matrix > 0, volume_matrix, np.nan)
+        import_info["candidate_activity"] = candidate_activity
+        tail_activity = activity[-length_range[1]:]
+        valid_activity = tail_activity[np.isfinite(tail_activity) & (tail_activity >= 0)]
+        import_info["activity_enabled"] = bool(len(valid_activity) >= 2 and np.ptp(valid_activity) > 0
+                                              and np.isfinite(volume_matrix).any())
+        if not import_info["activity_enabled"]:
+            use_volume = False
+            import_info["note"] = "匹配窗口内量能缺失或没有起伏，或候选库量能不足；已按价格与所选均线继续匹配。"
+    if import_info is not None:
+        import_info.setdefault("activity_enabled", False)
+
     # 步骤 5：执行匹配
     try:
         print(f"[{datetime.now()}] 正在全市场匹配形态...")
@@ -515,11 +412,13 @@ def run_semi_daily_match(xls_path: str,
             target_ohlcv_display=target_ohlcv,
             slices_dir=cfg["slices"],
             index_slices_dir=cfg["index_slices"],
-            volume_matrix=None,  # 日内数据暂不支持成交额加权
+            volume_matrix=volume_matrix,
             use_volume=use_volume,
             use_ma=use_ma,
             use_recency=use_recency,
             bar_period=None,
+            target_volume=activity if use_volume else None,
+            volume_shape_only=original_bars,
         )
     except ValueError as e:
         return {"status": "error", "message": f"匹配失败：{str(e)}"}
@@ -532,7 +431,7 @@ def run_semi_daily_match(xls_path: str,
     # 步骤 6：生成报告
     if not results:
         print(f"[{datetime.now()}] 未发现匹配结果")
-        return {"status": "ok", "message": "未发现匹配结果", "report_path": None, "match_count": 0}
+        return {"status": "ok", "message": "未发现匹配结果", "report_path": None, "match_count": 0, "import_info": import_info}
 
     # 确定模式标签 —— 日内路径固定 volume_matrix=None，成交额加权实际恒不生效，
     # 标签不得声称"成交额加权"（即使 use_volume=True），如实反映。
@@ -551,11 +450,17 @@ def run_semi_daily_match(xls_path: str,
         mode_label += " | 近因加权"
     # mode badge 只承载「匹配用了什么方法」；未完成周这类数据处置说明走返回字段 → 前端提示
 
-    os.makedirs(cfg["report_dir"], exist_ok=True)
+    if import_info is not None:
+        target_info["import_info"] = import_info
+        mode_label = f"{market_label} | " + ("量能形状加权" if use_volume else "纯价格匹配")
+        if use_ma:
+            mode_label += " | 均线偏离率加权"
+        if use_recency:
+            mode_label += " | 近因加权"
     report_name = target_name if target_name else target_code
     file_path = generate_html_report(
         results, target_info, target_code, report_name,
-        output_dir=cfg["report_dir"], mode_label=mode_label, frequency=frequency
+        output_dir=cfg["report_dir"], mode_label=mode_label, frequency="RAW2D" if original_bars else frequency
     )
 
     print(f"[{datetime.now()}] 报告生成完毕：{file_path}")
@@ -567,6 +472,7 @@ def run_semi_daily_match(xls_path: str,
         "match_count": len(results),
         "message": f"生成报告：{os.path.basename(file_path)}",
         "partial_week_note": partial_week_note,
+        "import_info": import_info,
     }
 
 
@@ -579,15 +485,15 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="日内数据形态匹配工具")
     parser.add_argument("--xls", required=True, help="同花顺导出的 XLS/XLSX 文件路径")
-    parser.add_argument("--code", required=True, help="股票代码")
+    parser.add_argument("--code", default="", help="股票代码（可选，原表无身份时自动生成标识）")
     parser.add_argument("--name", default="", help="股票名称（可选）")
     parser.add_argument("--min-len", type=int, default=9, help="最小形态长度（默认 9）")
     parser.add_argument("--max-len", type=int, default=12, help="最大形态长度（默认 12）")
-    parser.add_argument("--volume", action="store_true", help="启用成交额加权")
+    parser.add_argument("--volume", action="store_true", help="原表量能形状加权，自动选择最完整列")
     parser.add_argument("--ma", action="store_true", help="启用均线偏离率加权")
     parser.add_argument("--market", choices=["A", "US"], default="A", help="市场（默认 A 股）")
     parser.add_argument("--frequency", choices=["D", "W2D", "3D2D", "M2D", "Q2D", "3M2D", "3Q2D", "W", "M", "Q"],
-                        default="D", help="目标K线周期；所有高周期（含三日/三月/三季）均匹配日线库，W/M/Q 为旧值别名")
+                        default=None, help="显式指定时使用旧周期转换；不指定则按原表K线匹配日线库")
     parser.add_argument("--recency", action="store_true", help="启用近因加权")
     parser.add_argument("--include-partial-week", action="store_true",
                         help="保留未完成的最新一根聚合K（周/月/季/3日，默认剔除）")
@@ -611,7 +517,8 @@ if __name__ == "__main__":
         use_volume=args.volume,
         use_ma=args.ma,
         market=args.market,
-        frequency=args.frequency,
+        frequency=args.frequency or "D",
+        original_bars=args.frequency is None,
         use_recency=args.recency,
         include_partial_week=args.include_partial_week,
     )

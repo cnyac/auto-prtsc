@@ -880,10 +880,15 @@ def api_semi_daily_run():
 
         # 保存文件到 semi_daily_data 目录
         os.makedirs(SEMI_DAILY_DIR, exist_ok=True)
-        xls_path = os.path.join(SEMI_DAILY_DIR, file.filename)
+        import tempfile
+        upload_dir = tempfile.mkdtemp(prefix="import-", dir=SEMI_DAILY_DIR)
+        upload_name = os.path.basename(file.filename.replace("\\", "/"))
+        xls_path = os.path.join(upload_dir, upload_name)
         file.save(xls_path)
 
         # 获取表单参数
+        # 旧客户端显式发送 frequency 时继续转换；新网页始终声明 original_bars=true。
+        original_bars = request.form.get('original_bars', 'false' if 'frequency' in request.form else 'true') == 'true'
         target_code = request.form.get('code', '').strip()
         target_name = request.form.get('name', '').strip()
         min_len = int(request.form.get('min_len', 9))
@@ -898,10 +903,10 @@ def api_semi_daily_run():
         if market not in ('A', 'US'):
             return jsonify({"error": f"market 参数必须为 A 或 US (收到: {market})"}), 400
         from sonetto.engine import normalize_match_frequency
-        frequency = normalize_match_frequency(frequency)
+        frequency = "D" if original_bars else normalize_match_frequency(frequency)
 
-        if not target_code:
-            return jsonify({"error": "请提供股票代码"}), 400
+        if not target_code and not original_bars:
+            return jsonify({"error": "周期转换模式请提供股票代码，或使用原表匹配"}), 400
 
         # 参数验证
         if min_len < 2 or max_len > 150 or min_len > max_len:
@@ -920,6 +925,7 @@ def api_semi_daily_run():
             frequency=frequency,
             use_recency=use_recency,
             include_partial_week=include_partial_week,
+            original_bars=original_bars,
         )
 
         if result["status"] == "ok":
@@ -928,6 +934,8 @@ def api_semi_daily_run():
                 "message": result.get("message", ""),
                 "match_count": result.get("match_count", 0),
             }
+            if result.get("import_info"):
+                response["import_info"] = result["import_info"]
             if result.get("partial_week_note"):
                 response["partial_week_note"] = result["partial_week_note"]
             if result.get("report_path"):

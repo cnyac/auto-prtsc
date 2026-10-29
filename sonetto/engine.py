@@ -79,7 +79,7 @@ def vectorized_matching(prices_matrix, target_pattern,
                         volume_matrix=None, target_volume=None,
                         ma_dev_matrix=None, target_ma=None,
                         vol_weight=0.0, ma_weight=0.0,
-                        recency_w=None):
+                        recency_w=None, volume_shape_only=False):
     _validate_pattern(target_pattern)
 
     L = len(target_pattern)
@@ -95,7 +95,7 @@ def vectorized_matching(prices_matrix, target_pattern,
     # 目标侧的归一化只依赖 target，循环外算一次
     norm_vol_t = None
     use_vol = volume_matrix is not None and target_volume is not None
-    if use_vol:
+    if use_vol and not volume_shape_only:
         log_vol_t = np.log1p(target_volume)
         norm_vol_t = (log_vol_t - log_vol_t.min()) / (log_vol_t.max() - log_vol_t.min() + 1e-9)
 
@@ -120,9 +120,14 @@ def vectorized_matching(prices_matrix, target_pattern,
             sliding_window_view(prices_matrix[s:e], window_shape=L, axis=1), norm_t, rw)
 
         dist_vol = 0.0
+        activity_coverage = 1.0
         if use_vol:
             vol_windows = sliding_window_view(volume_matrix[s:e], window_shape=L, axis=1)
-            dist_vol = _norm_windows_dist(np.log1p(vol_windows), norm_vol_t, rw)
+            if volume_shape_only:
+                from sonetto.table_import import masked_activity_distance
+                dist_vol, activity_coverage = masked_activity_distance(vol_windows, target_volume, rw)
+            else:
+                dist_vol = _norm_windows_dist(np.log1p(vol_windows), norm_vol_t, rw)
 
         dist_ma = 0.0
         if use_ma_ch:
@@ -134,9 +139,17 @@ def vectorized_matching(prices_matrix, target_pattern,
                 acc = d_k if acc is None else acc + d_k
             dist_ma = acc / 5.0
 
-        dist = np.sqrt(w_p * dist_price ** 2
-                       + vol_weight * (dist_vol ** 2 if use_vol else 0.0)
-                       + ma_weight * (dist_ma ** 2 if use_ma_ch else 0.0))
+        if volume_shape_only:
+            effective_vol = vol_weight * activity_coverage if use_vol else 0.0
+            # 缺失量能不当作“完美匹配”；其权重按比例还给价格/均线。
+            other_scale = (1.0 - effective_vol) / (1.0 - vol_weight)
+            dist = np.sqrt(other_scale * (w_p * dist_price ** 2
+                           + ma_weight * (dist_ma ** 2 if use_ma_ch else 0.0))
+                           + effective_vol * dist_vol ** 2)
+        else:
+            dist = np.sqrt(w_p * dist_price ** 2
+                           + vol_weight * (dist_vol ** 2 if use_vol else 0.0)
+                           + ma_weight * (dist_ma ** 2 if use_ma_ch else 0.0))
         out[s:e] = np.clip((1 - dist / np.sqrt(L)) * 100, 0, 100)
 
     return out
@@ -575,7 +588,8 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
                        slices_dir=None, index_slices_dir=None,
                        volume_matrix=None, use_volume=False, use_ma=False,
                        use_recency=False, recency_halflife_ratio=0.5,
-                       forecast_top_n=0, bar_period=None):
+                       forecast_top_n=0, bar_period=None,
+                       target_volume=None, volume_shape_only=False):
     """bar_period: 宽表是按周期聚合的（"W-FRI" 周线 / "M" 月线宽表）时传入，候选的展示K线
     会从日线 detail 聚合成同周期的K；不传则按宽表日期直接取日线 bar（日线宽表的原有行为）。
     周线宽表若不传，展示的是"周五那一天的日K"而非周K（2026-09-24 前的旧行为）。"""
@@ -604,7 +618,9 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
         target_series = market_matrix[target_idx]
 
     # 权重
-    use_vol_eff = use_volume and volume_matrix is not None and target_code in stock_list
+    use_vol_eff = use_volume and volume_matrix is not None and (target_volume is not None or target_code in stock_list)
+    if target_volume is not None and len(target_volume) != len(target_series):
+        raise ValueError("上传量能与价格的K线数量不一致")
 
     # 成交额目标序列 —— 按日期对齐取尾窗，而非按数组位置。
     # target_dates（切片）可能比宽表 date_list 新 N 天（单只前置更新只写切片不重建宽表），
@@ -612,7 +628,9 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
     # 任何日期在宽表中缺失 → 响亮降级：本次禁用成交额加权。
     target_vol_series = None
     vol_align_degraded = False
-    if use_vol_eff:
+    if use_vol_eff and target_volume is not None:
+        target_vol_series = np.asarray(target_volume, dtype=float)
+    elif use_vol_eff:
         full_vol_row = volume_matrix[stock_list.index(target_code)]
         if target_dates is not None and list(target_dates) != list(date_list[-len(target_dates):] if len(target_dates) <= len(date_list) else []):
             # 切片日期与宽表尾部不完全齐平（长度不同或内容不同）→ 按日期查位置
@@ -673,6 +691,7 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
             vol_weight=vol_weight,
             ma_weight=ma_weight,
             recency_w=rec_w,
+            volume_shape_only=volume_shape_only,
         )
         stock_idx, time_idx = np.where(sim_matrix >= 80)
 

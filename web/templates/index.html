@@ -309,10 +309,11 @@ details.fold>summary:hover{color:var(--foreground)}
     <div id="targetXls" style="display:none">
       <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">XLS 文件</label>
       <input type="file" id="semiXlsFile" accept=".xls,.xlsx" style="width:100%">
-      <p class="text-xs mt-2 mb-4" style="color:var(--on-surface-variant)">需含列：日期、开盘、最高、最低、收盘、成交量、成交额。可上传日线或对应周期表格；高于日线的周期均匹配日线。</p>
+      <p class="text-xs mt-2 mb-4" style="color:var(--on-surface-variant)">直接上传同花顺原表。每行保留为一根K线，任意周期均匹配日线库，不再次聚合。自动选取数字最完整的量能列，量能空值不阻断匹配。</p>
+      <details class="fold"><summary>代码与名称（可不填）</summary>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
-          <label class="block text-sm mb-2" style="color:var(--on-surface-variant)">股票代码</label>
+          <label for="semiCode" class="block text-sm mb-2" style="color:var(--on-surface-variant)">股票代码（可选）</label>
           <input type="text" id="semiCode" placeholder="如：000001" style="width:100%">
         </div>
         <div>
@@ -320,6 +321,7 @@ details.fold>summary:hover{color:var(--foreground)}
           <input type="text" id="semiName" placeholder="如：平安银行" style="width:100%">
         </div>
       </div>
+      </details>
     </div>
   </div>
   <!-- 参数 -->
@@ -361,7 +363,7 @@ details.fold>summary:hover{color:var(--foreground)}
     <details class="fold mb-4">
       <summary>高级选项</summary>
       <div class="opt-row">
-        <label class="opt"><input type="checkbox" id="useVolume"> 加权成交额</label>
+        <label class="opt"><input type="checkbox" id="useVolume"> <span id="volumeLabel">加权成交额</span></label>
         <label class="opt"><input type="checkbox" id="useMa"> 均线偏离率</label>
         <label class="opt" title="近因加权：越靠近今天的K线在相似度里占的分量越大（半衰期=窗口长度的一半，末端权重约为首端的4倍）。作用于已启用的全部通道。不勾选时匹配结果与以往完全一致。">
           <input type="checkbox" id="useRecency"> 近因加权</label>
@@ -1105,15 +1107,17 @@ function onDsToggleChange() {
 function onFreqToggleChange() {
   const freq = (document.querySelector('input[name="freqToggle"]:checked') || {value:'D'}).value;
   const label = document.getElementById('partialWeekLabel');
-  const needsPartial = freq !== 'D';
+  const needsPartial = freq !== 'D' && targetSource !== 'xls';
+  document.getElementById('freqD').closest('.opt-row').style.display = targetSource === 'xls' ? 'none' : '';
   label.style.display = needsPartial ? 'flex' : 'none';
   document.getElementById('partialWeekText').textContent =
     ({W2D:'包含未完成周K', '3D2D':'包含未完成3日K', M2D:'包含未完成月K', Q2D:'包含未完成季K', '3M2D':'包含未完成3月K', '3Q2D':'包含未完成3季K'})[freq] || '包含未完成K';
   const unit = {D:'日K', W2D:'周K', '3D2D':'3日K', M2D:'月K', Q2D:'季K', '3M2D':'3月K', '3Q2D':'3季K'}[freq] || '日K';
-  document.getElementById('lenLabel').textContent = '匹配长度范围（' + unit + '根数）';
+  document.getElementById('lenLabel').textContent = targetSource === 'xls' ? '匹配长度范围（原表K线根数）' : '匹配长度范围（' + unit + '根数）';
   const useVol = document.getElementById('useVolume');
   const aggToDaily = freq !== 'D';
-  const volOff = aggToDaily || targetSource === 'xls';  // XLS 路径后端恒不接成交量
+  const volOff = aggToDaily && targetSource !== 'xls';
+  document.getElementById('volumeLabel').textContent = targetSource === 'xls' ? '量能形状加权（自动选列）' : '加权成交额';
   useVol.disabled = volOff;
   if (volOff) useVol.checked = false;
   useVol.parentElement.style.opacity = volOff ? '0.4' : '';
@@ -1701,7 +1705,10 @@ async function loadReports() {
 let targetSource = 'db';  // 'db' | 'xls'
 
 function setTargetSource(src, btn) {
+  const wasXls = targetSource === 'xls';
   targetSource = src;
+  if (!wasXls && src === 'xls') document.getElementById('useVolume').checked = true;
+  if (wasXls && src !== 'xls') document.getElementById('useVolume').checked = false;
   btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
   const xls = src === 'xls';
@@ -1726,11 +1733,10 @@ async function runXlsMatch() {
   const maxLen = parseInt(document.getElementById('lenMax').value);
   const useMa = document.getElementById('useMa').checked;
   const useRecency = document.getElementById('useRecency').checked;
-  const freq = (document.querySelector('input[name="freqToggle"]:checked') || {value:'D'}).value;
+  const freq = 'D'; // 原表顺序直接匹配日线库，不执行周期转换
   const includePartialWeek = freq !== 'D' && document.getElementById('includePartialWeek').checked;
 
   if (!fileInput.files.length) { showToast('请选择 XLS 文件', 'warning'); return; }
-  if (!codeInput) { showToast('请输入股票代码', 'warning'); return; }
   if (!(minLen >= 2 && maxLen <= 150 && minLen <= maxLen)) {
     showToast('匹配长度须在 2–150 之间，且最小长度 ≤ 最大长度', 'warning'); return;
   }
@@ -1761,7 +1767,8 @@ async function runXlsMatch() {
   formData.append('name', nameInput);
   formData.append('min_len', minLen.toString());
   formData.append('max_len', maxLen.toString());
-  formData.append('use_volume', 'false');  // XLS 末根是盘中不完整量，后端恒不启用成交额加权
+  formData.append('use_volume', document.getElementById('useVolume').checked.toString());
+  formData.append('original_bars', 'true');
   formData.append('use_ma', useMa.toString());
   formData.append('use_recency', useRecency.toString());
   formData.append('market', matchMarket);
@@ -1780,6 +1787,15 @@ async function runXlsMatch() {
         link.href = result.report_url;
         if (!(window.api && window.api.mode)) link.style.display = 'inline-block';
         appendLog('matchLog', 'matchLogBtn', '报告 URL：' + result.report_url);
+      }
+      if (result.import_info) {
+        const info = result.import_info;
+        const text = '原表 ' + info.rows + ' 根K线；' + (info.activity_column
+          ? '量能列：' + info.activity_column + '（有效 ' + info.activity_valid + '，缺失 ' + info.activity_missing + '）'
+          : '没有可用量能列') + '；' + (info.activity_enabled ? '已参与量能形状匹配' : '本次未启用量能加权');
+        msg.textContent += '\n' + text + (info.note ? '\n' + info.note : '');
+        msg.style.whiteSpace = 'pre-line';
+        appendLog('matchLog', 'matchLogBtn', text);
       }
       if (result.partial_week_note) {
         appendLog('matchLog', 'matchLogBtn', 'ℹ ' + result.partial_week_note);

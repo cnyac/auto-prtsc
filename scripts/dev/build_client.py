@@ -60,7 +60,7 @@ SONETTO_PY_INCLUDE = {
     "error_messages.py", "etf_extractor.py", "fallback_fetchers.py",
     "jumei_fetchers.py", "launcher.py", "longbridge_fetchers.py",
     "mirror_membrane.py", "reporting.py", "slice_schema.py", "storage_io.py",
-    "target_gap_fill.py", "tdx_fetchers.py", "update_state.py",
+    "target_gap_fill.py", "tdx_fetchers.py", "update_state.py", "table_import.py",
 }
 A_PY_INCLUDE = {
     "app.py", "build.py", "etf_fetchers.py",
