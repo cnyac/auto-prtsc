@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import pandas as pd
@@ -121,6 +122,44 @@ class TestIndexContinuity(unittest.TestCase):
         with patch.object(tu.tf, "fetch_daily", return_value=_slice([base[-1], TARGET])):
             status, _ = tu.update_one("000016", "A", "stock", path, TARGET, None)
         self.assertEqual(status, "append")
+
+
+class TestHongKongIndexCalendar(unittest.TestCase):
+    """上交所转播港股指数按沪港交易日交集校验，休市不能填假行情，真缺口仍拒写。"""
+
+    def _update(self, code, missing_day=None):
+        target = pd.Timestamp("2026-10-28")
+        calendars = ("XSHG", "XHKG")
+        dates = sorted(tu._sessions("2026-09-14", target, calendars))
+        if missing_day:
+            dates.remove(pd.Timestamp(missing_day))
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, code + ".parquet")
+            _slice([d for d in dates if d <= pd.Timestamp("2026-09-24")]).to_parquet(path)
+            before = Path(path).read_bytes()
+            with patch.object(tu.tf, "fetch_daily", return_value=_slice(dates)):
+                status, _ = tu.update_one(code, "A", "index", path, target, None)
+            after = Path(path).read_bytes()
+            return status, pd.to_datetime(pd.read_parquet(path)["日期"]), before == after
+
+    def test_hong_kong_holiday_is_not_a_gap(self):
+        for code in ("sh000867", "sh000869"):
+            status, dates, _ = self._update(code)
+            self.assertEqual(status, "append")
+            self.assertEqual(dates.max(), pd.Timestamp("2026-10-28"))
+            self.assertNotIn(pd.Timestamp("2026-10-19"), set(dates))
+            self.assertNotIn(pd.Timestamp("2026-10-02"), set(dates))  # 沪市休市，虽港股开市也无转播
+
+    def test_real_missing_session_still_rejects_without_writing(self):
+        for code in ("sh000867", "sh000869"):
+            status, _, unchanged = self._update(code, "2026-10-20")
+            self.assertEqual(status, "skip_gap")
+            self.assertTrue(unchanged)
+
+    def test_mainland_index_retains_mainland_calendar(self):
+        status, _, unchanged = self._update("sh000001")
+        self.assertEqual(status, "skip_gap")  # A股10月19日开市，缺少此日仍要拒写
+        self.assertTrue(unchanged)
 
 
 if __name__ == "__main__":

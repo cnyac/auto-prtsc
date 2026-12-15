@@ -91,13 +91,23 @@ def fetch_snapshot_tencent_raw(code, kind="stock"):
       - 指数：vol 保持手（不转换），amount × 10 (万元→千元，对齐指数切片 Tushare 原值约定)
     腾讯字段：[3]=现价 [4]=昨收 [5]=今开 [30]=时间(YYYYMMDDHHMMSS) [33]=最高 [34]=最低 [36]=成交量(手) [37]=成交额(万元)
     """
-    import urllib.request
+    import urllib.request, time
+    sym = _to_tencent_sym_generic(code, kind)
+    url = f"http://qt.gtimg.cn/q={sym}"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    text = ""
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                text = resp.read().decode("gbk", errors="replace")
+            if text and "~" in text:
+                break
+        except Exception as e:
+            if attempt == 2:
+                print(f"  [tencent_snapshot] 失败 ({code}, {kind}): {str(e)[:100]}")
+                return None
+            time.sleep(0.5)
     try:
-        sym = _to_tencent_sym_generic(code, kind)
-        url = f"http://qt.gtimg.cn/q={sym}"
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            text = resp.read().decode("gbk", errors="replace")
         parts = text.split("~")
         if len(parts) < 38:
             return None

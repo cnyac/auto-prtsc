@@ -99,8 +99,10 @@ def _download_via_akshare(tickers):
     2026-07-01 性能优化：原为串行 for 循环，单只 stock_us_daily 内部含 2 次
     HTTP（原始行情 + 复权因子）+ JS 引擎(py_mini_racer)重算复权，纯 I/O bound，
     45 只累计 ~236s。改线程池并发（每次调用各自创建 MiniRacer 实例，互不共享，
-    线程安全）。并发上限 3：每个线程各起一个 V8 实例，2026-08-14 实测 8 线程在 34 只时
+    各实例独立）。并发上限 3：每个线程各起一个 V8 实例，2026-08-14 实测 8 线程在 34 只时
     `malloc failed. Aborting` 整进程崩溃，且崩在重建宽表之前（主批次写好的切片白写）。
+    2026-10-29 实跑又触发 V8 首次并发初始化的原生断言；调用线程须先预热一次，
+    再启动工作线程，且预热实例保留至全部工作线程退出。
     """
     try:
         import akshare as ak
@@ -108,6 +110,12 @@ def _download_via_akshare(tickers):
         logger.warning("akshare 未安装，跳过")
         return None
     from concurrent.futures import ThreadPoolExecutor, as_completed
+    from py_mini_racer import MiniRacer
+
+    # 原生断言会直接终止 Python，不能依赖 fut.result() 的异常捕获。
+    # 先在调用线程完成 V8 初始化，避免线程池同时初始化进程级 allocator。
+    warmup = MiniRacer()
+    warmup.eval("0")
 
     def _fetch_one(tkr):
         # 用新浪代码取数，但 ticker 列必须写回**原始** ticker ——

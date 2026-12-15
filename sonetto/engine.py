@@ -79,7 +79,7 @@ def vectorized_matching(prices_matrix, target_pattern,
                         volume_matrix=None, target_volume=None,
                         ma_dev_matrix=None, target_ma=None,
                         vol_weight=0.0, ma_weight=0.0,
-                        recency_w=None):
+                        recency_w=None, volume_shape_only=False):
     _validate_pattern(target_pattern)
 
     L = len(target_pattern)
@@ -95,7 +95,7 @@ def vectorized_matching(prices_matrix, target_pattern,
     # 目标侧的归一化只依赖 target，循环外算一次
     norm_vol_t = None
     use_vol = volume_matrix is not None and target_volume is not None
-    if use_vol:
+    if use_vol and not volume_shape_only:
         log_vol_t = np.log1p(target_volume)
         norm_vol_t = (log_vol_t - log_vol_t.min()) / (log_vol_t.max() - log_vol_t.min() + 1e-9)
 
@@ -120,9 +120,14 @@ def vectorized_matching(prices_matrix, target_pattern,
             sliding_window_view(prices_matrix[s:e], window_shape=L, axis=1), norm_t, rw)
 
         dist_vol = 0.0
+        activity_coverage = 1.0
         if use_vol:
             vol_windows = sliding_window_view(volume_matrix[s:e], window_shape=L, axis=1)
-            dist_vol = _norm_windows_dist(np.log1p(vol_windows), norm_vol_t, rw)
+            if volume_shape_only:
+                from sonetto.table_import import masked_activity_distance
+                dist_vol, activity_coverage = masked_activity_distance(vol_windows, target_volume, rw)
+            else:
+                dist_vol = _norm_windows_dist(np.log1p(vol_windows), norm_vol_t, rw)
 
         dist_ma = 0.0
         if use_ma_ch:
@@ -134,9 +139,17 @@ def vectorized_matching(prices_matrix, target_pattern,
                 acc = d_k if acc is None else acc + d_k
             dist_ma = acc / 5.0
 
-        dist = np.sqrt(w_p * dist_price ** 2
-                       + vol_weight * (dist_vol ** 2 if use_vol else 0.0)
-                       + ma_weight * (dist_ma ** 2 if use_ma_ch else 0.0))
+        if volume_shape_only:
+            effective_vol = vol_weight * activity_coverage if use_vol else 0.0
+            # 缺失量能不当作“完美匹配”；其权重按比例还给价格/均线。
+            other_scale = (1.0 - effective_vol) / (1.0 - vol_weight)
+            dist = np.sqrt(other_scale * (w_p * dist_price ** 2
+                           + ma_weight * (dist_ma ** 2 if use_ma_ch else 0.0))
+                           + effective_vol * dist_vol ** 2)
+        else:
+            dist = np.sqrt(w_p * dist_price ** 2
+                           + vol_weight * (dist_vol ** 2 if use_vol else 0.0)
+                           + ma_weight * (dist_ma ** 2 if use_ma_ch else 0.0))
         out[s:e] = np.clip((1 - dist / np.sqrt(L)) * 100, 0, 100)
 
     return out
@@ -287,6 +300,15 @@ def load_ohlcv_from_slice(code, slices_dir, index_slices_dir=None):
     return closes, dates, ohlcv
 
 
+def normalize_match_frequency(frequency):
+    """统一匹配周期；旧客户端 W/M/Q 请求也只匹配日线库。
+
+    保留旧值别名供升级前的网页和 CLI 使用，移除条件是这些消费者全部升级。
+    """
+    frequency = {"W": "W2D", "M": "M2D", "Q": "Q2D"}.get(frequency, frequency)
+    return frequency if frequency in ("D", "W2D", "3D2D", "M2D", "Q2D", "3M2D", "3Q2D") else "D"
+
+
 def resample_ohlcv_weekly(target_close, target_dates, target_ohlcv):
     """把日级目标序列（close/dates/ohlcv）正确聚合为周K：
     open=当周首日开盘, high=当周最高, low=当周最低, close=当周末日收盘,
@@ -299,6 +321,11 @@ def resample_ohlcv_weekly(target_close, target_dates, target_ohlcv):
 def resample_ohlcv_monthly(target_close, target_dates, target_ohlcv):
     """同 resample_ohlcv_weekly，按自然月聚合为月K，标签取当月最后一个交易日。"""
     return _resample_ohlcv_period(target_close, target_dates, target_ohlcv, "M")
+
+
+def resample_ohlcv_quarterly(target_close, target_dates, target_ohlcv):
+    """按自然季度（1–3、4–6、7–9、10–12 月）聚合，标签为季度末个交易日。"""
+    return _resample_ohlcv_period(target_close, target_dates, target_ohlcv, "Q-DEC")
 
 
 def _resample_ohlcv_period(target_close, target_dates, target_ohlcv, period_freq):
@@ -367,6 +394,24 @@ def resample_ohlcv_ndays(target_close, target_dates, target_ohlcv, n=3):
     if not target_dates:
         raise ValueError(f"数据为空，无法构成 {n} 日K")
 
+    return _resample_ohlcv_nbars(target_close, target_dates, target_ohlcv, n)
+
+
+def resample_ohlcv_nperiods(target_close, target_dates, target_ohlcv, period="M", n=3):
+    """先生成月/季K，再按三日K相同规则逐年每 n 根一组；sizes 以基础月/季K计。
+
+    从标的每年首根有效基础K起算，缺月/季不补空K，跨年不拼组，年末余数单独成根。
+    """
+    if period not in ("M", "Q-DEC"):
+        raise ValueError(f"不支持的基础周期：{period}")
+    if n < 2 or not target_dates:
+        raise ValueError("聚合根数必须至少为 2，且目标数据不能为空")
+    base = _resample_ohlcv_period(target_close, target_dates, target_ohlcv, period)
+    return _resample_ohlcv_nbars(*base, n)
+
+
+def _resample_ohlcv_nbars(target_close, target_dates, target_ohlcv, n):
+    """日/月/季共用的逐年计数聚合，保持三日K的锚点、余数、OHLCV 和均线口径。"""
     # 按年切段 + 段内每 n 个一组；年一换就强制起新组
     groups, cur_year = [], None
     for i, d in enumerate(target_dates):
@@ -424,7 +469,7 @@ def drop_incomplete_last_week(target_close, target_dates, target_ohlcv, market, 
     """若目标周K序列最后一根所属周尚未走完（本周最后一个交易时段未收盘），
     剔除最后一根。返回 (close, dates, ohlcv, dropped: bool)。
     market: 'A' -> XSHG 日历；'US' -> XNYS 日历。
-    period_freq: "W-FRI"=周K；"M"=月K（判断本月是否走完，逻辑相同）。
+    period_freq: "W-FRI"=周K；"M"=月K；"Q-DEC"=自然季K。
     """
     if len(target_dates) == 0:
         return target_close, target_dates, target_ohlcv, False
@@ -466,12 +511,36 @@ def trim_partial_last_bar(target_close, target_dates, target_ohlcv, frequency, m
                           include_partial, nday_sizes=None):
     """聚合K末根未走完时的统一处理（/api/run 与日内匹配共用）。
 
-    周/月（W、W2D、M、M2D）按交易所日历判断本期是否收盘；3日K（3D2D）看末组天数
+    周/月/季按交易所日历判断本期是否收盘；三月/三季还检查末组基础K数量；3日K看末组天数
     （需传 resample_ohlcv_ndays 返回的 sizes）。include_partial=False 剔除残根，
     True 保留并提示。返回 (close, dates, ohlcv, note)，末根完整或日线时 note=None。
     """
-    if frequency in ("W", "W2D", "M", "M2D"):
-        period_freq, unit = ("M", "月") if frequency in ("M", "M2D") else ("W-FRI", "周")
+    frequency = normalize_match_frequency(frequency)
+    if frequency in ("3M2D", "3Q2D"):
+        if not target_dates:
+            return target_close, target_dates, target_ohlcv, None
+        period, unit = ("M", "月") if frequency == "3M2D" else ("Q-DEC", "季")
+        _, _, _, base_incomplete = drop_incomplete_last_week(
+            target_close, target_dates, target_ohlcv, market, period_freq=period)
+        size = nday_sizes[-1] if nday_sizes else 3
+        if size >= 3 and not base_incomplete:
+            return target_close, target_dates, target_ohlcv, None
+        detail = f"当前包含 {size} 根{unit}K"
+        if base_incomplete:
+            detail += f"，末根{unit}K尚未收盘"
+        if include_partial:
+            return (target_close, target_dates, target_ohlcv,
+                    f"已保留未完成的最新一根3{unit}K（{detail}，之后还会变化）")
+        # 历史年末余数保留，只处理序列最后一根；单根保护与三日K一致。
+        if len(target_dates) < 2:
+            return (target_close, target_dates, target_ohlcv,
+                    f"仅剩一根未完成的3{unit}K，无法剔除（{detail}）")
+        dates = list(target_dates[:-1])
+        ohlcv = {d: target_ohlcv[d] for d in dates if d in target_ohlcv}
+        return np.asarray(target_close)[:-1], dates, ohlcv, f"已剔除未完成的最新一根3{unit}K（{detail}）"
+    periods = {"W2D": ("W-FRI", "周"), "M2D": ("M", "月"), "Q2D": ("Q-DEC", "季")}
+    if frequency in periods:
+        period_freq, unit = periods[frequency]
         c, d, o, incomplete = drop_incomplete_last_week(
             target_close, target_dates, target_ohlcv, market, period_freq=period_freq)
         if not incomplete:
@@ -519,7 +588,8 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
                        slices_dir=None, index_slices_dir=None,
                        volume_matrix=None, use_volume=False, use_ma=False,
                        use_recency=False, recency_halflife_ratio=0.5,
-                       forecast_top_n=0, bar_period=None):
+                       forecast_top_n=0, bar_period=None,
+                       target_volume=None, volume_shape_only=False):
     """bar_period: 宽表是按周期聚合的（"W-FRI" 周线 / "M" 月线宽表）时传入，候选的展示K线
     会从日线 detail 聚合成同周期的K；不传则按宽表日期直接取日线 bar（日线宽表的原有行为）。
     周线宽表若不传，展示的是"周五那一天的日K"而非周K（2026-09-24 前的旧行为）。"""
@@ -548,7 +618,9 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
         target_series = market_matrix[target_idx]
 
     # 权重
-    use_vol_eff = use_volume and volume_matrix is not None and target_code in stock_list
+    use_vol_eff = use_volume and volume_matrix is not None and (target_volume is not None or target_code in stock_list)
+    if target_volume is not None and len(target_volume) != len(target_series):
+        raise ValueError("上传量能与价格的K线数量不一致")
 
     # 成交额目标序列 —— 按日期对齐取尾窗，而非按数组位置。
     # target_dates（切片）可能比宽表 date_list 新 N 天（单只前置更新只写切片不重建宽表），
@@ -556,7 +628,9 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
     # 任何日期在宽表中缺失 → 响亮降级：本次禁用成交额加权。
     target_vol_series = None
     vol_align_degraded = False
-    if use_vol_eff:
+    if use_vol_eff and target_volume is not None:
+        target_vol_series = np.asarray(target_volume, dtype=float)
+    elif use_vol_eff:
         full_vol_row = volume_matrix[stock_list.index(target_code)]
         if target_dates is not None and list(target_dates) != list(date_list[-len(target_dates):] if len(target_dates) <= len(date_list) else []):
             # 切片日期与宽表尾部不完全齐平（长度不同或内容不同）→ 按日期查位置
@@ -617,6 +691,7 @@ def run_pattern_search(parquet_path, detail_by_code, target_code, length_range=(
             vol_weight=vol_weight,
             ma_weight=ma_weight,
             recency_w=rec_w,
+            volume_shape_only=volume_shape_only,
         )
         stock_idx, time_idx = np.where(sim_matrix >= 80)
 

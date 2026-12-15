@@ -1,4 +1,4 @@
-"""美股月线（frequency=M）契约：目标月K聚合、宽表按真实交易日取月末行、候选展示K按月聚合。"""
+"""月K聚合及旧报告兼容工具契约；实际月K→日K入口见 test_higher_periods_to_daily。"""
 import numpy as np
 import pandas as pd
 

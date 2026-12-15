@@ -127,14 +127,25 @@ def _drop_incomplete_today(df, market, target_day):
 
 GAP_LOOKBACK_DAYS = 365  # 日线缺口扫描窗口（与现有库单只补齐一致）
 
+# 中证香港指数的上交所转播代码：发布窗口是两地交易日的交集。
+# 身份依据：csindex 930746 / 930792 编制方案，不按代码前缀或名称猜市场。
+# https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/460_930746_Index_Methodology_cn.pdf
+# https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/930792_Index_Methodology_cn.pdf
+_INDEX_SESSION_CALENDARS = {
+    "sh000867": ("XSHG", "XHKG"),
+    "sh000869": ("XSHG", "XHKG"),
+}
 
-def _sessions(start, end):
-    """[start, end] 内的 XSHG 交易日集合。"""
-    return set(trade_cal.missing_sessions(pd.Timestamp(start) - pd.Timedelta(days=1),
-                                          pd.Timestamp(end) + pd.Timedelta(days=1), "XSHG"))
+
+def _sessions(start, end, calendars=("XSHG",)):
+    """[start, end] 内各指定日历交易日的交集；缺省仍为 XSHG。"""
+    sets = [set(trade_cal.missing_sessions(pd.Timestamp(start) - pd.Timedelta(days=1),
+                                         pd.Timestamp(end) + pd.Timedelta(days=1), market))
+            for market in calendars]
+    return set.intersection(*sets)
 
 
-def _first_internal_gap(dates, target_day):
+def _first_internal_gap(dates, target_day, calendars=("XSHG",)):
     """近一年内库内第一处缺失的交易日（只看首日~末日之间的内部缺口）；无则 None。
     停牌也会命中 —— 代价只是多重取一段，重叠合并后不变。"""
     d = pd.to_datetime(pd.Series(dates)).dt.normalize()
@@ -142,17 +153,17 @@ def _first_internal_gap(dates, target_day):
     ws = max(d.min(), target_day - pd.Timedelta(days=GAP_LOOKBACK_DAYS))
     if ws >= last:
         return None
-    missing = sorted(_sessions(ws, last) - set(d))
+    missing = sorted(_sessions(ws, last, calendars) - set(d))
     return missing[0] if missing else None
 
 
-def _client_missing(fresh, dc, since, target_day):
+def _client_missing(fresh, dc, since, target_day, calendars=("XSHG",)):
     """客户端返回的数据是否缺 (since, target_day] 内的交易日。"""
     got = set() if fresh is None or fresh.empty else set(pd.to_datetime(fresh[dc]).dt.normalize())
-    return bool(_sessions(since + pd.Timedelta(days=1), target_day) - got)
+    return bool(_sessions(since + pd.Timedelta(days=1), target_day, calendars) - got)
 
 
-def _first_weekly_gap(dates, target_day):
+def _first_weekly_gap(dates, target_day, calendars=("XSHG",)):
     """近一年内周K 缺了哪一周（该周有交易日却没有 bar）；返回该周首个交易日，无则 None。
     周 bar 的日期是周内最后交易日（可能是未走完周的周中某天），故按 W-FRI 周期比对而非按日期。"""
     d = pd.to_datetime(pd.Series(dates)).dt.normalize()
@@ -161,7 +172,7 @@ def _first_weekly_gap(dates, target_day):
     if ws >= last:
         return None
     have = set(d.dt.to_period("W-FRI"))
-    missing = sorted(x for x in _sessions(ws, last) if x.to_period("W-FRI") not in have)
+    missing = sorted(x for x in _sessions(ws, last, calendars) if x.to_period("W-FRI") not in have)
     return missing[0] if missing else None
 
 
@@ -229,6 +240,7 @@ def update_one(code, market, kind, out_path, target_day, args):
     dc = _date_col(market)
 
     schema_kind = _schema_kind(market, kind)
+    calendars = _INDEX_SESSION_CALENDARS.get(code, ("XSHG",)) if kind == "index" else ("XSHG",)
 
     if existing is None or existing.empty:
         # 新标的（tdx_db 无该切片）→ 全量拉取
@@ -242,7 +254,7 @@ def update_one(code, market, kind, out_path, target_day, args):
         return "ok_new", "tdx"
 
     last_date = pd.to_datetime(existing[dc]).max().normalize()
-    gap = _first_internal_gap(existing[dc], target_day) if market == "A" else None
+    gap = _first_internal_gap(existing[dc], target_day, calendars) if market == "A" else None
     if last_date >= target_day and gap is None:
         return "skip_uptodate", None
 
@@ -252,7 +264,7 @@ def update_one(code, market, kind, out_path, target_day, args):
     end = target_day.strftime("%Y%m%d")
     fresh = tf.fetch_daily(code, start=start, end=end, market=market, kind=kind)
     fresh = _drop_incomplete_today(fresh, market, target_day)
-    if market == "A" and _client_missing(fresh, dc, start_ts, target_day):
+    if market == "A" and _client_missing(fresh, dc, start_ts, target_day, calendars):
         # 客户端本地缺这段（常见于细分指数），让它从服务器补拉后再取一次；个股停牌也会走到这里，只是白刷一次
         tf.refresh_daily_cache(code, market)
         fresh = _drop_incomplete_today(
@@ -266,7 +278,7 @@ def update_one(code, market, kind, out_path, target_day, args):
     # 个股有停牌、单只分不清，靠 run_kind 开跑前的客户端覆盖探针兜底。
     if market == "A" and kind != "stock":
         got = set(pd.to_datetime(fresh[dc]).dt.normalize())
-        if _sessions(last_date + pd.Timedelta(days=1), max(got)) - got:
+        if _sessions(last_date + pd.Timedelta(days=1), max(got), calendars) - got:
             return "skip_gap", None
 
     merged, matched = overlap_check_and_merge(existing, fresh, market)
@@ -342,7 +354,8 @@ def update_one_weekly(code, kind, out_path, target_day, args):
 
     last_date = pd.to_datetime(existing["日期"]).max().normalize()
     today = pd.Timestamp.today().normalize()
-    gap = _first_weekly_gap(existing["日期"], target_day)
+    calendars = _INDEX_SESSION_CALENDARS.get(code, ("XSHG",)) if tf_kind == "index" else ("XSHG",)
+    gap = _first_weekly_gap(existing["日期"], target_day, calendars)
     # last_date<=today 防御 TDX 把未完成周 bar 标为未来的周末日：
     # 若 bar 日期在未来，说明标签不含「数据截至日」信息，保守起见照常重取。
     if last_date >= target_day and last_date <= today and gap is None:

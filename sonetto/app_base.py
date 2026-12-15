@@ -13,8 +13,8 @@ from cachetools import LRUCache
 from sonetto.engine import (
     load_local_market_data, load_ohlcv_detail, get_stock_name,
     load_ohlcv_from_slice, run_pattern_search, generate_html_report, calc_ma_dict,
-    resample_ohlcv_weekly, resample_ohlcv_monthly, resample_ohlcv_ndays,
-    trim_partial_last_bar,
+    resample_ohlcv_weekly, resample_ohlcv_monthly, resample_ohlcv_quarterly, resample_ohlcv_ndays,
+    trim_partial_last_bar, normalize_match_frequency, resample_ohlcv_nperiods,
 )
 from sonetto.etf_extractor import (
     search_a_share_etfs, fetch_a_share_etf_constituents,
@@ -596,24 +596,14 @@ def create_app(config):
         use_volume = bool(data.get("use_volume", False))
         use_ma     = bool(data.get("use_ma", False))
         use_recency = bool(data.get("use_recency", False))
-        frequency  = data.get("frequency", "D")
-        if frequency not in ("D", "W", "W2D", "3D2D", "M", "M2D"):
-            frequency = "D"
-        # 月线（M）：目标月K 去月线宽表里找，与周线 W 同构。目前只有美股建了月线宽表。
-        # 月K→日K（M2D）：目标月K 去日线宽表里找，与 W2D 同构，不需要月线宽表。
-        if frequency == "M" and not (src["monthly"] and os.path.exists(src["monthly"])):
-            return jsonify({
-                "status": "error",
-                "message": "月线宽表不存在，月线匹配目前仅支持美股",
-                "hint": "美股请先运行 python us/build.py --monthly 生成月线宽表",
-            }), 400
+        frequency = normalize_match_frequency(data.get("frequency", "D"))
         include_partial_week = bool(data.get("include_partial_week", False))
         include_intraday = bool(data.get("include_intraday", False))
         # 盘中模式仅对 A 股启用：腾讯快照只有 A 股行情（美股实例直接不启用，
         # 静默忽略而非报错）。默认源与 TDX 库均可用——连续性护栏
         # （_splice_intraday_bar 内）会在库未更新到位时响亮拦下，而不是静默放行。
         include_intraday = include_intraday and config.market == "A"
-        # 聚合K线打日线库的模式（W2D / 3D2D）强制禁用成交额加权：目标成交量是
+        # 所有聚合K线打日线库的模式强制禁用成交额加权：目标成交量是
         # 多日总量，与日线宽表窗口的日成交量量纲不一致，加权比对无意义。
         # 无论请求怎么传都关掉，并响亮告知。响应字段名沿用 w2d_volume_note
         # （前端已接住，见 templates/index.html:1470），文案按频率区分。
@@ -621,19 +611,16 @@ def create_app(config):
             "W2D": "周K→日K模式下已自动关闭量价加权（周期量纲不一致）",
             "3D2D": "3日K→日K模式下已自动关闭量价加权（周期量纲不一致）",
             "M2D": "月K→日K模式下已自动关闭量价加权（周期量纲不一致）",
+            "Q2D": "季K→日K模式下已自动关闭量价加权（周期量纲不一致）",
+            "3M2D": "3月K→日K模式下已自动关闭量价加权（周期量纲不一致）",
+            "3Q2D": "3季K→日K模式下已自动关闭量价加权（周期量纲不一致）",
         }
         w2d_volume_note = None
         if use_volume and frequency in _AGG_TO_DAILY_VOL_NOTE:
             use_volume = False
             w2d_volume_note = _AGG_TO_DAILY_VOL_NOTE[frequency]
-        # W2D / 3D2D：池子固定用日线宽表，与 'D' 相同——只有目标序列降为聚合K。
-        if frequency == "M":
-            active_parquet = src["monthly"]
-        else:
-            active_parquet = (src["weekly"]
-                              if frequency == "W" and src["weekly"]
-                              and os.path.exists(src["weekly"])
-                              else src["parquet"])
+        # 所有周期固定匹配日线候选；仅目标序列聚合。
+        active_parquet = src["parquet"]
 
         # 单只前置更新(§9)仅对默认源(现有库,Tushare/yfinance 管道)启用；
         # 通达信库为快照(建库日为准)，且不应用现有管道写入 tdx_db。
@@ -734,12 +721,19 @@ def create_app(config):
 
         weekly_source_warning = None
         nday_sizes = None
-        if frequency == "W":
-            target_close, target_dates, target_ohlcv = resample_ohlcv_weekly(
-                target_close, target_dates, target_ohlcv)
-        elif frequency in ("M", "M2D"):
+        if frequency in ("3M2D", "3Q2D"):
+            try:
+                target_close, target_dates, target_ohlcv, nday_sizes = resample_ohlcv_nperiods(
+                    target_close, target_dates, target_ohlcv,
+                    period="M" if frequency == "3M2D" else "Q-DEC", n=3)
+            except ValueError as e:
+                return jsonify(ErrorMessage.pattern_validation_failed(str(e))), 400
+        elif frequency == "M2D":
             # M2D 长度语义同 W2D：length_range 是「月K根数」，滑窗在日线宽表上按同样点数滑动
             target_close, target_dates, target_ohlcv = resample_ohlcv_monthly(
+                target_close, target_dates, target_ohlcv)
+        elif frequency == "Q2D":
+            target_close, target_dates, target_ohlcv = resample_ohlcv_quarterly(
                 target_close, target_dates, target_ohlcv)
         elif frequency == "W2D":
             # W2D（周K→日K库）：目标序列改周K，池子仍是日线宽表（active_parquet 已在上面固定为 src["parquet"]）。
@@ -797,7 +791,7 @@ def create_app(config):
                 volume_matrix=volume_matrix, use_volume=use_volume, use_ma=use_ma,
                 use_recency=use_recency,
                 forecast_top_n=100,
-                bar_period={"W": "W-FRI", "M": "M"}.get(frequency),
+                bar_period=None,  # 候选展示保持日K
             )
         except ValueError as e:
             return jsonify(ErrorMessage.pattern_validation_failed(str(e))), 400
@@ -841,11 +835,8 @@ def create_app(config):
         analog_candidates = target_info.pop('analog_candidates', [])   # 不进报告 DATA，避免冗余
         try:
             from sonetto.analog_forecast import compute as _analog_compute
-            # 月线：前向 3/6/12 个月（60 个月会把 2010 年后的大部分类比窗口挤出数据尾部）
-            horizons = (3, 6, 12) if frequency == "M" else (5, 20, 60)
-            forecast = _analog_compute(analog_candidates, active_parquet, horizons=horizons)
-            if forecast and frequency == "M":
-                forecast["unit"] = "个月"
+            # 候选来自日线库，预测期限也始终使用交易日。
+            forecast = _analog_compute(analog_candidates, active_parquet, horizons=(5, 20, 60))
         except Exception as e:
             print(f"[类比预测] 计算失败（不阻断匹配）：{str(e)[:200]}")
 

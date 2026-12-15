@@ -87,7 +87,7 @@ class TestSemiDailyForwarding(unittest.TestCase):
 
     def test_frequency_reaches_the_report_filename(self):
         _, _, gen = self._run(frequency="W")
-        self.assertEqual(gen.call_args.kwargs.get("frequency"), "W")
+        self.assertEqual(gen.call_args.kwargs.get("frequency"), "W2D")
 
 
 class TestUploadedTableFrequency(unittest.TestCase):

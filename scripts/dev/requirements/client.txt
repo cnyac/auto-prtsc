@@ -15,3 +15,6 @@ requests>=2.31             # 补缺降级源③ 聚美智数（jumei_fetchers.py
 filelock>=3.12             # a/update.py 顶层 import（a/app.py updater hook 懒 import 链）；纯 python 小包
 pyyaml>=6.0                # ETF 池配置与 etf_data_api.get_a_etf_pool_names
 tqdm>=4.66                 # a/build.py 顶层 import（scripts/tdx/tdx_build.py A 宽表重建链）
+
+openpyxl>=3.1              # 同花顺真实 XLSX 原表
+xlrd>=2.0                  # 同花顺真实 XLS 原表
