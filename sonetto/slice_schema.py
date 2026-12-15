@@ -85,14 +85,20 @@ def validate_schema(df, kind, symbol=None, source=None):
     extra_cols = [c for c in df.columns if c not in allowed]
     if extra_cols:
         msg = f"[schema:{kind}] {who} 丢弃 schema 外的列 {extra_cols}，已剔除，不落盘"
-        print(f"  ⚠ {msg}")
+        try:
+            print(f"  [!] {msg}")
+        except Exception:
+            pass
         logger.warning(msg)
         df = df.drop(columns=extra_cols)
 
     missing = [c for c in schema["required"] if c not in df.columns]
     if missing:
         msg = f"[schema:{kind}] {who} 缺少必需列 {missing}，拒绝写入"
-        print(f"  ✗ {msg}")
+        try:
+            print(f"  [X] {msg}")
+        except Exception:
+            pass
         logger.error(msg)
         return None
 
