@@ -241,6 +241,42 @@ details.fold>summary::before{content:'▶';display:inline-block;margin-right:6px
 details.fold[open]>summary::before{transform:rotate(90deg)}
 details.fold>summary:hover{color:var(--foreground)}
 @media(max-width:768px){ .overview-grid{grid-template-columns:1fr} .report-item{flex-direction:column;align-items:flex-start;gap:12px} }
+
+/* 匹配队列 */
+.queue-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.queue-summary{font-size:12px;color:var(--on-surface-variant);font-family:var(--font-mono)}
+.queue-list{display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto}
+.queue-item{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  padding:10px 14px;background:var(--surface-container-low);
+  border:1px solid var(--border);border-left:3px solid var(--muted-foreground);
+  border-radius:var(--radius);cursor:pointer;transition:border-color .15s,background .15s;
+}
+.queue-item:hover{border-color:var(--muted-foreground);background:var(--muted)}
+.queue-item.active-fill{border-color:var(--primary);box-shadow:0 0 0 1px rgba(239,68,68,.25)}
+.queue-item.status-running{border-left-color:#f59e0b}
+.queue-item.status-done{border-left-color:var(--foreground)}
+.queue-item.status-error{border-left-color:var(--destructive)}
+.queue-main{min-width:0;flex:1}
+.queue-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;font-weight:600;color:var(--foreground)}
+.queue-sub{font-size:12px;color:var(--on-surface-variant);margin-top:3px;font-family:var(--font-mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.queue-err{font-size:12px;color:#ef4444;margin-top:4px;word-break:break-word}
+.queue-note{font-size:12px;color:#7eb3ff;margin-top:3px;word-break:break-word}
+.queue-badge{padding:1px 7px;border-radius:4px;font-size:11px;font-weight:600;background:var(--muted);color:var(--on-surface-variant);border:1px solid var(--border)}
+.queue-badge.running{color:#f59e0b;border-color:rgba(245,158,11,.4)}
+.queue-badge.done{color:var(--foreground);border-color:rgba(250,250,250,.35)}
+.queue-badge.error{color:#ef4444;border-color:rgba(239,68,68,.45)}
+.queue-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.queue-btn{
+  background:transparent;border:1px solid var(--border);color:var(--on-surface-variant);
+  border-radius:4px;padding:3px 9px;font-size:12px;cursor:pointer;text-decoration:none;
+  display:inline-flex;align-items:center;gap:4px;transition:all .15s;
+}
+.queue-btn:hover{border-color:var(--foreground);color:var(--foreground)}
+.queue-btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.queue-btn.primary:hover{opacity:.9}
+.queue-btn.danger:hover{border-color:var(--destructive);color:#ef4444}
+@media(max-width:768px){ .queue-item{flex-direction:column;align-items:flex-start} .queue-actions{width:100%;justify-content:flex-end} }
 </style>
 </head>
 <body class="pt-16 pb-12">
@@ -287,13 +323,13 @@ details.fold>summary:hover{color:var(--foreground)}
     <p class="text-base" style="color:var(--on-surface-variant)">选择目标股票，在全市场中搜索相似形态。</p>
   </div>
   <div class="flex flex-wrap items-center gap-4 mb-6">
-    <div class="market-seg">
-      <button class="active" onclick="setMatchMarket('A',this)">A 股</button>
-      <button onclick="setMatchMarket('US',this)">美股</button>
+    <div class="market-seg" id="matchMarketSeg">
+      <button class="active" data-market="A" onclick="setMatchMarket('A',this)">A 股</button>
+      <button data-market="US" onclick="setMatchMarket('US',this)">美股</button>
     </div>
-    <div class="market-seg" title="上传 XLS 是手工兜底：从同花顺/TradingView 导出任意时点的K线表格来匹配">
-      <button class="active" onclick="setTargetSource('db',this)">数据库</button>
-      <button onclick="setTargetSource('xls',this)">上传 XLS</button>
+    <div class="market-seg" id="targetSourceSeg" title="上传 XLS 是手工兜底：从同花顺/TradingView 导出任意时点的K线表格来匹配">
+      <button class="active" data-source="db" onclick="setTargetSource('db',this)">数据库</button>
+      <button data-source="xls" onclick="setTargetSource('xls',this)">上传 XLS</button>
     </div>
   </div>
   <div id="usFreshnessHint" style="display:none;color:var(--on-surface-variant);font-size:12px;margin:-10px 0 16px"></div>
@@ -341,6 +377,8 @@ details.fold>summary:hover{color:var(--foreground)}
       <span style="color:var(--on-surface-variant)">K线周期：</span>
       <label class="opt"><input type="radio" name="freqToggle" id="freqD" value="D" checked onchange="onFreqToggleChange()"> 日线</label>
       <label class="opt" id="freqW2DLabel"><input type="radio" name="freqToggle" id="freqW2D" value="W2D" onchange="onFreqToggleChange()"> 周K→日K</label>
+      <label class="opt" title="先聚合周K，每年从标的首根周K起每3根合为一根，年末余数单独成根，不跨年；再匹配日线。">
+        <input type="radio" name="freqToggle" id="freq3W2D" value="3W2D" onchange="onFreqToggleChange()"> 3周K→日K</label>
       <label class="opt" title="3日K→日K：按同花顺口径把目标聚合成3日K（每年从该标的首个交易日起每 3 根一组，年末一根吃余数），再拿这串形态去日线库里滑窗比对。末根常未走完，默认剔除。">
         <input type="radio" name="freqToggle" id="freq3D2D" value="3D2D" onchange="onFreqToggleChange()"> 3日K→日K</label>
       <label class="opt" id="freqM2DLabel"
@@ -374,16 +412,37 @@ details.fold>summary:hover{color:var(--foreground)}
         <label class="opt"><input type="radio" name="dsToggle" id="dsTdx" value="tdx" onchange="onDsToggleChange()"> 通达信库</label>
       </div>
     </details>
-    <div class="flex items-center gap-4">
+    <div class="flex flex-wrap items-center gap-4">
       <button class="btn btn-primary" onclick="runMatchOrXls()" id="btnRun">&#9654; 运行匹配</button>
       <span class="spinner" id="runLoading" style="display:none"></span>
       <span style="display:none;color:var(--on-surface-variant);font-size:14px" id="runLoadingText">正在全市场比对...</span>
+      <span style="color:var(--on-surface-variant);font-size:12px;margin-left:auto" id="runQueueHint">支持连续提交排队 · Ctrl+Enter 快速入队</span>
     </div>
+  </div>
+  <!-- 匹配队列 -->
+  <div class="card mb-6" id="matchQueueCard" style="display:none">
+    <div class="queue-header">
+      <div class="flex items-center gap-3 flex-wrap">
+        <span class="font-bold text-base" style="color:var(--on-surface)">匹配队列</span>
+        <span class="queue-summary" id="queueSummary"></span>
+        <span style="font-size:12px;color:var(--on-surface-variant)">点击任意任务可回填参数</span>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <button class="queue-btn" id="btnRetryAllFailed" onclick="retryAllFailedJobs()" style="display:none">↻ 重试全部失败</button>
+        <button class="queue-btn" id="btnClearPending" onclick="clearPendingJobs()" style="display:none">清空等待</button>
+        <button class="queue-btn" id="btnClearDone" onclick="clearCompletedJobs()" style="display:none">清空已结束</button>
+      </div>
+    </div>
+    <div class="queue-list" id="matchQueueList"></div>
   </div>
   <!-- 结果 -->
   <div class="card" id="runResult" style="display:none">
     <div id="runMsg" class="mb-3 text-sm"></div>
-    <a id="runLink" target="_blank" class="btn btn-primary" style="display:none">&#128202; 查看报告</a>
+    <div class="flex flex-wrap items-center gap-2">
+      <a id="runLink" target="_blank" class="btn btn-primary" style="display:none">&#128202; 查看报告</a>
+      <button id="runCopyBtn" class="btn btn-outline" onclick="copyLastReport()" style="display:none" title="复制报告文件到剪贴板，可直接 Ctrl+V 发送给他人">&#128203; 复制文件</button>
+      <button id="runRevealBtn" class="btn btn-outline" onclick="revealLastReport()" style="display:none" title="在文件夹中定位该报告文件">&#128194; 打开文件夹</button>
+    </div>
   </div>
   <!-- 日志 -->
   <div style="margin-top:10px">
@@ -1051,14 +1110,22 @@ async function removeETFSource(etfCode) {
 let matchMarket = 'A';
 let selectedRunCode = '';
 
-function setMatchMarket(mkt, btn) {
+function setMatchMarket(mkt, btn, opts) {
+  opts = opts || {};
   matchMarket = mkt;
-  btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
-  document.getElementById('runCode').value = '';
-  selectedRunCode = '';
+  const targetBtn = btn || document.querySelector('#matchMarketSeg button[data-market="' + mkt + '"]');
+  if (targetBtn && targetBtn.parentElement) {
+    targetBtn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+    targetBtn.classList.add('active');
+  }
+  if (!opts.keepCode) {
+    document.getElementById('runCode').value = '';
+    selectedRunCode = '';
+  }
   document.getElementById('runDropdown').style.display = 'none';
-  document.getElementById('runResult').style.display = 'none';
+  if (!opts.keepResult) {
+    document.getElementById('runResult').style.display = 'none';
+  }
   updateIntradayToggle();
   updateUsFreshnessHint();
   const xlsPh = mkt === 'US' ? ['如：AAPL', '如：苹果'] : ['如：000001', '如：平安银行'];
@@ -1111,8 +1178,8 @@ function onFreqToggleChange() {
   document.getElementById('freqD').closest('.opt-row').style.display = targetSource === 'xls' ? 'none' : '';
   label.style.display = needsPartial ? 'flex' : 'none';
   document.getElementById('partialWeekText').textContent =
-    ({W2D:'包含未完成周K', '3D2D':'包含未完成3日K', M2D:'包含未完成月K', Q2D:'包含未完成季K', '3M2D':'包含未完成3月K', '3Q2D':'包含未完成3季K'})[freq] || '包含未完成K';
-  const unit = {D:'日K', W2D:'周K', '3D2D':'3日K', M2D:'月K', Q2D:'季K', '3M2D':'3月K', '3Q2D':'3季K'}[freq] || '日K';
+    ({W2D:'包含未完成周K', '3D2D':'包含未完成3日K', '3W2D':'包含未完成3周K', M2D:'包含未完成月K', Q2D:'包含未完成季K', '3M2D':'包含未完成3月K', '3Q2D':'包含未完成3季K'})[freq] || '包含未完成K';
+  const unit = {D:'日K', W2D:'周K', '3D2D':'3日K', '3W2D':'3周K', M2D:'月K', Q2D:'季K', '3M2D':'3月K', '3Q2D':'3季K'}[freq] || '日K';
   document.getElementById('lenLabel').textContent = targetSource === 'xls' ? '匹配长度范围（原表K线根数）' : '匹配长度范围（' + unit + '根数）';
   const useVol = document.getElementById('useVolume');
   const aggToDaily = freq !== 'D';
@@ -1341,60 +1408,529 @@ function toggleMatchLog() {
   el.style.display = open ? 'none' : 'block';
   btn.textContent = (open ? '▶' : '▼') + ' 运行日志';
 }
-async function runMatch() {
-  if (!selectedRunCode) { alert('请先搜索并选择股票代码'); return; }
-  const minLenVal = +lenMin.value, maxLenVal = +lenMax.value;
-  if (minLenVal < 5 || maxLenVal > 150 || minLenVal > maxLenVal) {
-    showToast('匹配长度须在 5–150 之间，且最小长度 ≤ 最大长度', 'warning'); return;
+// ========== 匹配队列（串行执行 + 点击回填 + 重试/插队） ==========
+const QUEUE_FREQ_LABEL = {
+  D: '日线', W2D: '周K→日K', '3D2D': '3日K→日K', '3W2D': '3周K→日K',
+  M2D: '月K→日K', '3M2D': '3月K→日K', Q2D: '季K→日K', '3Q2D': '3季K→日K'
+};
+let matchQueue = [];
+let queueSeq = 0;
+let queueRunning = false;
+let queueTickTimer = null;
+let activeFilledJobId = null;
+let filledXlsFile = null; // 点击回填 XLS 任务时的 File 兜底引用
+let lastReportRef = null; // { market, fileName }
+
+async function copyReportFile(market, fileName, ev) {
+  if (ev) ev.stopPropagation();
+  if (!fileName) return;
+  try {
+    const r = await fetch('/api/report/copy', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ market: market, filename: fileName })
+    });
+    const d = await r.json();
+    if (r.ok && d.status === 'ok') {
+      showToast(d.message || '已复制报告文件，可直接 Ctrl+V 粘贴发送', 'success');
+    } else {
+      showToast(d.message || '复制失败', 'error');
+    }
+  } catch(e) {
+    showToast('复制失败: ' + e.message, 'error');
   }
-  const resultDiv = document.getElementById('runResult');
-  const msg = document.getElementById('runMsg');
-  const link = document.getElementById('runLink');
+}
+
+async function revealReportFile(market, fileName, ev) {
+  if (ev) ev.stopPropagation();
+  if (!fileName) return;
+  try {
+    const r = await fetch('/api/report/reveal', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ market: market, filename: fileName })
+    });
+    const d = await r.json();
+    if (r.ok && d.status === 'ok') {
+      showToast(d.message || '已在文件夹中定位报告', 'info');
+    } else {
+      showToast(d.message || '打开文件夹失败', 'error');
+    }
+  } catch(e) {
+    showToast('打开文件夹失败: ' + e.message, 'error');
+  }
+}
+
+function setLastReportActions(market, fileName) {
+  const copyBtn = document.getElementById('runCopyBtn');
+  const revealBtn = document.getElementById('runRevealBtn');
+  if (fileName) {
+    lastReportRef = { market: market, fileName: fileName };
+    copyBtn.style.display = 'inline-flex';
+    revealBtn.style.display = 'inline-flex';
+  } else {
+    lastReportRef = null;
+    copyBtn.style.display = 'none';
+    revealBtn.style.display = 'none';
+  }
+}
+
+function copyLastReport() {
+  if (lastReportRef) copyReportFile(lastReportRef.market, lastReportRef.fileName);
+}
+
+function revealLastReport() {
+  if (lastReportRef) revealReportFile(lastReportRef.market, lastReportRef.fileName);
+}
+
+function copyQueueReport(jobId, ev) {
+  if (ev) ev.stopPropagation();
+  const job = matchQueue.find(j => j.id === jobId);
+  if (job && job.reportFileName) copyReportFile(job.market, job.reportFileName);
+}
+
+function revealQueueReport(jobId, ev) {
+  if (ev) ev.stopPropagation();
+  const job = matchQueue.find(j => j.id === jobId);
+  if (job && job.reportFileName) revealReportFile(job.market, job.reportFileName);
+}
+
+function _escHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function _jobSignature(job) {
+  return JSON.stringify([
+    job.source, job.market, job.source === 'xls' ? (job.xlsFileName || '') : job.code,
+    job.semiCode || '', job.semiName || '', job.minLen, job.maxLen,
+    job.freq, job.includePartialWeek, job.includeIntraday,
+    job.useVolume, job.useMa, job.useRecency, job.dataSource
+  ]);
+}
+
+function _formatJobParams(job) {
+  const parts = [job.market === 'US' ? '美股' : 'A股'];
+  if (job.source === 'xls') {
+    parts.push('原表XLS');
+    if (job.xlsFileName) parts.push(job.xlsFileName);
+  } else {
+    parts.push(QUEUE_FREQ_LABEL[job.freq] || job.freq);
+  }
+  parts.push('长度 ' + job.minLen + '–' + job.maxLen);
+  if (job.source === 'db' && !window.SONETTO_TDX_ONLY) {
+    parts.push(job.dataSource === 'tdx' ? '通达信库' : '现有库');
+  }
+  if (job.includeIntraday) parts.push('含盘中');
+  if (job.includePartialWeek) parts.push('含未完成K');
+  if (job.useVolume) parts.push(job.source === 'xls' ? '量能形状' : '加权成交额');
+  if (job.useMa) parts.push('均线偏离');
+  if (job.useRecency) parts.push('近因加权');
+  return parts.join(' · ');
+}
+
+function updateRunButtonState() {
+  const btn = document.getElementById('btnRun');
   const loading = document.getElementById('runLoading');
   const loadingText = document.getElementById('runLoadingText');
-  const btn = document.getElementById('btnRun');
+  const runningJob = matchQueue.find(j => j.status === 'running');
+  const pendingCount = matchQueue.filter(j => j.status === 'pending').length;
+  if (runningJob) {
+    btn.innerHTML = '&#65291; 加入队列';
+    loading.style.display = 'inline-block';
+    loadingText.style.display = 'inline';
+    const elapsed = runningJob.startedAt ? ((Date.now() - runningJob.startedAt) / 1000).toFixed(0) + 's' : '0s';
+    loadingText.textContent = '正在匹配 ' + runningJob.title + '（' + elapsed + '）' +
+      (pendingCount > 0 ? ' · 另有 ' + pendingCount + ' 项排队' : '');
+  } else {
+    btn.innerHTML = '&#9654; 运行匹配';
+    loading.style.display = 'none';
+    loadingText.style.display = 'none';
+  }
+}
 
-  resultDiv.style.display = 'block';
-  msg.textContent = '';
-  msg.style.color = '';
-  link.style.display = 'none';
-  loading.style.display = 'inline-block';
-  loadingText.style.display = 'inline';
-  btn.disabled = true;
+function renderMatchQueue() {
+  const card = document.getElementById('matchQueueCard');
+  const listEl = document.getElementById('matchQueueList');
+  const summaryEl = document.getElementById('queueSummary');
+  const btnRetryFailed = document.getElementById('btnRetryAllFailed');
+  const btnClearPending = document.getElementById('btnClearPending');
+  const btnClearDone = document.getElementById('btnClearDone');
 
-  // 日志
+  if (!matchQueue.length) {
+    card.style.display = 'none';
+    updateRunButtonState();
+    return;
+  }
+  card.style.display = 'block';
+
+  const counts = { running: 0, pending: 0, done: 0, error: 0 };
+  matchQueue.forEach(j => { counts[j.status] = (counts[j.status] || 0) + 1; });
+  const sumParts = [];
+  if (counts.running) sumParts.push('运行 ' + counts.running);
+  if (counts.pending) sumParts.push('排队 ' + counts.pending);
+  if (counts.done) sumParts.push('完成 ' + counts.done);
+  if (counts.error) sumParts.push('失败 ' + counts.error);
+  summaryEl.textContent = sumParts.join(' · ');
+
+  btnRetryFailed.style.display = counts.error > 0 ? '' : 'none';
+  btnClearPending.style.display = counts.pending > 0 ? '' : 'none';
+  btnClearDone.style.display = (counts.done + counts.error) > 0 ? '' : 'none';
+
+  // 展示顺序：运行中 → 排队中（按执行顺序）→ 已结束（最新在前）
+  const ordered = [
+    ...matchQueue.filter(j => j.status === 'running'),
+    ...matchQueue.filter(j => j.status === 'pending'),
+    ...matchQueue.filter(j => j.status === 'done' || j.status === 'error').reverse()
+  ];
+  const pendingIds = matchQueue.filter(j => j.status === 'pending').map(j => j.id);
+
+  listEl.innerHTML = ordered.map(job => {
+    const statusMap = {
+      running: ['运行中', 'running'],
+      pending: ['排队 #' + (pendingIds.indexOf(job.id) + 1), ''],
+      done: ['已完成', 'done'],
+      error: ['失败', 'error']
+    };
+    const [badgeText, badgeCls] = statusMap[job.status] || [job.status, ''];
+    let timeText = '';
+    if (job.status === 'running' && job.startedAt) {
+      timeText = ((Date.now() - job.startedAt) / 1000).toFixed(1) + 's';
+    } else if (job.elapsedSec != null) {
+      timeText = job.elapsedSec.toFixed(1) + 's';
+    }
+    const actions = [];
+    if (job.status === 'pending') {
+      const pIdx = pendingIds.indexOf(job.id);
+      if (pIdx > 0) {
+        actions.push('<button class="queue-btn" title="上移一位" onclick="moveQueueJobUp(' + job.id + ',event)">↑</button>');
+      }
+      actions.push('<button class="queue-btn danger" title="取消排队" onclick="removeQueueJob(' + job.id + ',event)">✕ 取消</button>');
+    } else if (job.status === 'done') {
+      if (job.reportUrl && !(job.source === 'xls' && window.api && window.api.mode)) {
+        actions.push('<a class="queue-btn primary" href="' + _escHtml(job.reportUrl) + '" target="_blank" onclick="event.stopPropagation()">&#128202; 报告</a>');
+      }
+      if (job.reportFileName) {
+        actions.push('<button class="queue-btn" title="复制报告文件到剪贴板（可直接 Ctrl+V 发送）" onclick="copyQueueReport(' + job.id + ',event)">&#128203; 复制</button>');
+        actions.push('<button class="queue-btn" title="打开报告所在文件夹" onclick="revealQueueReport(' + job.id + ',event)">&#128194; 文件夹</button>');
+      }
+      actions.push('<button class="queue-btn" title="按原参数重新入队" onclick="retryQueueJob(' + job.id + ',event)">↻ 再跑</button>');
+      actions.push('<button class="queue-btn danger" title="移除记录" onclick="removeQueueJob(' + job.id + ',event)">✕</button>');
+    } else if (job.status === 'error') {
+      actions.push('<button class="queue-btn primary" title="按原参数立即重试" onclick="retryQueueJob(' + job.id + ',event)">↻ 重试</button>');
+      actions.push('<button class="queue-btn danger" title="移除记录" onclick="removeQueueJob(' + job.id + ',event)">✕</button>');
+    }
+
+    const activeCls = activeFilledJobId === job.id ? ' active-fill' : '';
+    return '<div class="queue-item status-' + job.status + activeCls + '" onclick="fillFormFromJob(' + job.id + ')" title="点击回填此任务的全部参数">' +
+      '<div class="queue-main">' +
+        '<div class="queue-title">' +
+          '<span class="queue-badge ' + badgeCls + '">' + _escHtml(badgeText) + '</span>' +
+          '<span>' + _escHtml(job.title) + '</span>' +
+          (timeText ? '<span class="font-num" style="font-size:12px;font-weight:400;color:var(--on-surface-variant)">' + timeText + '</span>' : '') +
+        '</div>' +
+        '<div class="queue-sub">' + _escHtml(_formatJobParams(job)) + '</div>' +
+        (job.status === 'done' && job.resultSummary ? '<div class="queue-note">' + _escHtml(job.resultSummary) + '</div>' : '') +
+        (job.status === 'error' && job.errorMsg ? '<div class="queue-err">✗ ' + _escHtml(job.errorMsg) + '</div>' : '') +
+      '</div>' +
+      '<div class="queue-actions">' + actions.join('') + '</div>' +
+    '</div>';
+  }).join('');
+
+  updateRunButtonState();
+}
+
+function collectCurrentMatchJob() {
+  if (targetSource === 'xls') {
+    const fileInput = document.getElementById('semiXlsFile');
+    const file = (fileInput.files && fileInput.files[0]) || filledXlsFile;
+    const codeInput = document.getElementById('semiCode').value.trim();
+    const nameInput = document.getElementById('semiName').value.trim();
+    const minLenVal = parseInt(document.getElementById('lenMin').value);
+    const maxLenVal = parseInt(document.getElementById('lenMax').value);
+    if (!file) { showToast('请选择 XLS 文件', 'warning'); return null; }
+    if (!(minLenVal >= 2 && maxLenVal <= 150 && minLenVal <= maxLenVal)) {
+      showToast('匹配长度须在 2–150 之间，且最小长度 ≤ 最大长度', 'warning'); return null;
+    }
+    const title = (codeInput || nameInput)
+      ? [codeInput, nameInput].filter(Boolean).join(' · ')
+      : file.name;
+    return {
+      id: ++queueSeq,
+      source: 'xls',
+      market: matchMarket,
+      code: codeInput,
+      displayLabel: title,
+      title: title,
+      xlsFile: file,
+      xlsFileName: file.name,
+      semiCode: codeInput,
+      semiName: nameInput,
+      minLen: minLenVal,
+      maxLen: maxLenVal,
+      freq: 'D',
+      includePartialWeek: false,
+      includeIntraday: false,
+      useVolume: document.getElementById('useVolume').checked,
+      useMa: document.getElementById('useMa').checked,
+      useRecency: document.getElementById('useRecency').checked,
+      dataSource: 'default',
+      status: 'pending'
+    };
+  }
+
+  if (!selectedRunCode) { showToast('请先搜索并选择股票代码', 'warning'); return null; }
+  const minLenVal = +lenMin.value, maxLenVal = +lenMax.value;
+  if (minLenVal < 5 || maxLenVal > 150 || minLenVal > maxLenVal) {
+    showToast('匹配长度须在 5–150 之间，且最小长度 ≤ 最大长度', 'warning'); return null;
+  }
   const freq = (document.querySelector('input[name="freqToggle"]:checked') || {value:'D'}).value;
-  // TDX_ONLY：A 股固定走通达信库；美股固定走默认源（TDX 库切换控件已隐藏）
   const dataSource = window.SONETTO_TDX_ONLY
     ? (matchMarket === 'US' ? 'default' : 'tdx')
     : (document.querySelector('input[name="dsToggle"]:checked') || {value:'default'}).value;
   const includeIntraday = document.getElementById('includeIntraday').checked && matchMarket !== 'US';
   const includePartialWeek = freq !== 'D' && document.getElementById('includePartialWeek').checked;
-  // 3D2D 走日线库，量价加权已在 onFreqToggleChange 置灰；后端亦强制关闭，此处不额外处理
-  appendLog('matchLog', 'matchLogBtn', '发起匹配请求：' + selectedRunCode + ' (' + matchMarket + '股) 长度=' + minLenVal + '–' + maxLenVal + ' 频率=' + freq + ' 数据源=' + (dataSource==='tdx'?'通达信':'现有') + (includeIntraday ? ' 盘中=开' : '') + (includePartialWeek ? ' 未完成K=含' : ''));
-  const t0 = Date.now();
+  const displayLabel = runCodeInput.value.trim() || selectedRunCode;
+  return {
+    id: ++queueSeq,
+    source: 'db',
+    market: matchMarket,
+    code: selectedRunCode,
+    displayLabel: displayLabel,
+    title: displayLabel,
+    minLen: minLenVal,
+    maxLen: maxLenVal,
+    freq: freq,
+    includePartialWeek: includePartialWeek,
+    includeIntraday: includeIntraday,
+    useVolume: document.getElementById('useVolume').checked && freq === 'D',
+    useMa: document.getElementById('useMa').checked,
+    useRecency: document.getElementById('useRecency').checked,
+    dataSource: dataSource,
+    status: 'pending'
+  };
+}
+
+function enqueueMatchJob(job) {
+  const sig = _jobSignature(job);
+  const dup = matchQueue.some(j => (j.status === 'running' || j.status === 'pending') && _jobSignature(j) === sig);
+  const ahead = matchQueue.filter(j => j.status === 'running' || j.status === 'pending').length;
+  matchQueue.push(job);
+  renderMatchQueue();
+  if (ahead > 0) {
+    showToast(
+      dup
+        ? '已加入队列（前方 ' + ahead + ' 项；与队列中已有任务参数相同）'
+        : '已加入队列：' + job.title + '（前方 ' + ahead + ' 项）',
+      'info'
+    );
+  }
+  if (!queueRunning) {
+    processMatchQueue();
+  }
+}
+
+function fillFormFromJob(jobId) {
+  const job = matchQueue.find(j => j.id === jobId);
+  if (!job) return;
+  activeFilledJobId = jobId;
+
+  // 1. 切换市场与来源（保留即将回填的值，不清空结果）
+  setMatchMarket(job.market, null, { keepCode: true, keepResult: true });
+  setTargetSource(job.source, null, { preserveVolume: true, keepResult: true });
+
+  // 2. 回填目标
+  if (job.source === 'xls') {
+    document.getElementById('semiCode').value = job.semiCode || '';
+    document.getElementById('semiName').value = job.semiName || '';
+    filledXlsFile = job.xlsFile || null;
+    const fileInput = document.getElementById('semiXlsFile');
+    if (job.xlsFile && typeof DataTransfer !== 'undefined') {
+      try {
+        const dt = new DataTransfer();
+        dt.items.add(job.xlsFile);
+        fileInput.files = dt.files;
+      } catch(e) {}
+    }
+  } else {
+    selectedRunCode = job.code;
+    runCodeInput.value = job.displayLabel || job.code;
+  }
+
+  // 3. 回填长度与周期
+  lenMin.value = job.minLen;
+  lenMax.value = job.maxLen;
+  const freqRadio = document.querySelector('input[name="freqToggle"][value="' + job.freq + '"]');
+  if (freqRadio) freqRadio.checked = true;
+  onFreqToggleChange();
+
+  // 4. 回填周期相关开关与盘中
+  document.getElementById('includePartialWeek').checked = Boolean(job.includePartialWeek);
+  document.getElementById('includeIntraday').checked = Boolean(job.includeIntraday) && job.market !== 'US';
+
+  // 5. 回填高级选项
+  const useVolEl = document.getElementById('useVolume');
+  useVolEl.checked = !useVolEl.disabled && Boolean(job.useVolume);
+  document.getElementById('useMa').checked = Boolean(job.useMa);
+  document.getElementById('useRecency').checked = Boolean(job.useRecency);
+  if (!window.SONETTO_TDX_ONLY && job.source === 'db') {
+    const dsRadio = document.querySelector('input[name="dsToggle"][value="' + (job.dataSource || 'default') + '"]');
+    if (dsRadio) dsRadio.checked = true;
+    onDsToggleChange();
+  }
+
+  renderMatchQueue();
+  showToast('已回填参数：' + job.title + '（' + (job.source === 'xls' ? '原表XLS' : (QUEUE_FREQ_LABEL[job.freq] || job.freq)) + ' · ' + job.minLen + '–' + job.maxLen + '）', 'info');
+  const panel = document.getElementById('panel-match');
+  if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function retryQueueJob(jobId, ev) {
+  if (ev) ev.stopPropagation();
+  const src = matchQueue.find(j => j.id === jobId);
+  if (!src) return;
+  const clone = Object.assign({}, src, {
+    id: ++queueSeq,
+    status: 'pending',
+    startedAt: null,
+    elapsedSec: null,
+    reportUrl: null,
+    resultSummary: null,
+    errorMsg: null
+  });
+  enqueueMatchJob(clone);
+}
+
+function retryAllFailedJobs() {
+  const failed = matchQueue.filter(j => j.status === 'error');
+  if (!failed.length) return;
+  failed.forEach(src => {
+    matchQueue.push(Object.assign({}, src, {
+      id: ++queueSeq,
+      status: 'pending',
+      startedAt: null,
+      elapsedSec: null,
+      reportUrl: null,
+      resultSummary: null,
+      errorMsg: null
+    }));
+  });
+  renderMatchQueue();
+  showToast('已将 ' + failed.length + ' 项失败任务重新加入队列', 'info');
+  if (!queueRunning) processMatchQueue();
+}
+
+function moveQueueJobUp(jobId, ev) {
+  if (ev) ev.stopPropagation();
+  const idx = matchQueue.findIndex(j => j.id === jobId && j.status === 'pending');
+  if (idx <= 0) return;
+  for (let i = idx - 1; i >= 0; i--) {
+    if (matchQueue[i].status === 'pending') {
+      const tmp = matchQueue[i];
+      matchQueue[i] = matchQueue[idx];
+      matchQueue[idx] = tmp;
+      renderMatchQueue();
+      return;
+    }
+  }
+}
+
+function removeQueueJob(jobId, ev) {
+  if (ev) ev.stopPropagation();
+  const idx = matchQueue.findIndex(j => j.id === jobId);
+  if (idx === -1 || matchQueue[idx].status === 'running') return;
+  matchQueue.splice(idx, 1);
+  if (activeFilledJobId === jobId) activeFilledJobId = null;
+  renderMatchQueue();
+}
+
+function clearPendingJobs() {
+  matchQueue = matchQueue.filter(j => j.status !== 'pending');
+  renderMatchQueue();
+}
+
+function clearCompletedJobs() {
+  matchQueue = matchQueue.filter(j => j.status === 'running' || j.status === 'pending');
+  if (!matchQueue.some(j => j.id === activeFilledJobId)) activeFilledJobId = null;
+  renderMatchQueue();
+}
+
+async function processMatchQueue() {
+  if (queueRunning) return;
+  queueRunning = true;
+  if (!queueTickTimer) {
+    queueTickTimer = setInterval(() => {
+      if (matchQueue.some(j => j.status === 'running')) renderMatchQueue();
+    }, 1000);
+  }
+  try {
+    while (true) {
+      const job = matchQueue.find(j => j.status === 'pending');
+      if (!job) break;
+      job.status = 'running';
+      job.startedAt = Date.now();
+      renderMatchQueue();
+      if (job.source === 'xls') {
+        await executeXlsJob(job);
+      } else {
+        await executeDbJob(job);
+      }
+      renderMatchQueue();
+    }
+  } finally {
+    queueRunning = false;
+    if (queueTickTimer) { clearInterval(queueTickTimer); queueTickTimer = null; }
+    renderMatchQueue();
+  }
+}
+
+function runMatch() {
+  const job = collectCurrentMatchJob();
+  if (job) enqueueMatchJob(job);
+}
+
+async function executeDbJob(job) {
+  const resultDiv = document.getElementById('runResult');
+  const msg = document.getElementById('runMsg');
+  const link = document.getElementById('runLink');
+
+  // 3D2D/3W2D 等高周期走日线库，量价加权已在前端置灰；后端亦强制关闭
+  appendLog('matchLog', 'matchLogBtn', '发起匹配请求：' + job.code + ' (' + job.market + '股) 长度=' + job.minLen + '–' + job.maxLen + ' 频率=' + job.freq + ' 数据源=' + (job.dataSource==='tdx'?'通达信':'现有') + (job.includeIntraday ? ' 盘中=开' : '') + (job.includePartialWeek ? ' 未完成K=含' : ''));
+  const t0 = job.startedAt || Date.now();
   let waitTimer = setInterval(() => {
-    appendLog('matchLog', 'matchLogBtn', '服务端处理中... (已等待 ' + ((Date.now()-t0)/1000).toFixed(1) + 's)');
+    appendLog('matchLog', 'matchLogBtn', '服务端处理中 [' + job.code + ']... (已等待 ' + ((Date.now()-t0)/1000).toFixed(1) + 's)');
   }, 5000);
 
   try {
-    const r = await fetch('/api/proxy/' + matchMarket + '/api/run', {
+    const r = await fetch('/api/proxy/' + job.market + '/api/run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: selectedRunCode, min_len: minLenVal, max_len: maxLenVal, use_volume: document.getElementById('useVolume').checked, use_ma: document.getElementById('useMa').checked, use_recency: document.getElementById('useRecency').checked, frequency: freq, data_source: dataSource, include_intraday: includeIntraday, include_partial_week: includePartialWeek })
+      body: JSON.stringify({
+        code: job.code, min_len: job.minLen, max_len: job.maxLen,
+        use_volume: job.useVolume, use_ma: job.useMa, use_recency: job.useRecency,
+        frequency: job.freq, data_source: job.dataSource,
+        include_intraday: job.includeIntraday, include_partial_week: job.includePartialWeek
+      })
     });
     const result = await r.json();
     clearInterval(waitTimer);
-    loading.style.display = 'none';
-    loadingText.style.display = 'none';
-    btn.disabled = false;
+    job.elapsedSec = (Date.now() - t0) / 1000;
+
+    resultDiv.style.display = 'block';
+    msg.style.whiteSpace = '';
+    link.style.display = 'none';
+    setLastReportActions(null, null);
 
     if (result.status === 'ok') {
-      msg.textContent = result.message;
+      job.status = 'done';
+      job.resultSummary = result.message || '匹配完成';
+      msg.textContent = '[' + job.title + '] ' + (result.message || '匹配完成');
       msg.style.color = 'var(--foreground)';
-      appendLog('matchLog', 'matchLogBtn', '✓ 完成（耗时 ' + ((Date.now()-t0)/1000).toFixed(1) + 's）' + (result.message ? ' — ' + result.message : ''));
+      appendLog('matchLog', 'matchLogBtn', '✓ 完成 [' + job.code + ']（耗时 ' + job.elapsedSec.toFixed(1) + 's）' + (result.message ? ' — ' + result.message : ''));
       if (result.report && result.report.file_name) {
-        link.href = '/api/proxy/report/' + matchMarket + '/' + encodeURIComponent(result.report.file_name);
+        job.reportFileName = result.report.file_name;
+        job.reportUrl = '/api/proxy/report/' + job.market + '/' + encodeURIComponent(result.report.file_name);
+        link.href = job.reportUrl;
         link.style.display = 'inline-block';
+        setLastReportActions(job.market, job.reportFileName);
         appendLog('matchLog', 'matchLogBtn', '报告文件：' + result.report.file_name);
       }
       if (result.staleness_warning) {
@@ -1434,18 +1970,23 @@ async function runMatch() {
         showToast(idMsg, 'info');
       }
     } else {
-      msg.textContent = '✗ ' + (result.message || '运行失败');
+      job.status = 'error';
+      job.errorMsg = result.message || '运行失败';
+      msg.textContent = '✗ [' + job.title + '] ' + job.errorMsg;
       msg.style.color = '#ef4444';
-      appendLog('matchLog', 'matchLogBtn', '✗ 失败：' + (result.message || '运行失败'));
+      appendLog('matchLog', 'matchLogBtn', '✗ 失败 [' + job.code + ']：' + job.errorMsg);
     }
   } catch(e) {
     clearInterval(waitTimer);
-    loading.style.display = 'none';
-    loadingText.style.display = 'none';
-    btn.disabled = false;
-    msg.textContent = '✗ 请求失败: ' + e.message;
+    job.elapsedSec = (Date.now() - t0) / 1000;
+    job.status = 'error';
+    job.errorMsg = '请求失败: ' + e.message;
+    resultDiv.style.display = 'block';
+    link.style.display = 'none';
+    setLastReportActions(null, null);
+    msg.textContent = '✗ [' + job.title + '] ' + job.errorMsg;
     msg.style.color = '#ef4444';
-    appendLog('matchLog', 'matchLogBtn', '✗ 请求失败：' + e.message);
+    appendLog('matchLog', 'matchLogBtn', '✗ 请求失败 [' + job.code + ']：' + e.message);
   }
 }
 
@@ -1658,6 +2199,7 @@ setInterval(() => {
 
 // ========== 报告库 ==========
 let reportMarket = 'A';
+let loadedReports = [];
 
 function setReportMarket(mkt, btn) {
   reportMarket = mkt;
@@ -1672,26 +2214,29 @@ async function loadReports() {
   try {
     const r = await fetch('/api/proxy/report/' + reportMarket + '/list');
     const list = await r.json();
-    if (!list.length) {
+    loadedReports = list || [];
+    if (!loadedReports.length) {
       el.innerHTML = '<div class="empty-state"><div class="icon">&#128193;</div><p class="text-lg mb-1">暂无报告</p><p>当前市场下尚未生成任何复盘报告。请前往「形态匹配」生成新的分析。</p></div>';
       return;
     }
-    el.innerHTML = list.map(f => {
+    el.innerHTML = loadedReports.map((f, idx) => {
       const d = new Date(f.mtime * 1000);
       const dateStr = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
       const timeStr = String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
       const sizeKB = (f.size / 1024).toFixed(0);
       return '<div class="report-item">' +
         '<div>' +
-          '<div class="font-bold mb-1" style="font-family:\'Times New Roman\',Times,serif">' + f.file_name + '</div>' +
+          '<div class="font-bold mb-1" style="font-family:\'Times New Roman\',Times,serif">' + _escHtml(f.file_name) + '</div>' +
           '<div class="report-meta">' +
             '<span>' + dateStr + ' ' + timeStr + '</span>' +
             '<span class="badge">' + (f.market === 'A' ? 'A 股' : '美股') + '</span>' +
             '<span>' + sizeKB + ' KB</span>' +
           '</div>' +
         '</div>' +
-        '<div class="flex gap-2">' +
+        '<div class="flex flex-wrap gap-2">' +
           '<a class="btn btn-primary" href="/api/proxy/report/' + reportMarket + '/' + encodeURIComponent(f.file_name) + '" target="_blank">查看</a>' +
+          '<button class="btn btn-outline" onclick="copyReportFile(reportMarket, loadedReports[' + idx + '].file_name)" title="复制报告文件到剪贴板，可直接 Ctrl+V 发送">复制文件</button>' +
+          '<button class="btn btn-outline" onclick="revealReportFile(reportMarket, loadedReports[' + idx + '].file_name)" title="在文件夹中定位该报告">打开文件夹</button>' +
           '<a class="btn btn-outline" href="/api/proxy/report/' + reportMarket + '/' + encodeURIComponent(f.file_name) + '" download>下载</a>' +
         '</div>' +
       '</div>';
@@ -1704,17 +2249,25 @@ async function loadReports() {
 // ========== 上传 XLS（手工兜底，后端 /api/semi_daily/run） ==========
 let targetSource = 'db';  // 'db' | 'xls'
 
-function setTargetSource(src, btn) {
+function setTargetSource(src, btn, opts) {
+  opts = opts || {};
   const wasXls = targetSource === 'xls';
   targetSource = src;
-  if (!wasXls && src === 'xls') document.getElementById('useVolume').checked = true;
-  if (wasXls && src !== 'xls') document.getElementById('useVolume').checked = false;
-  btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
+  if (!opts.preserveVolume) {
+    if (!wasXls && src === 'xls') document.getElementById('useVolume').checked = true;
+    if (wasXls && src !== 'xls') document.getElementById('useVolume').checked = false;
+  }
+  const targetBtn = btn || document.querySelector('#targetSourceSeg button[data-source="' + src + '"]');
+  if (targetBtn && targetBtn.parentElement) {
+    targetBtn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+    targetBtn.classList.add('active');
+  }
   const xls = src === 'xls';
   document.getElementById('targetDb').style.display = xls ? 'none' : '';
   document.getElementById('targetXls').style.display = xls ? '' : 'none';
-  document.getElementById('runResult').style.display = 'none';
+  if (!opts.keepResult) {
+    document.getElementById('runResult').style.display = 'none';
+  }
   // XLS 与数据库共用所有周期；XLS 不走数据源切换与盘中快照。
   document.getElementById('intradayRow').style.display = xls ? 'none' : '';
   if (!window.SONETTO_TDX_ONLY) document.getElementById('dsToggleGroup').style.display = xls ? 'none' : '';
@@ -1722,70 +2275,66 @@ function setTargetSource(src, btn) {
 }
 
 function runMatchOrXls() {
-  return targetSource === 'xls' ? runXlsMatch() : runMatch();
+  const job = collectCurrentMatchJob();
+  if (job) enqueueMatchJob(job);
 }
 
-async function runXlsMatch() {
-  const fileInput = document.getElementById('semiXlsFile');
-  const codeInput = document.getElementById('semiCode').value.trim();
-  const nameInput = document.getElementById('semiName').value.trim();
-  const minLen = parseInt(document.getElementById('lenMin').value);
-  const maxLen = parseInt(document.getElementById('lenMax').value);
-  const useMa = document.getElementById('useMa').checked;
-  const useRecency = document.getElementById('useRecency').checked;
-  const freq = 'D'; // 原表顺序直接匹配日线库，不执行周期转换
-  const includePartialWeek = freq !== 'D' && document.getElementById('includePartialWeek').checked;
+document.getElementById('semiXlsFile').addEventListener('change', function() {
+  if (this.files && this.files.length) filledXlsFile = null;
+});
 
-  if (!fileInput.files.length) { showToast('请选择 XLS 文件', 'warning'); return; }
-  if (!(minLen >= 2 && maxLen <= 150 && minLen <= maxLen)) {
-    showToast('匹配长度须在 2–150 之间，且最小长度 ≤ 最大长度', 'warning'); return;
+document.getElementById('panel-match').addEventListener('keydown', function(e) {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault();
+    runMatchOrXls();
   }
+});
 
+async function executeXlsJob(job) {
   const resultDiv = document.getElementById('runResult');
   const msg = document.getElementById('runMsg');
   const link = document.getElementById('runLink');
-  const loading = document.getElementById('runLoading');
-  const loadingText = document.getElementById('runLoadingText');
-  const btn = document.getElementById('btnRun');
-  resultDiv.style.display = 'block';
-  msg.textContent = '';
-  msg.style.color = '';
-  link.style.display = 'none';
-  loading.style.display = 'inline-block';
-  loadingText.style.display = 'inline';
-  btn.disabled = true;
 
-  appendLog('matchLog', 'matchLogBtn', '发起 XLS 匹配：' + codeInput + (nameInput?' '+nameInput:'') + ' (' + matchMarket + '股) 长度=' + minLen + '–' + maxLen + ' 频率=' + freq + (useRecency ? ' 近因=开' : '') + (includePartialWeek ? ' 未完成K=含' : '') + ' 文件=' + fileInput.files[0].name);
-  const t0 = Date.now();
+  appendLog('matchLog', 'matchLogBtn', '发起 XLS 匹配：' + (job.semiCode || '') + (job.semiName?' '+job.semiName:'') + ' (' + job.market + '股) 长度=' + job.minLen + '–' + job.maxLen + ' 频率=' + job.freq + (job.useRecency ? ' 近因=开' : '') + ' 文件=' + (job.xlsFileName || ''));
+  const t0 = job.startedAt || Date.now();
   const waitTimer = setInterval(() => {
-    appendLog('matchLog', 'matchLogBtn', '服务端处理中... (已等待 ' + ((Date.now()-t0)/1000).toFixed(1) + 's)');
+    appendLog('matchLog', 'matchLogBtn', '服务端处理中 [' + job.title + ']... (已等待 ' + ((Date.now()-t0)/1000).toFixed(1) + 's)');
   }, 5000);
 
   const formData = new FormData();
-  formData.append('file', fileInput.files[0]);
-  formData.append('code', codeInput);
-  formData.append('name', nameInput);
-  formData.append('min_len', minLen.toString());
-  formData.append('max_len', maxLen.toString());
-  formData.append('use_volume', document.getElementById('useVolume').checked.toString());
+  formData.append('file', job.xlsFile);
+  formData.append('code', job.semiCode || '');
+  formData.append('name', job.semiName || '');
+  formData.append('min_len', job.minLen.toString());
+  formData.append('max_len', job.maxLen.toString());
+  formData.append('use_volume', job.useVolume.toString());
   formData.append('original_bars', 'true');
-  formData.append('use_ma', useMa.toString());
-  formData.append('use_recency', useRecency.toString());
-  formData.append('market', matchMarket);
-  formData.append('frequency', freq);
-  formData.append('include_partial_week', includePartialWeek.toString());
+  formData.append('use_ma', job.useMa.toString());
+  formData.append('use_recency', job.useRecency.toString());
+  formData.append('market', job.market);
+  formData.append('frequency', job.freq);
+  formData.append('include_partial_week', 'false');
 
   try {
     const r = await fetch('/api/semi_daily/run', { method: 'POST', body: formData });
     const result = await r.json();
+    job.elapsedSec = (Date.now() - t0) / 1000;
+    resultDiv.style.display = 'block';
+    link.style.display = 'none';
+    setLastReportActions(null, null);
     if (result.status === 'ok') {
+      job.status = 'done';
       const matchInfo = result.match_count ? `（共 ${result.match_count} 条匹配）` : '';
-      msg.textContent = result.message + matchInfo;
+      job.resultSummary = (result.message || '匹配完成') + matchInfo;
+      msg.textContent = '[' + job.title + '] ' + job.resultSummary;
       msg.style.color = 'var(--foreground)';
-      appendLog('matchLog', 'matchLogBtn', '✓ 完成（耗时 ' + ((Date.now()-t0)/1000).toFixed(1) + 's）' + (result.message ? ' — ' + result.message : '') + matchInfo);
+      appendLog('matchLog', 'matchLogBtn', '✓ 完成 [' + job.title + ']（耗时 ' + job.elapsedSec.toFixed(1) + 's）' + (result.message ? ' — ' + result.message : '') + matchInfo);
       if (result.report_url) {
+        job.reportUrl = result.report_url;
+        job.reportFileName = result.report_name || decodeURIComponent(result.report_url.split('/').pop() || '');
         link.href = result.report_url;
         if (!(window.api && window.api.mode)) link.style.display = 'inline-block';
+        setLastReportActions(job.market, job.reportFileName);
         appendLog('matchLog', 'matchLogBtn', '报告 URL：' + result.report_url);
       }
       if (result.import_info) {
@@ -1802,19 +2351,24 @@ async function runXlsMatch() {
         showToast(result.partial_week_note, 'info');
       }
     } else {
-      msg.textContent = '✗ ' + (result.error || '运行失败');
+      job.status = 'error';
+      job.errorMsg = result.error || '运行失败';
+      msg.textContent = '✗ [' + job.title + '] ' + job.errorMsg;
       msg.style.color = '#ef4444';
-      appendLog('matchLog', 'matchLogBtn', '✗ 失败：' + (result.error || '运行失败'));
+      appendLog('matchLog', 'matchLogBtn', '✗ 失败 [' + job.title + ']：' + job.errorMsg);
     }
   } catch(e) {
-    msg.textContent = '✗ 请求失败：' + e.message;
+    job.elapsedSec = (Date.now() - t0) / 1000;
+    job.status = 'error';
+    job.errorMsg = '请求失败：' + e.message;
+    resultDiv.style.display = 'block';
+    link.style.display = 'none';
+    setLastReportActions(null, null);
+    msg.textContent = '✗ [' + job.title + '] ' + job.errorMsg;
     msg.style.color = '#ef4444';
-    appendLog('matchLog', 'matchLogBtn', '✗ 请求失败：' + e.message);
+    appendLog('matchLog', 'matchLogBtn', '✗ 请求失败 [' + job.title + ']：' + e.message);
   } finally {
     clearInterval(waitTimer);
-    loading.style.display = 'none';
-    loadingText.style.display = 'none';
-    btn.disabled = false;
   }
 }
 </script>

@@ -82,7 +82,7 @@ def parse_tonghuashun_xls(xls_path: str, volume_unit_factor: int = 100) -> tuple
 def detect_xls_frequency(target_dates, market="A"):
     """从 XLS 自带的日期列反推**这份表格本身**是什么周期的 K 线。
 
-    返回 D / 3D / W / M / Q / 3M / 3Q / None（判不出）。
+    返回 D / 3D / W / 3W / M / Q / 3M / 3Q / None（判不出）。
     年初起算的三月K与自然季K日期相同，会识别为 Q，三月模式下直接使用。
 
     判据是相邻两行之间隔了几个**交易日**（用交易所日历数，不是自然日），取中位数
@@ -129,6 +129,32 @@ def detect_xls_frequency(target_dates, market="A"):
             # 三季K的年末余数会形成 1、3、1、3 季的间隔，不能因中位数为1误认季线。
             if np.median(steps) == 1 and (label != "Q" or np.max(steps) < 3):
                 return label
+    # 三周K：每周一根且跨度约 15 个交易日（长假可能波动），同一年内周序号差中位数为 3，
+    # 允许整周休市导致的 4 周跨度，以及年末余数产生的 1~2 周跨度。
+    w_periods = valid_dates.to_period("W-FRI")
+    if 10 <= med <= 18 and w_periods.is_unique:
+        years = sorted(set(valid_dates.year))
+        same_year_steps, valid_3w = [], True
+        for year in years:
+            rows = valid_dates[valid_dates.year == year]
+            ords = rows.to_period("W-FRI").asi8
+            if len(ords) > 18:  # 一年最多 53 周 → 最多 18 根 3 周K
+                valid_3w = False
+                break
+            for i, (a, b) in enumerate(zip(ords, ords[1:])):
+                step = int(b - a)
+                last_remainder = i == len(ords) - 2
+                if step in (3, 4):
+                    same_year_steps.append(step)
+                elif last_remainder and 0 < step < 3:
+                    same_year_steps.append(step)
+                else:
+                    valid_3w = False
+                    break
+            if not valid_3w:
+                break
+        if valid_3w and same_year_steps and np.median(same_year_steps) == 3:
+            return "3W"
     # 三月/三季导出的年末余数也必须保留；不能只按固定天数间隔识别。
     for period, label, per_year in (("M", "3M", 12), ("Q-DEC", "3Q", 4)):
         periods = valid_dates.to_period(period)
@@ -200,10 +226,10 @@ def run_semi_daily_match(xls_path: str,
 
     original_bars: 原表每行一根K线直接匹配日线；跳过周期识别/聚合，支持量能代理。
     market: "A" / "US" —— 决定走 A 股池子还是美股池子
-    frequency: D / W2D / 3D2D / M2D / Q2D / 3M2D / 3Q2D；候选始终为日K。
+    frequency: D / W2D / 3D2D / 3W2D / M2D / Q2D / 3M2D / 3Q2D；候选始终为日K。
         旧 W/M/Q 参数归一到对应的 *2D（与 /api/run 同语义）。
     use_recency: 近因加权，越靠近末端的 K 线在距离里权重越大（与主力匹配同一实现）
-    include_partial_week: 是否保留尚未走完的最新一根聚合K（含三日/三月/三季）。
+    include_partial_week: 是否保留尚未走完的最新一根聚合K（含三日/三周/三月/三季）。
         日内 XLS 的末根本身就是当日盘中的未完成 bar，聚合后的末根也可能残缺，
         故默认剔除，与主力匹配语义一致。
     """
@@ -248,15 +274,17 @@ def run_semi_daily_match(xls_path: str,
     partial_week_note = None
     if not original_bars:
         native_freq = detect_xls_frequency(target_dates, market)
-        _FREQ_CN = {"D": "日线", "3D": "3日线", "W": "周线", "M": "月线", "Q": "季线",
+        _FREQ_CN = {"D": "日线", "3D": "3日线", "W": "周线", "3W": "3周线", "M": "月线", "Q": "季线",
                     "3M": "3月线", "3Q": "3季线"}
         print(f"  表格自带周期识别：{_FREQ_CN.get(native_freq, '判不出（按日线处理）')}")
-        _WANTED = {"D": "D", "W2D": "W", "3D2D": "3D", "M2D": "M", "Q2D": "Q",
+        _WANTED = {"D": "D", "W2D": "W", "3D2D": "3D", "3W2D": "3W", "M2D": "M", "Q2D": "Q",
                    "3M2D": "3M", "3Q2D": "3Q"}[frequency]
-        if frequency in ("3M2D", "3Q2D") and native_freq is None:
-            return {"status": "error", "message": "无法识别表格原始周期，请上传至少5根可识别的日线、月线或季线，避免重复聚合。"}
+        if frequency in ("3W2D", "3M2D", "3Q2D") and native_freq is None:
+            return {"status": "error", "message": "无法识别表格原始周期，请上传至少5根可识别的日线、周线、月线或季线，避免重复聚合。"}
         accepted = {_WANTED, "D"}
-        if frequency == "3M2D":
+        if frequency == "3W2D":
+            accepted.add("W")
+        elif frequency == "3M2D":
             accepted.update(("M", "Q"))  # 自然季K与年初起算的三月K同构，不重复聚合
         elif frequency == "3Q2D":
             accepted.add("Q")
@@ -268,18 +296,26 @@ def run_semi_daily_match(xls_path: str,
 
         # 周/月/季：只聚合目标；上传表格已是目标周期时直接使用。
         partial_week_note = None
-        if frequency in ("3M2D", "3Q2D"):
-            unit, period = ("月", "M") if frequency == "3M2D" else ("季", "Q-DEC")
+        if frequency in ("3W2D", "3M2D", "3Q2D"):
+            unit, period = {"3W2D": ("周", "W-FRI"), "3M2D": ("月", "M"), "3Q2D": ("季", "Q-DEC")}[frequency]
             try:
                 if already_aggregated:
                     # 日期不能还原全部组内根数，只恢复末组（与原生三日K导出同样的边界）。
                     sizes = [3] * len(target_dates)
                     last = pd.Timestamp(target_dates[-1])
-                    last_unit = last.month if unit == "月" else last.quarter
                     previous = pd.Timestamp(target_dates[-2]) if len(target_dates) > 1 else None
-                    prev_unit = ((previous.month if unit == "月" else previous.quarter)
-                                 if previous is not None and previous.year == last.year else 0)
-                    sizes[-1] = min(3, last_unit - prev_unit)
+                    if unit == "周":
+                        if previous is not None and previous.year == last.year:
+                            diff = int(last.to_period("W-FRI").ordinal - previous.to_period("W-FRI").ordinal)
+                        else:
+                            year_start = pd.Timestamp(year=last.year, month=1, day=1)
+                            diff = int(last.to_period("W-FRI").ordinal - year_start.to_period("W-FRI").ordinal) + 1
+                        sizes[-1] = min(3, max(1, diff))
+                    else:
+                        last_unit = last.month if unit == "月" else last.quarter
+                        prev_unit = ((previous.month if unit == "月" else previous.quarter)
+                                     if previous is not None and previous.year == last.year else 0)
+                        sizes[-1] = min(3, max(1, last_unit - prev_unit))
                 else:
                     target_close, target_dates, target_ohlcv, sizes = resample_ohlcv_nperiods(
                         target_close, target_dates, target_ohlcv, period=period, n=3)
@@ -492,7 +528,7 @@ if __name__ == "__main__":
     parser.add_argument("--volume", action="store_true", help="原表量能形状加权，自动选择最完整列")
     parser.add_argument("--ma", action="store_true", help="启用均线偏离率加权")
     parser.add_argument("--market", choices=["A", "US"], default="A", help="市场（默认 A 股）")
-    parser.add_argument("--frequency", choices=["D", "W2D", "3D2D", "M2D", "Q2D", "3M2D", "3Q2D", "W", "M", "Q"],
+    parser.add_argument("--frequency", choices=["D", "W2D", "3D2D", "3W2D", "M2D", "Q2D", "3M2D", "3Q2D", "W", "M", "Q"],
                         default=None, help="显式指定时使用旧周期转换；不指定则按原表K线匹配日线库")
     parser.add_argument("--recency", action="store_true", help="启用近因加权")
     parser.add_argument("--include-partial-week", action="store_true",

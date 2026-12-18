@@ -610,6 +610,7 @@ def create_app(config):
         _AGG_TO_DAILY_VOL_NOTE = {
             "W2D": "周K→日K模式下已自动关闭量价加权（周期量纲不一致）",
             "3D2D": "3日K→日K模式下已自动关闭量价加权（周期量纲不一致）",
+            "3W2D": "3周K→日K模式下已自动关闭量价加权（周期量纲不一致）",
             "M2D": "月K→日K模式下已自动关闭量价加权（周期量纲不一致）",
             "Q2D": "季K→日K模式下已自动关闭量价加权（周期量纲不一致）",
             "3M2D": "3月K→日K模式下已自动关闭量价加权（周期量纲不一致）",
@@ -721,11 +722,11 @@ def create_app(config):
 
         weekly_source_warning = None
         nday_sizes = None
-        if frequency in ("3M2D", "3Q2D"):
+        if frequency in ("3W2D", "3M2D", "3Q2D"):
             try:
                 target_close, target_dates, target_ohlcv, nday_sizes = resample_ohlcv_nperiods(
                     target_close, target_dates, target_ohlcv,
-                    period="M" if frequency == "3M2D" else "Q-DEC", n=3)
+                    period={"3W2D": "W-FRI", "3M2D": "M", "3Q2D": "Q-DEC"}[frequency], n=3)
             except ValueError as e:
                 return jsonify(ErrorMessage.pattern_validation_failed(str(e))), 400
         elif frequency == "M2D":

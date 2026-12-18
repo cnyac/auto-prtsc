@@ -105,3 +105,28 @@ sandbox.setReportSourceDir(root);
     result = subprocess.run([node, "-e", script, str(reports_root), str(ROOT)], capture_output=True,
                             text=True, encoding="utf-8", timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_report_copy_and_reveal_endpoints(tmp_path):
+    from unittest.mock import patch
+    from sonetto import launcher
+
+    report_file = tmp_path / "20261218_UCO_WTI原油.html"
+    report_file.write_text("<html>ok</html>", encoding="utf-8")
+    client = launcher.app.test_client()
+
+    # 非法市场与路径穿越均应拦截
+    assert client.post("/api/report/copy", json={"market": "JP", "filename": "a.html"}).status_code == 400
+    assert client.post("/api/report/copy", json={"market": "A", "filename": "../.env"}).status_code == 404
+    assert client.post("/api/report/reveal", json={"market": "US", "filename": "missing.html"}).status_code == 404
+
+    with patch.object(launcher._cfg, "find_report_path", return_value=str(report_file)), \
+         patch.object(launcher, "_copy_file_to_clipboard") as mock_copy, \
+         patch.object(launcher, "_reveal_file_in_folder") as mock_reveal:
+        rc = client.post("/api/report/copy", json={"market": "US", "filename": report_file.name})
+        assert rc.status_code == 200 and rc.get_json()["status"] == "ok"
+        mock_copy.assert_called_once_with(str(report_file))
+
+        rr = client.post("/api/report/reveal", json={"market": "US", "filename": report_file.name})
+        assert rr.status_code == 200 and rr.get_json()["status"] == "ok"
+        mock_reveal.assert_called_once_with(str(report_file))

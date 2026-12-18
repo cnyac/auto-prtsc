@@ -29,7 +29,7 @@ def _mode_badge_html(mode_label):
 # 频率 badge 独立于 mode badge：mode badge 的配色是按整串精确查表的，
 # 把频率拼进 mode_label 会让所有 badge 掉进灰色兜底。
 _FREQ_BADGE_TEXT = {"RAW2D": "原表K线→日K", "D": "日线", "W": "周线", "W2D": "周K→日K", "3D2D": "3日K→日K",
-                    "M": "月线", "M2D": "月K→日K", "Q2D": "季K→日K",
+                    "3W2D": "3周K→日K", "M": "月线", "M2D": "月K→日K", "Q2D": "季K→日K",
                     "3M2D": "3月K→日K", "3Q2D": "3季K→日K"}
 
 def _freq_badge_html(frequency):
@@ -45,8 +45,8 @@ def _freq_badge_html(frequency):
 # 旧 W/M 调用方与新 W2D/M2D 共用后缀，保持旧报告管理器的命名兼容。
 # 旧值移除条件：升级前的报告调用方全部迁移；匹配入口仅接受归一后的 *2D。
 # 3D2D（3日K→日K）同理只标"3日线"。
-_FREQ_FILENAME_SUFFIX = {"RAW2D": "原表", "W": "周线", "W2D": "周线", "3D2D": "3日线", "M": "月线", "M2D": "月线",
-                         "Q2D": "季线", "3M2D": "3月线", "3Q2D": "3季线"}
+_FREQ_FILENAME_SUFFIX = {"RAW2D": "原表", "W": "周线", "W2D": "周线", "3D2D": "3日线", "3W2D": "3周线",
+                         "M": "月线", "M2D": "月线", "Q2D": "季线", "3M2D": "3月线", "3Q2D": "3季线"}
 
 
 def build_report_filename(today_str, target_code, target_name, frequency=None):

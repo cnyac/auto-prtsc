@@ -306,7 +306,7 @@ def normalize_match_frequency(frequency):
     保留旧值别名供升级前的网页和 CLI 使用，移除条件是这些消费者全部升级。
     """
     frequency = {"W": "W2D", "M": "M2D", "Q": "Q2D"}.get(frequency, frequency)
-    return frequency if frequency in ("D", "W2D", "3D2D", "M2D", "Q2D", "3M2D", "3Q2D") else "D"
+    return frequency if frequency in ("D", "W2D", "3D2D", "3W2D", "M2D", "Q2D", "3M2D", "3Q2D") else "D"
 
 
 def resample_ohlcv_weekly(target_close, target_dates, target_ohlcv):
@@ -398,11 +398,11 @@ def resample_ohlcv_ndays(target_close, target_dates, target_ohlcv, n=3):
 
 
 def resample_ohlcv_nperiods(target_close, target_dates, target_ohlcv, period="M", n=3):
-    """先生成月/季K，再按三日K相同规则逐年每 n 根一组；sizes 以基础月/季K计。
+    """先生成周/月/季K，再按三日K相同规则逐年每 n 根一组；sizes 以基础周/月/季K计。
 
-    从标的每年首根有效基础K起算，缺月/季不补空K，跨年不拼组，年末余数单独成根。
+    从标的每年首根有效基础K起算，缺周/月/季不补空K，跨年不拼组，年末余数单独成根。
     """
-    if period not in ("M", "Q-DEC"):
+    if period not in ("W-FRI", "M", "Q-DEC"):
         raise ValueError(f"不支持的基础周期：{period}")
     if n < 2 or not target_dates:
         raise ValueError("聚合根数必须至少为 2，且目标数据不能为空")
@@ -411,7 +411,7 @@ def resample_ohlcv_nperiods(target_close, target_dates, target_ohlcv, period="M"
 
 
 def _resample_ohlcv_nbars(target_close, target_dates, target_ohlcv, n):
-    """日/月/季共用的逐年计数聚合，保持三日K的锚点、余数、OHLCV 和均线口径。"""
+    """日/周/月/季共用的逐年计数聚合，保持三日K的锚点、余数、OHLCV 和均线口径。"""
     # 按年切段 + 段内每 n 个一组；年一换就强制起新组
     groups, cur_year = [], None
     for i, d in enumerate(target_dates):
@@ -511,15 +511,16 @@ def trim_partial_last_bar(target_close, target_dates, target_ohlcv, frequency, m
                           include_partial, nday_sizes=None):
     """聚合K末根未走完时的统一处理（/api/run 与日内匹配共用）。
 
-    周/月/季按交易所日历判断本期是否收盘；三月/三季还检查末组基础K数量；3日K看末组天数
+    周/月/季按交易所日历判断本期是否收盘；三周/三月/三季还检查末组基础K数量；3日K看末组天数
     （需传 resample_ohlcv_ndays 返回的 sizes）。include_partial=False 剔除残根，
     True 保留并提示。返回 (close, dates, ohlcv, note)，末根完整或日线时 note=None。
     """
     frequency = normalize_match_frequency(frequency)
-    if frequency in ("3M2D", "3Q2D"):
+    nperiods = {"3W2D": ("W-FRI", "周"), "3M2D": ("M", "月"), "3Q2D": ("Q-DEC", "季")}
+    if frequency in nperiods:
         if not target_dates:
             return target_close, target_dates, target_ohlcv, None
-        period, unit = ("M", "月") if frequency == "3M2D" else ("Q-DEC", "季")
+        period, unit = nperiods[frequency]
         _, _, _, base_incomplete = drop_incomplete_last_week(
             target_close, target_dates, target_ohlcv, market, period_freq=period)
         size = nday_sizes[-1] if nday_sizes else 3

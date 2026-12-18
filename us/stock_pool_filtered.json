@@ -4575,6 +4575,11 @@
       "code": "VMRK",
       "name": "Vivmark Residential(原EQR)",
       "market": "US"
+    },
+    {
+      "code": "UCO",
+      "name": "WTI原油指数两倍做多",
+      "market": "US"
     }
   ]
 }

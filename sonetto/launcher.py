@@ -552,6 +552,71 @@ def api_proxy(market, subpath):
     qs = request.query_string
     return _proxy_request(market, subpath, request.method, data, query_string=qs)
 
+def _copy_file_to_clipboard(file_path):
+    """将本地文件以文件对象（CF_HDROP）写入系统剪贴板，可直接 Ctrl+V 发送或粘贴。"""
+    abs_path = os.path.normpath(os.path.abspath(file_path))
+    if sys.platform != "win32":
+        raise RuntimeError("当前系统暂不支持复制文件到剪贴板")
+    import ctypes
+    import struct
+    kernel32 = ctypes.windll.kernel32
+    user32 = ctypes.windll.user32
+    kernel32.GlobalAlloc.argtypes = [ctypes.c_uint, ctypes.c_size_t]
+    kernel32.GlobalAlloc.restype = ctypes.c_void_p
+    kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+    kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+    kernel32.GlobalUnlock.restype = ctypes.c_int
+    kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
+    kernel32.GlobalFree.restype = ctypes.c_void_p
+    user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+    user32.OpenClipboard.restype = ctypes.c_int
+    user32.EmptyClipboard.argtypes = []
+    user32.EmptyClipboard.restype = ctypes.c_int
+    user32.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
+    user32.SetClipboardData.restype = ctypes.c_void_p
+    user32.CloseClipboard.argtypes = []
+    user32.CloseClipboard.restype = ctypes.c_int
+
+    # DROPFILES 头 (20 字节, fWide=1) + UTF-16LE 路径 + 双空字符结尾
+    payload = struct.pack("<IiiII", 20, 0, 0, 0, 1) + abs_path.encode("utf-16-le") + b"\x00\x00\x00\x00"
+    GMEM_MOVEABLE = 0x0002
+    GMEM_ZEROINIT = 0x0040
+    CF_HDROP = 15
+    hglobal = kernel32.GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, len(payload))
+    if not hglobal:
+        raise RuntimeError("内存分配失败")
+    ptr = kernel32.GlobalLock(hglobal)
+    if not ptr:
+        kernel32.GlobalFree(hglobal)
+        raise RuntimeError("内存锁定失败")
+    try:
+        ctypes.memmove(ptr, payload, len(payload))
+    finally:
+        kernel32.GlobalUnlock(hglobal)
+    if not user32.OpenClipboard(None):
+        kernel32.GlobalFree(hglobal)
+        raise RuntimeError("无法打开系统剪贴板，请稍后重试")
+    try:
+        user32.EmptyClipboard()
+        if not user32.SetClipboardData(CF_HDROP, hglobal):
+            kernel32.GlobalFree(hglobal)
+            raise RuntimeError("写入剪贴板失败")
+    finally:
+        user32.CloseClipboard()
+
+
+def _reveal_file_in_folder(file_path):
+    """在系统文件管理器中打开报告所在目录并选中该文件。"""
+    abs_path = os.path.normpath(os.path.abspath(file_path))
+    if sys.platform == "win32":
+        subprocess.Popen(["explorer", f"/select,{abs_path}"])
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", "-R", abs_path])
+    else:
+        subprocess.Popen(["xdg-open", os.path.dirname(abs_path)])
+
+
 @app.route("/api/proxy/report/<market>/<filename>")
 def proxy_report(market, filename):
     info = APPS.get(market)
@@ -562,6 +627,42 @@ def proxy_report(market, filename):
         return "Not found", 404
     with open(fp, "rb") as f:
         return Response(f.read(), content_type="text/html")
+
+
+@app.route("/api/report/copy", methods=["POST"])
+def api_report_copy():
+    """将指定报告文件复制到系统剪贴板（可直接 Ctrl+V 发送文件）。"""
+    data = request.get_json(silent=True) or {}
+    market = str(data.get("market", "")).strip().upper()
+    filename = str(data.get("filename", "")).strip()
+    if market not in APPS:
+        return jsonify({"status": "error", "message": "未知市场"}), 400
+    fp = _cfg.find_report_path(market, filename)
+    if fp is None:
+        return jsonify({"status": "error", "message": "报告文件不存在"}), 404
+    try:
+        _copy_file_to_clipboard(fp)
+        return jsonify({"status": "ok", "message": "已复制报告文件，可直接 Ctrl+V 粘贴发送", "path": fp})
+    except Exception as e:
+        return jsonify({"status": "error", "message": f"复制失败：{str(e)}"}), 500
+
+
+@app.route("/api/report/reveal", methods=["POST"])
+def api_report_reveal():
+    """在系统文件夹中打开并高亮选中指定报告文件。"""
+    data = request.get_json(silent=True) or {}
+    market = str(data.get("market", "")).strip().upper()
+    filename = str(data.get("filename", "")).strip()
+    if market not in APPS:
+        return jsonify({"status": "error", "message": "未知市场"}), 400
+    fp = _cfg.find_report_path(market, filename)
+    if fp is None:
+        return jsonify({"status": "error", "message": "报告文件不存在"}), 404
+    try:
+        _reveal_file_in_folder(fp)
+        return jsonify({"status": "ok", "message": "已在文件夹中定位报告", "path": fp})
+    except Exception as e:
+        return jsonify({"status": "error", "message": f"打开文件夹失败：{str(e)}"}), 500
 
 @app.route("/api/data/status")
 def api_data_status():
@@ -943,6 +1044,7 @@ def api_semi_daily_run():
                 report_name = os.path.basename(result["report_path"])
                 segment = "us" if market == "US" else "a"
                 response["report_url"] = f"/reports/{segment}/{report_name}"
+                response["report_name"] = report_name
             return jsonify(response)
         else:
             return jsonify({"error": result.get("message", "匹配失败")}), 500

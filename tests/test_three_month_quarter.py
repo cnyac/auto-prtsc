@@ -1,4 +1,4 @@
-"""三月/三季沿用三日的按年、按标的首根计数口径，且检查末个基础K是否收盘。"""
+"""三周/三月/三季沿用三日的按年、按标的首根计数口径，且检查末个基础K是否收盘。"""
 from unittest.mock import patch
 
 import numpy as np
@@ -18,6 +18,11 @@ def series(dates):
 
 
 @pytest.mark.parametrize("period,dates,labels,sizes", [
+    ("W-FRI", ["2023-12-15", "2023-12-22", "2023-12-29", "2024-01-05", "2024-01-12", "2024-01-19", "2024-01-26"],
+     ["2023-12-29", "2024-01-19", "2024-01-26"], [3, 3, 1]),
+    # 年中起算与缺周：只数标的实际存在的周K，不补空周。
+    ("W-FRI", ["2024-05-10", "2024-05-24", "2024-05-31", "2024-06-07"],
+     ["2024-05-31", "2024-06-07"], [3, 1]),
     ("M", ["2023-11-30", "2023-12-29", "2024-01-31", "2024-02-29", "2024-03-28", "2024-04-30"],
      ["2023-12-29", "2024-03-28", "2024-04-30"], [2, 3, 1]),
     ("Q-DEC", ["2023-03-31", "2023-06-30", "2023-09-29", "2023-12-29", "2024-03-28", "2024-06-28"],
@@ -49,7 +54,7 @@ def test_daily_to_three_month_has_real_ohlcv_and_recomputed_ma():
     assert o[d[4]]["ma5"] == np.mean(c[:5])
 
 
-@pytest.mark.parametrize("frequency,unit", [("3M2D", "月"), ("3Q2D", "季")])
+@pytest.mark.parametrize("frequency,unit", [("3W2D", "周"), ("3M2D", "月"), ("3Q2D", "季")])
 @pytest.mark.parametrize("size,base_incomplete", [(1, False), (2, False), (3, True), (2, True), (3, False)])
 def test_last_bar_size_and_base_period_close(frequency, unit, size, base_incomplete):
     target = series(["2020-09-30", "2020-12-31", "2021-09-30"])
@@ -68,12 +73,12 @@ def test_last_bar_size_and_base_period_close(frequency, unit, size, base_incompl
 
 
 def test_empty_or_single_group_does_not_crash_or_erase_data():
-    for freq in ("3M2D", "3Q2D"):
+    for freq in ("3W2D", "3M2D", "3Q2D"):
         target = series([])
         assert trim_partial_last_bar(*target, freq, "A", False, [])[1] == []
         target = series(["2020-12-31"])
         assert trim_partial_last_bar(*target, freq, "A", False, [1])[1] == target[1]
-    for kwargs in ({"n": 1}, {"period": "W-FRI"}):
+    for kwargs in ({"n": 1}, {"period": "Y"}):
         with pytest.raises(ValueError):
             resample_ohlcv_nperiods(*series(["2020-12-31"]), **kwargs)
     with pytest.raises(ValueError):
@@ -81,16 +86,17 @@ def test_empty_or_single_group_does_not_crash_or_erase_data():
 
 
 @pytest.mark.parametrize("market", ["A", "US"])
-@pytest.mark.parametrize("frequency,period", [("3M2D", "M"), ("3Q2D", "Q-DEC")])
+@pytest.mark.parametrize("frequency,period", [("3W2D", "W-FRI"), ("3M2D", "M"), ("3Q2D", "Q-DEC")])
 def test_xls_daily_base_and_native_groups_give_same_result(market, frequency, period):
     import exchange_calendars as ec
     dates = ec.get_calendar("XSHG" if market == "A" else "XNYS").sessions_in_range(
         "2020-05-06", "2025-12-31").strftime("%Y-%m-%d").tolist()
     daily = series(dates)
-    from sonetto.engine import resample_ohlcv_monthly, resample_ohlcv_quarterly
-    base = (resample_ohlcv_monthly if period == "M" else resample_ohlcv_quarterly)(*daily)
+    from sonetto.engine import resample_ohlcv_weekly, resample_ohlcv_monthly, resample_ohlcv_quarterly
+    base_fn = {"W-FRI": resample_ohlcv_weekly, "M": resample_ohlcv_monthly, "Q-DEC": resample_ohlcv_quarterly}[period]
+    base = base_fn(*daily)
     native = resample_ohlcv_nperiods(*daily, period=period)[:3]
-    assert sdm.detect_xls_frequency(native[1], market) == ("3M" if period == "M" else "3Q")
+    assert sdm.detect_xls_frequency(native[1], market) == {"W-FRI": "3W", "M": "3M", "Q-DEC": "3Q"}[period]
     for target in (daily, base, native):
         with patch.object(sdm, "parse_tonghuashun_xls", return_value=target), \
              patch.object(sdm, "_cached_detail", return_value={}), \
@@ -105,7 +111,7 @@ def test_xls_daily_base_and_native_groups_give_same_result(market, frequency, pe
         assert search.call_args.kwargs["bar_period"] is None
 
 
-@pytest.mark.parametrize("frequency,unit", [("3M2D", "月"), ("3Q2D", "季")])
+@pytest.mark.parametrize("frequency,unit", [("3W2D", "周"), ("3M2D", "月"), ("3Q2D", "季")])
 def test_report_frequencies_have_distinct_names(frequency, unit):
     assert build_report_filename("20261021", "A", "股票", frequency) == f"20261021_A_股票_3{unit}线.html"
     assert f"3{unit}K→日K" in _freq_badge_html(frequency)
