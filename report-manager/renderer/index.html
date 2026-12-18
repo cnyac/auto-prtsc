@@ -372,6 +372,51 @@ button{cursor:pointer;border:none;outline:none;background:none;color:inherit;fon
 }
 .v-overwrite:hover{background:#2d4a7e;border-color:#3b82f6;}
 .v-overwrite:disabled,.v-save-as:disabled{opacity:.35;cursor:not-allowed;}
+.v-fb-btn{
+  padding:6px 11px;background:#141414;border:1px solid #333;border-radius:5px;
+  color:#cbd5e1;font-size:12px;transition:all .15s;white-space:nowrap;
+}
+.v-fb-btn:hover{border-color:#38bdf8;color:#7dd3fc;}
+.v-fb-btn.active{background:#261a06;border-color:#f59e0b;color:#fbbf24;}
+.v-fb-bar{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  margin-bottom:6px;flex-shrink:0;
+}
+.v-fb-pill{
+  padding:2px 9px;border-radius:12px;font-size:11px;font-weight:600;
+  border:1px solid #2e2e2e;background:#141414;color:#94a3b8;
+  cursor:pointer;transition:all .15s;
+}
+.v-fb-pill:hover{border-color:#64748b;color:#e2e8f0;}
+.v-fb-pill.active[data-rating="very_similar"]{border-color:#f59e0b;background:rgba(245,158,11,.18);color:#fbbf24;}
+.v-fb-pill.active[data-rating="similar"]{border-color:#38bdf8;background:rgba(56,189,248,.16);color:#7dd3fc;}
+.v-fb-pill.active[data-rating="average"]{border-color:#94a3b8;background:rgba(148,163,184,.18);color:#e2e8f0;}
+.v-fb-note{
+  flex:1;min-width:130px;padding:3px 8px;border-radius:4px;
+  border:1px solid #262626;background:#080808;color:#e2e8f0;font-size:11px;outline:none;
+}
+.v-fb-note:focus{border-color:#3b82f6;}
+.mt-actions{
+  display:inline-flex;align-items:center;gap:3px;flex-shrink:0;
+}
+.mt-icon-btn{
+  width:22px;height:22px;border-radius:4px;border:1px solid transparent;
+  background:transparent;display:inline-flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:all .15s;flex-shrink:0;
+}
+.mt-icon-btn.collapse{color:#38bdf8;}
+.mt-icon-btn.collapse:hover{background:rgba(56,189,248,.15);border-color:rgba(56,189,248,.4);}
+.mt-icon-btn.del{color:#f87171;}
+.mt-icon-btn.del:hover{background:rgba(248,113,113,.15);border-color:rgba(248,113,113,.4);}
+.match-tag .mt-actions{opacity:.25;transition:opacity .15s;}
+.match-tag:hover .mt-actions,.match-tag.active .mt-actions{opacity:1;}
+.mt-rating-chip{
+  display:inline-block;margin-left:5px;padding:1px 6px;border-radius:10px;
+  font-size:10px;font-weight:600;vertical-align:middle;
+}
+.mt-rating-chip.very_similar{background:rgba(245,158,11,.2);color:#fbbf24;border:1px solid rgba(245,158,11,.45);}
+.mt-rating-chip.similar{background:rgba(56,189,248,.18);color:#7dd3fc;border:1px solid rgba(56,189,248,.45);}
+.mt-rating-chip.average{background:rgba(148,163,184,.18);color:#cbd5e1;border:1px solid rgba(148,163,184,.4);}
 
 /* ─── mark_cc 标注报告查看器（iframe srcdoc 直显原页） ────────────────────── */
 #view-mark-viewer{flex:1;display:flex;flex-direction:column;overflow:hidden;}
@@ -694,10 +739,13 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
         <span class="btn-icon">📥</span><span class="btn-text">导入报告包</span>
       </button>
     </div>
-    <!-- 打开报告库文件夹（任何视图下都可见） -->
+    <!-- 打开报告库文件夹 + 全局批量导出反馈（任何视图下都可见） -->
     <div style="display:flex;border-top:1px solid #1e1e1e;flex-shrink:0;">
-      <button class="sb-add-btn" onclick="api.fs.openReportsDir()" style="flex:1;" title="在 Explorer 中打开报告库文件夹（%APPDATA%\Sonetto\reports）">
-        <span class="btn-icon">📁</span><span class="btn-text">打开报告库文件夹</span>
+      <button class="sb-add-btn" onclick="openBatchFeedbackDialog()" style="flex:1;color:#7dd3fc;" title="按日期或范围一键汇总导出多份报告的删留与打标反馈为单个 JSON">
+        <span class="btn-icon">📋</span><span class="btn-text">批量导出反馈</span>
+      </button>
+      <button class="sb-add-btn" onclick="api.fs.openReportsDir()" style="flex:1;border-left:1px solid #1e1e1e;" title="在 Explorer 中打开报告库文件夹（%APPDATA%\Sonetto\reports）">
+        <span class="btn-icon">📁</span><span class="btn-text">报告库目录</span>
       </button>
     </div>
   </div>
@@ -735,6 +783,8 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
         <button class="v-undo-btn" id="v-undo-btn" onclick="undoViewerEdit()" disabled>↩ 撤回</button>
         <button class="v-undo-all" id="v-undo-all-btn" onclick="undoAllInheritedEdits()" title="一次性撤销所有未保存的删除，恢复到原始报告">⟲ 全部撤回到原始</button>
         <button class="v-reset-order" id="v-reset-order-btn" onclick="resetMatchOrder()" title="清除自定义排序，按相似度恢复" style="display:none;">🔀 重置排序</button>
+        <button class="v-fb-btn" id="v-hide-future-btn" onclick="toggleViewerHideFuture()" title="筛选像不像时遮挡匹配结束后的未来K线，防止事后涨跌干扰">🙈 隐藏后续</button>
+        <button class="v-fb-btn" id="v-export-fb-btn" onclick="exportViewerFeedbackJson()" title="导出带删留记录、标签、备注与精简K线的纯JSON给ASTRA">📋 导出反馈</button>
         <button class="v-save-as" id="v-save-as-btn" onclick="saveReportAs()" title="导出当前编辑后的版本到新文件，原文件和管理工具不变">📤 导出 HTML</button>
         <button class="v-overwrite" id="v-overwrite-btn" onclick="overwriteReport()">⬆ 覆盖保存</button>
         <!-- 修复 4：K 线缩放按钮 -->
@@ -768,6 +818,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
           </div>
           <div class="v-card" id="v-match-card">
             <div class="v-card-header" id="v-match-header"></div>
+            <div class="v-fb-bar" id="v-match-fb"></div>
             <div class="v-chart-wrap"><div class="v-chart" id="vc-match"></div></div>
           </div>
         </div>
@@ -814,7 +865,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
       <!-- 修复 4：分类区与匹配列表之间的垂直拖拽分割线 -->
       <div class="v-resize-handle v-resize-h" onmousedown="startResizeDrag(event,'class-tags')" title="拖动调整分类区高度"></div>
       <div class="tags-panel">
-        <div class="tags-label">匹配结果列表（点击切换 · ✕ 删除 · 拖动到分类框归类 / 拖到其他匹配项排序）</div>
+        <div class="tags-label">匹配结果列表（点击切换 · 小图标区分「走势塌缩」与「不像删除」 · 拖动到分类框归类 / 拖到其他匹配项排序）</div>
         <div class="tags-grid" id="v-tags-grid"></div>
       </div>
     </div>
@@ -884,6 +935,34 @@ dialog::backdrop{background:rgba(0,0,0,.7);}
   <div class="dlg-footer">
     <button class="btn-secondary" onclick="resolveConfirm(false)">取消</button>
     <button class="btn-danger" id="dlg-confirm-ok" onclick="resolveConfirm(true)">确认</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-batch-feedback">
+  <div class="dlg-header">
+    <span>📋 批量导出反馈（合并为单份 JSON）</span>
+    <button class="dlg-close" onclick="document.getElementById('dlg-batch-feedback').close()">✕</button>
+  </div>
+  <div class="dlg-body" style="min-width:460px;">
+    <div style="display:flex;flex-direction:column;gap:10px;font-size:13px;color:#cbd5e1;">
+      <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
+        <label style="cursor:pointer;"><input type="radio" name="bf-scope" value="today" checked onchange="refreshBatchFeedbackPreview()"> 今天</label>
+        <label style="cursor:pointer;"><input type="radio" name="bf-scope" value="date" onchange="refreshBatchFeedbackPreview()"> 指定日期</label>
+        <input type="date" id="bf-date-input" onchange="document.querySelector('input[name=bf-scope][value=date]').checked=true;refreshBatchFeedbackPreview()"
+          style="background:#111;border:1px solid #333;color:#e2e8f0;border-radius:4px;padding:2px 6px;font-size:12px;">
+        <label style="cursor:pointer;"><input type="radio" name="bf-scope" value="7d" onchange="refreshBatchFeedbackPreview()"> 最近 7 天</label>
+        <label style="cursor:pointer;"><input type="radio" name="bf-scope" value="all" onchange="refreshBatchFeedbackPreview()"> 全部</label>
+      </div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#94a3b8;padding-top:4px;border-top:1px solid #1e1e1e;">
+        <label style="cursor:pointer;"><input type="checkbox" id="bf-only-changed" checked onchange="refreshBatchFeedbackPreview()"> 仅导出有删留/打标/备注的报告</label>
+        <label style="cursor:pointer;"><input type="checkbox" id="bf-with-ohlcv" checked> 附带匹配区间精简 K 线（可直接喂 ASTRA）</label>
+      </div>
+      <div id="bf-preview" style="background:#0a0a0a;border:1px solid #222;border-radius:6px;padding:10px;max-height:180px;overflow-y:auto;font-size:12px;color:#94a3b8;line-height:1.6;"></div>
+    </div>
+  </div>
+  <div class="dlg-footer">
+    <button class="btn-secondary" onclick="document.getElementById('dlg-batch-feedback').close()">取消</button>
+    <button class="btn-primary" id="bf-export-ok" onclick="runBatchFeedbackExport()">📋 导出合并 JSON</button>
   </div>
 </dialog>
 
@@ -1012,7 +1091,14 @@ const S = {
     htmlContent: null,    // 原始HTML全文
     currentMatch: 0,
     deleted: new Set(),   // 当前已删除的匹配索引集合
-    undoStack: [],        // 每步快照：Set的数组快照（[...set]）
+    deleteReasons: {},    // rawIdx -> 'not_similar'|'collapsed'
+    deletedAt: {},        // rawIdx -> ISO string
+    ratings: {},          // rawIdx -> 'very_similar'|'similar'|'average'
+    notes: {},            // rawIdx -> string
+    hideFuture: false,    // 盲测遮挡后续 K 线开关
+    blindModeUsed: false, // 本次是否启用过盲测遮挡
+    feedbackDirty: false, // 标签/备注是否有未落盘到 HTML 的变更
+    undoStack: [],        // 每步快照：{ deleted, deleteReasons, deletedAt }
     hasInheritedDraft: false, // 打开时即带未保存草稿 → 显示「全部撤回到原始」按钮
     currentCatId: null,   // 打开时所处栏目（用于备注绑定，多栏目模型）
     charts: {},           // echarts实例
@@ -1154,9 +1240,72 @@ function rebuildHtml(originalHtml, newData) {
   );
 }
 
-function buildModifiedData(originalData, deletedSet) {
+const RATING_LABELS = { very_similar: '非常像', similar: '比较像', average: '一般' };
+const ICON_COLLAPSE = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 9,5 14,12"/><polyline points="10,12 14,12 14,8"/></svg>';
+const ICON_DELETE = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>';
+
+function matchFeedbackKey(m) {
+  return `${m.code || ''}|${m.highlight_start || ''}|${m.highlight_end || ''}|${m.length || ''}`;
+}
+
+function buildFeedbackRecord(originalData, deletedSet, ctx) {
+  ctx = ctx || {};
+  const prevItems = (originalData.feedback && originalData.feedback.items)
+    ? JSON.parse(JSON.stringify(originalData.feedback.items))
+    : {};
+  const deleteReasons = ctx.deleteReasons || {};
+  const deletedAt = ctx.deletedAt || {};
+  const ratings = ctx.ratings || {};
+  const notes = ctx.notes || {};
+  const classifications = ctx.classifications || {};
+  const baseMeta = Object.assign({
+    target_code: (originalData.target && originalData.target.code) || ctx.code || '',
+    target_name: ctx.name || '',
+    generated_at: ctx.date || '',
+  }, originalData.meta || {});
+
+  (originalData.matches || []).forEach((m, idx) => {
+    const key = matchFeedbackKey(m);
+    const existing = prevItems[key] || {};
+    const isDel = deletedSet.has(idx);
+    const delReason = isDel ? (deleteReasons[idx] || deleteReasons[String(idx)] || 'not_similar') : null;
+    const delAt = isDel ? (deletedAt[idx] || deletedAt[String(idx)] || new Date().toISOString()) : null;
+    const ratingVal = ratings[idx] !== undefined ? ratings[idx] : (ratings[String(idx)] !== undefined ? ratings[String(idx)] : (existing.rating || null));
+    const noteVal = notes[idx] !== undefined ? notes[idx] : (notes[String(idx)] !== undefined ? notes[String(idx)] : (existing.note || ''));
+    const expVal = classifications[idx] !== undefined ? classifications[idx] : (classifications[String(idx)] !== undefined ? classifications[String(idx)] : (existing.expectation || null));
+
+    prevItems[key] = Object.assign({}, existing, {
+      code: m.code || '',
+      name: m.name || '',
+      length: m.length,
+      similarity: m.similarity,
+      date_range: m.date_range || '',
+      start_date: m.start_date || '',
+      highlight_start: m.highlight_start || '',
+      highlight_end: m.highlight_end || '',
+      original_rank: existing.original_rank || (idx + 1),
+      status: isDel ? 'deleted' : 'kept',
+      delete_reason: delReason,
+      deleted_at: delAt,
+      rating: ratingVal || null,
+      note: noteVal || '',
+      expectation: expVal || null,
+    });
+  });
+
+  return {
+    schema_version: 1,
+    updated_at: new Date().toISOString(),
+    blind_mode_used: !!(ctx.blindModeUsed || (originalData.feedback && originalData.feedback.blind_mode_used)),
+    meta: baseMeta,
+    items: prevItems,
+  };
+}
+
+function buildModifiedData(originalData, deletedSet, feedbackCtx) {
   const kept = originalData.matches.filter((_, idx) => !deletedSet.has(idx));
-  return { ...originalData, matches: kept };
+  const feedback = buildFeedbackRecord(originalData, deletedSet, feedbackCtx);
+  return { ...originalData, matches: kept, feedback };
 }
 
 function buildIndexRemap(originalLen, deletedSet) {
@@ -3053,6 +3202,24 @@ async function openReport(reportId, catId) {
   v.currentMatch = 0;
   const draftDeleted = r.edits.deletedMatchIndices || [];
   v.deleted = new Set(draftDeleted);
+  v.deleteReasons = Object.assign({}, r.edits.deleteReasons || {});
+  v.deletedAt = Object.assign({}, r.edits.deletedAt || {});
+  v.ratings = Object.assign({}, r.edits.matchRatings || {});
+  v.notes = Object.assign({}, r.edits.matchNotes || {});
+  v.hideFuture = false;
+  v.blindModeUsed = !!(r.edits.blindModeUsed || (data.feedback && data.feedback.blind_mode_used));
+  v.feedbackDirty = false;
+  // 若离线 HTML 已带 DATA.feedback，补齐尚未在 catalog 覆盖的标签/备注
+  if (data.feedback && data.feedback.items && Array.isArray(data.matches)) {
+    data.matches.forEach((m, idx) => {
+      const rec = data.feedback.items[matchFeedbackKey(m)];
+      if (!rec) return;
+      if (!v.ratings[idx] && rec.rating && RATING_LABELS[rec.rating]) v.ratings[idx] = rec.rating;
+      if (!v.notes[idx] && rec.note) v.notes[idx] = rec.note;
+    });
+  }
+  const hideBtn = document.getElementById('v-hide-future-btn');
+  if (hideBtn) { hideBtn.classList.remove('active'); hideBtn.textContent = '🙈 隐藏后续'; }
   v.undoStack = [];
   v.hasInheritedDraft = draftDeleted.length > 0;   // 进入时即有未保存草稿，启用「全部撤回」按钮
   v.matchClassFilter = null;
@@ -3083,6 +3250,11 @@ function persistViewerEdits() {
   if (!r) return;
   if (!r.edits) r.edits = { deletedMatchIndices: [] };
   r.edits.deletedMatchIndices = [...v.deleted];
+  r.edits.deleteReasons = Object.assign({}, v.deleteReasons);
+  r.edits.deletedAt = Object.assign({}, v.deletedAt);
+  r.edits.matchRatings = Object.assign({}, v.ratings);
+  r.edits.matchNotes = Object.assign({}, v.notes);
+  r.edits.blindModeUsed = !!v.blindModeUsed;
   r.syncStatus = computeSyncStatus(r);
   saveCatalog();   // 不 await，后台写盘
 }
@@ -3317,11 +3489,298 @@ function switchViewerMatch(rawIndex) {
     </div>
     <div class="v-card-score">${(match.similarity||0).toFixed(2)}%</div>`;
 
+  renderViewerFeedbackBar(rawIndex);
   renderChart('vc-match', match, true);
   // 更新标签激活状态
   document.querySelectorAll('.match-tag').forEach(el => {
     el.classList.toggle('active', parseInt(el.dataset.idx) === rawIndex);
   });
+}
+
+function renderViewerFeedbackBar(rawIndex) {
+  const v = S.viewer;
+  const bar = document.getElementById('v-match-fb');
+  if (!bar) return;
+  if (!v.data || !v.data.matches || !v.data.matches[rawIndex] || v.deleted.has(rawIndex)) {
+    bar.innerHTML = '';
+    return;
+  }
+  const curRating = v.ratings[rawIndex] || '';
+  const curNote = (v.notes[rawIndex] || '').replace(/"/g, '&quot;');
+  const pills = ['very_similar', 'similar', 'average'].map(rk =>
+    `<button class="v-fb-pill ${curRating === rk ? 'active' : ''}" data-rating="${rk}" onclick="toggleViewerRating(${rawIndex},'${rk}')">${RATING_LABELS[rk]}</button>`
+  ).join('');
+  bar.innerHTML = `
+    ${pills}
+    <input class="v-fb-note" type="text" placeholder="可选备注（如：最后5根博弈很像 / 均线破位）"
+      value="${curNote}" oninput="setViewerMatchNote(${rawIndex}, this.value)">
+    <div class="mt-actions">
+      <button class="mt-icon-btn collapse" onclick="deleteMatch(${rawIndex},event,'collapsed')" title="走势塌缩（移除，不计入不像负样本）">${ICON_COLLAPSE}</button>
+      <button class="mt-icon-btn del" onclick="deleteMatch(${rawIndex},event,'not_similar')" title="不像（删除并记为算法负样本）">${ICON_DELETE}</button>
+    </div>`;
+}
+
+function toggleViewerRating(rawIndex, rating) {
+  const v = S.viewer;
+  if (v.ratings[rawIndex] === rating) delete v.ratings[rawIndex];
+  else v.ratings[rawIndex] = rating;
+  v.feedbackDirty = true;
+  persistViewerEdits();
+  renderViewerFeedbackBar(rawIndex);
+  renderTags();
+  updateSaveBtn();
+}
+
+function setViewerMatchNote(rawIndex, val) {
+  const v = S.viewer;
+  const text = (val || '').trim();
+  if (text) v.notes[rawIndex] = text;
+  else delete v.notes[rawIndex];
+  v.feedbackDirty = true;
+  persistViewerEdits();
+  updateSaveBtn();
+}
+
+function toggleViewerHideFuture() {
+  const v = S.viewer;
+  v.hideFuture = !v.hideFuture;
+  if (v.hideFuture) v.blindModeUsed = true;
+  const btn = document.getElementById('v-hide-future-btn');
+  if (btn) {
+    btn.classList.toggle('active', v.hideFuture);
+    btn.textContent = v.hideFuture ? '👁 显示后续' : '🙈 隐藏后续';
+  }
+  persistViewerEdits();
+  if (v.data && v.data.matches && v.data.matches[v.currentMatch] && !v.deleted.has(v.currentMatch)) {
+    renderChart('vc-match', v.data.matches[v.currentMatch], true);
+  }
+}
+
+function sliceOhlcvForFeedback(ohlcv, hlStart, hlEnd) {
+  if (!ohlcv) return {};
+  const keys = Object.keys(ohlcv).sort();
+  const sIdx = keys.indexOf(hlStart);
+  const eIdx = keys.indexOf(hlEnd);
+  const from = sIdx >= 0 ? Math.max(0, sIdx - 60) : 0;
+  const to = eIdx >= 0 ? eIdx + 1 : keys.length;
+  const out = {};
+  for (let i = from; i < to; i++) out[keys[i]] = ohlcv[keys[i]];
+  return out;
+}
+
+async function exportViewerFeedbackJson() {
+  const v = S.viewer;
+  const r = S.catalog.reports[v.reportId];
+  if (!r || !v.data) return;
+  const fb = buildFeedbackRecord(v.data, v.deleted, {
+    deleteReasons: v.deleteReasons,
+    deletedAt: v.deletedAt,
+    ratings: v.ratings,
+    notes: v.notes,
+    classifications: (r.edits && r.edits.matchClassifications) || {},
+    blindModeUsed: v.blindModeUsed,
+    code: r.code, name: r.name, date: r.date,
+  });
+  const ohlcvByKey = {};
+  (v.data.matches || []).forEach(m => {
+    ohlcvByKey[matchFeedbackKey(m)] = sliceOhlcvForFeedback(m.ohlcv, m.highlight_start, m.highlight_end);
+  });
+  const payload = {
+    schema_version: 1,
+    exported_at: new Date().toISOString(),
+    source: 'sonetto_manager',
+    report_filename: r.filename,
+    meta: fb.meta,
+    blind_mode_used: fb.blind_mode_used,
+    target: {
+      code: (v.data.target && v.data.target.code) || r.code || '',
+      length: v.data.target ? v.data.target.length : null,
+      date_range: v.data.target ? v.data.target.date_range : '',
+      highlight_start: v.data.target ? v.data.target.highlight_start : '',
+      highlight_end: v.data.target ? v.data.target.highlight_end : '',
+      ohlcv: v.data.target ? sliceOhlcvForFeedback(v.data.target.ohlcv, v.data.target.highlight_start, v.data.target.highlight_end) : {},
+    },
+    candidates: Object.keys(fb.items).map(k => Object.assign({ key: k }, fb.items[k], {
+      ohlcv: ohlcvByKey[k] || null,
+    })).sort((a, b) => (a.original_rank || 999) - (b.original_rank || 999)),
+  };
+  const defaultName = r.filename.replace(/\.html$/i, '') + '_反馈.json';
+  const res = await api.dialog.saveFile(defaultName, JSON.stringify(payload, null, 2));
+  if (res.ok) toast(`已导出反馈：${res.filePath.split(/[/\\]/).pop()}`, 'ok');
+  else if (res.error) toast('导出失败：' + res.error, 'err');
+}
+
+function _todayLocalIso() {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+function _reportHasLocalEdits(r) {
+  const e = (r && r.edits) || {};
+  return (Array.isArray(e.deletedMatchIndices) && e.deletedMatchIndices.length > 0)
+    || (e.matchRatings && Object.keys(e.matchRatings).length > 0)
+    || (e.matchNotes && Object.keys(e.matchNotes).length > 0);
+}
+
+function _selectReportsForBatchFeedback() {
+  const scopeEl = document.querySelector('input[name="bf-scope"]:checked');
+  const scope = scopeEl ? scopeEl.value : 'today';
+  const today = _todayLocalIso();
+  const pickedDate = (document.getElementById('bf-date-input') || {}).value || today;
+  const all = Object.values((S.catalog && S.catalog.reports) || {}).filter(r => r && r.reportType !== 'mark_annotate');
+
+  let list = all;
+  if (scope === 'today') {
+    list = all.filter(r => String(r.date || '') === today);
+  } else if (scope === 'date') {
+    list = all.filter(r => String(r.date || '') === pickedDate);
+  } else if (scope === '7d') {
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 6);
+    const cutoffIso = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`;
+    list = all.filter(r => String(r.date || '') >= cutoffIso);
+  }
+  list.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(a.filename || '').localeCompare(String(b.filename || '')));
+  return { scope, dateTag: scope === 'date' ? pickedDate : (scope === 'today' ? today : scope), list };
+}
+
+function openBatchFeedbackDialog() {
+  const dateInput = document.getElementById('bf-date-input');
+  if (dateInput && !dateInput.value) dateInput.value = _todayLocalIso();
+  const todayRadio = document.querySelector('input[name="bf-scope"][value="today"]');
+  if (todayRadio) todayRadio.checked = true;
+  refreshBatchFeedbackPreview();
+  document.getElementById('dlg-batch-feedback').showModal();
+}
+
+function refreshBatchFeedbackPreview() {
+  const { list } = _selectReportsForBatchFeedback();
+  const onlyChanged = !!(document.getElementById('bf-only-changed') || {}).checked;
+  const box = document.getElementById('bf-preview');
+  const btn = document.getElementById('bf-export-ok');
+  if (!box) return;
+  if (!list.length) {
+    box.innerHTML = '<div style="color:#64748b;">该范围内暂无形态匹配报告</div>';
+    if (btn) btn.disabled = true;
+    return;
+  }
+  if (btn) btn.disabled = false;
+  const editedCnt = list.filter(_reportHasLocalEdits).length;
+  const header = `<div style="color:#e2e8f0;margin-bottom:6px;">范围内共 <b>${list.length}</b> 份报告（其中 <b>${editedCnt}</b> 份含未保存草稿；已覆盖保存带留痕的报告将在导出时自动纳入${onlyChanged ? '，无反馈记录的将跳过' : ''}）：</div>`;
+  const rows = list.slice(0, 30).map(r => {
+    const e = r.edits || {};
+    const dc = (e.deletedMatchIndices || []).length;
+    const rc = Object.keys(e.matchRatings || {}).length;
+    const tag = (dc || rc) ? `<span style="color:#7dd3fc;">[草稿: 删${dc} / 标${rc}]</span>` : '';
+    return `<div>· ${r.date || ''} ${r.filename || r.code || ''} ${tag}</div>`;
+  }).join('');
+  const more = list.length > 30 ? `<div style="color:#64748b;">… 其余 ${list.length - 30} 份</div>` : '';
+  box.innerHTML = header + rows + more;
+}
+
+async function runBatchFeedbackExport() {
+  const { scope, dateTag, list } = _selectReportsForBatchFeedback();
+  const onlyChanged = !!(document.getElementById('bf-only-changed') || {}).checked;
+  const withOhlcv = !!(document.getElementById('bf-with-ohlcv') || {}).checked;
+  const btn = document.getElementById('bf-export-ok');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ 汇总中...'; }
+
+  const exportedReports = [];
+  try {
+    for (const r of list) {
+      const rp = getReportPath(r);
+      if (!rp) continue;
+      const res = await api.fs.readFile(rp);
+      if (!res.ok) continue;
+      const data = extractDataFromHtml(res.content);
+      if (!data || data.report_type === 'mark_annotate') continue;
+
+      const isActiveViewer = S.viewer && S.viewer.reportId === r.id;
+      const edits = r.edits || {};
+      const delSet = isActiveViewer ? S.viewer.deleted : new Set(edits.deletedMatchIndices || []);
+      const fb = buildFeedbackRecord(data, delSet, {
+        deleteReasons: isActiveViewer ? S.viewer.deleteReasons : (edits.deleteReasons || {}),
+        deletedAt: isActiveViewer ? S.viewer.deletedAt : (edits.deletedAt || {}),
+        ratings: isActiveViewer ? S.viewer.ratings : (edits.matchRatings || {}),
+        notes: isActiveViewer ? S.viewer.notes : (edits.matchNotes || {}),
+        classifications: edits.matchClassifications || {},
+        blindModeUsed: isActiveViewer ? S.viewer.blindModeUsed : !!edits.blindModeUsed,
+        code: r.code, name: r.name, date: r.date,
+      });
+
+      const ohlcvByKey = {};
+      if (withOhlcv) {
+        (data.matches || []).forEach(m => {
+          ohlcvByKey[matchFeedbackKey(m)] = sliceOhlcvForFeedback(m.ohlcv, m.highlight_start, m.highlight_end);
+        });
+      }
+      const candidates = Object.keys(fb.items).map(k => {
+        const entry = Object.assign({ key: k }, fb.items[k]);
+        if (withOhlcv) entry.ohlcv = ohlcvByKey[k] || null;
+        return entry;
+      }).sort((a, b) => (a.original_rank || 999) - (b.original_rank || 999));
+
+      const keptCnt = candidates.filter(c => c.status === 'kept').length;
+      const notSimCnt = candidates.filter(c => c.status === 'deleted' && c.delete_reason !== 'collapsed').length;
+      const collapsedCnt = candidates.filter(c => c.status === 'deleted' && c.delete_reason === 'collapsed').length;
+      const ratedCnt = candidates.filter(c => !!c.rating).length;
+      const notedCnt = candidates.filter(c => !!(c.note && c.note.trim())).length;
+
+      if (onlyChanged && (notSimCnt + collapsedCnt + ratedCnt + notedCnt) === 0) continue;
+
+      const targetObj = {
+        code: (data.target && data.target.code) || r.code || '',
+        length: data.target ? data.target.length : null,
+        date_range: data.target ? data.target.date_range : '',
+        highlight_start: data.target ? data.target.highlight_start : '',
+        highlight_end: data.target ? data.target.highlight_end : '',
+      };
+      if (withOhlcv) {
+        targetObj.ohlcv = data.target ? sliceOhlcvForFeedback(data.target.ohlcv, data.target.highlight_start, data.target.highlight_end) : {};
+      }
+      exportedReports.push({
+        report_filename: r.filename,
+        report_date: r.date || '',
+        meta: fb.meta,
+        blind_mode_used: fb.blind_mode_used,
+        summary: {
+          total: candidates.length,
+          kept: keptCnt,
+          deleted_not_similar: notSimCnt,
+          deleted_collapsed: collapsedCnt,
+          rated: ratedCnt,
+        },
+        target: targetObj,
+        candidates,
+      });
+    }
+
+    if (!exportedReports.length) {
+      toast('所选范围内没有含删留或打标记录的报告', 'info');
+      return;
+    }
+
+    const payload = {
+      schema_version: 1,
+      exported_at: new Date().toISOString(),
+      source: 'sonetto_manager_batch',
+      scope,
+      report_count: exportedReports.length,
+      reports: exportedReports,
+    };
+    const defaultName = `反馈汇总_${dateTag}.json`;
+    const saveRes = await api.dialog.saveFile(defaultName, JSON.stringify(payload, null, 2));
+    if (saveRes.ok) {
+      document.getElementById('dlg-batch-feedback').close();
+      toast(`已汇总导出 ${exportedReports.length} 份报告反馈`, 'ok');
+    } else if (saveRes.error) {
+      toast('导出失败：' + saveRes.error, 'err');
+    }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '📋 导出合并 JSON'; }
+  }
 }
 
 function renderTags() {
@@ -3338,6 +3797,8 @@ function renderTags() {
     const active = v.currentMatch === i ? 'active' : '';
     const c = cls[i];
     const dot = c ? `<span class="mt-class-dot ${c}" title="${c==='beat'?'超预期':c==='meet'?'符合预期':'低于预期'}"></span>` : '';
+    const rt = v.ratings[i];
+    const rChip = (rt && RATING_LABELS[rt]) ? `<span class="mt-rating-chip ${rt}">${RATING_LABELS[rt]}</span>` : '';
     // 过滤模式：未匹配过滤值的隐藏
     const hideFilter = (v.matchClassFilter && c !== v.matchClassFilter) ? 'style="display:none;"' : '';
     return `
@@ -3351,11 +3812,14 @@ function renderTags() {
         ondrop="onMatchTagDrop(event,${i})">
         ${dot}
         <div class="mt-info">
-          <div class="mt-code">${m.code||''} ${m.name||''}</div>
+          <div class="mt-code">${m.code||''} ${m.name||''}${rChip}</div>
           <div class="mt-meta">Len: ${m.length||''}K · ${m.date_range||''}</div>
         </div>
         <div class="mt-score">${(m.similarity||0).toFixed(2)}%</div>
-        <button class="mt-del" onclick="deleteMatch(${i},event)" title="删除此结果">✕</button>
+        <div class="mt-actions">
+          <button class="mt-icon-btn collapse" onclick="deleteMatch(${i},event,'collapsed')" title="走势塌缩（移除，不计入不像负样本）">${ICON_COLLAPSE}</button>
+          <button class="mt-icon-btn del" onclick="deleteMatch(${i},event,'not_similar')" title="不像（删除并记为算法负样本）">${ICON_DELETE}</button>
+        </div>
       </div>`;
   }).join('');
   updateClassificationUI();
@@ -3544,16 +4008,22 @@ function clearClassification(e, cls) {
   }
 }
 
-function deleteMatch(rawIndex, e) {
-  e.stopPropagation();
+function deleteMatch(rawIndex, e, reason = 'not_similar') {
+  if (e) e.stopPropagation();
   const v = S.viewer;
   if (v.deleted.has(rawIndex)) return;
 
-  // 保存撤回快照
-  v.undoStack.push([...v.deleted]);
+  // 保存撤回快照（含删除原因与时间）
+  v.undoStack.push({
+    deleted: [...v.deleted],
+    deleteReasons: Object.assign({}, v.deleteReasons),
+    deletedAt: Object.assign({}, v.deletedAt),
+  });
   if (v.undoStack.length > MAX_UNDO) v.undoStack.shift();
 
   v.deleted.add(rawIndex);
+  v.deleteReasons[rawIndex] = reason;
+  v.deletedAt[rawIndex] = new Date().toISOString();
 
   // 如果删的是当前显示的，跳到下一个
   const actives = getActiveMatches();
@@ -3562,6 +4032,7 @@ function deleteMatch(rawIndex, e) {
     switchViewerMatch(nextActive);
   } else {
     document.getElementById('v-match-header').innerHTML = '<div class="v-card-code" style="color:#475569;">所有匹配结果已删除</div>';
+    document.getElementById('v-match-fb').innerHTML = '';
     document.getElementById('v-match-indicator').textContent = '';
     if (v.charts['vc-match']) { try { v.charts['vc-match'].dispose(); } catch{} delete v.charts['vc-match']; }
   }
@@ -3585,10 +4056,16 @@ function undoAllInheritedEdits() {
   if (!confirm(`将撤销 ${n} 处删除，恢复到原始报告，确定？`)) return;
 
   // 把当前 deleted 当作一次性快照塞入 undo 栈，方便后续 ↩ 再次撤回（恢复到撤销前）
-  v.undoStack.push([...v.deleted]);
+  v.undoStack.push({
+    deleted: [...v.deleted],
+    deleteReasons: Object.assign({}, v.deleteReasons),
+    deletedAt: Object.assign({}, v.deletedAt),
+  });
   if (v.undoStack.length > MAX_UNDO) v.undoStack.shift();
 
   v.deleted = new Set();
+  v.deleteReasons = {};
+  v.deletedAt = {};
   v.hasInheritedDraft = false;
   renderTags();
   const actives = getActiveMatches();
@@ -3605,7 +4082,14 @@ function undoAllInheritedEdits() {
 function undoViewerEdit() {
   const v = S.viewer;
   if (!v.undoStack.length) return;
-  v.deleted = new Set(v.undoStack.pop());
+  const snap = v.undoStack.pop();
+  if (Array.isArray(snap)) {
+    v.deleted = new Set(snap);
+  } else {
+    v.deleted = new Set(snap.deleted || []);
+    v.deleteReasons = Object.assign({}, snap.deleteReasons || {});
+    v.deletedAt = Object.assign({}, snap.deletedAt || {});
+  }
   renderTags();
   // 恢复当前匹配显示
   const actives = getActiveMatches();
@@ -3633,8 +4117,8 @@ function updateUndoBtn() {
 function updateSaveBtn() {
   const v = S.viewer;
   const r = S.catalog.reports[v.reportId];
-  const hasChange = v.deleted.size > 0 ||
-    (r && r.edits.deletedMatchIndices.length > 0);
+  const hasChange = v.deleted.size > 0 || v.feedbackDirty ||
+    (r && r.edits && r.edits.deletedMatchIndices && r.edits.deletedMatchIndices.length > 0);
   document.getElementById('v-overwrite-btn').disabled = !hasChange;
 }
 
@@ -3642,7 +4126,15 @@ async function saveReportAs() {
   const v = S.viewer;
   const r = S.catalog.reports[v.reportId];
   if (!r || !v.data || !v.htmlContent) return;
-  const newData = buildModifiedData(v.data, v.deleted);
+  const newData = buildModifiedData(v.data, v.deleted, {
+    deleteReasons: v.deleteReasons,
+    deletedAt: v.deletedAt,
+    ratings: v.ratings,
+    notes: v.notes,
+    classifications: (r.edits && r.edits.matchClassifications) || {},
+    blindModeUsed: v.blindModeUsed,
+    code: r.code, name: r.name, date: r.date,
+  });
   const newHtml = rebuildHtml(v.htmlContent, newData);
   if (!newHtml) { toast('构建HTML失败', 'err'); return; }
   const defaultName = r.filename.replace('.html', '_导出版.html');
@@ -3662,12 +4154,20 @@ async function overwriteReport() {
 
   const ok = await confirm(
     '覆盖保存',
-    `将删减结果写回工具内的报告备份。\n源文件（${r.sourcePath || '无'}）不会被修改。\n\n此操作不可通过磁盘还原，请确认。`,
+    `将删减与打标结果写回工具内的报告备份（已删除项将保留在 DATA.feedback 留痕档案中供 AI 学习）。\n源文件（${r.sourcePath || '无'}）不会被修改，请确认。`,
     '覆盖保存'
   );
   if (!ok) return;
 
-  const newData = buildModifiedData(v.data, v.deleted);
+  const newData = buildModifiedData(v.data, v.deleted, {
+    deleteReasons: v.deleteReasons,
+    deletedAt: v.deletedAt,
+    ratings: v.ratings,
+    notes: v.notes,
+    classifications: (r.edits && r.edits.matchClassifications) || {},
+    blindModeUsed: v.blindModeUsed,
+    code: r.code, name: r.name, date: r.date,
+  });
   const newHtml = rebuildHtml(v.htmlContent, newData);
   if (!newHtml) { toast('构建HTML失败', 'err'); return; }
 
@@ -3677,16 +4177,21 @@ async function overwriteReport() {
   // 更新目录记录：文件已写回，清空待处理改动，状态归 synced
   snapshotCatalog();
   r.edits.deletedMatchIndices = [];   // 文件已包含改动，无待处理项
-  // 覆盖保存后 match 索引重排，把 matchOrder / matchClassifications 按映射搬过去
+  r.edits.deleteReasons = {};
+  r.edits.deletedAt = {};
+  // 覆盖保存后 match 索引重排，把 matchOrder / matchClassifications / matchRatings / matchNotes 按映射搬过去
   const remap = buildIndexRemap(v.data.matches.length, v.deleted);
-  if (r.edits.matchClassifications) {
-    const newCls = {};
-    Object.entries(r.edits.matchClassifications).forEach(([k, c]) => {
+  const remapDict = (dict) => {
+    const out = {};
+    Object.entries(dict || {}).forEach(([k, val]) => {
       const ni = remap[parseInt(k)];
-      if (ni !== undefined) newCls[ni] = c;
+      if (ni !== undefined) out[ni] = val;
     });
-    r.edits.matchClassifications = newCls;
-  }
+    return out;
+  };
+  if (r.edits.matchClassifications) r.edits.matchClassifications = remapDict(r.edits.matchClassifications);
+  if (r.edits.matchRatings) r.edits.matchRatings = remapDict(r.edits.matchRatings);
+  if (r.edits.matchNotes) r.edits.matchNotes = remapDict(r.edits.matchNotes);
   if (Array.isArray(r.edits.matchOrder)) {
     r.edits.matchOrder = r.edits.matchOrder
       .map(i => remap[i])
@@ -3699,8 +4204,13 @@ async function overwriteReport() {
 
   // 用新内容更新 viewer 状态
   v.htmlContent = newHtml;
-  v.data = newData;      // 已过滤的 DATA（deleted 匹配已移除，索引从 0 重排）
+  v.data = newData;      // 已过滤的 DATA（deleted 匹配已归档至 DATA.feedback，索引从 0 重排）
   v.deleted = new Set();
+  v.deleteReasons = {};
+  v.deletedAt = {};
+  v.ratings = Object.assign({}, r.edits.matchRatings || {});
+  v.notes = Object.assign({}, r.edits.matchNotes || {});
+  v.feedbackDirty = false;
   v.undoStack = [];
 
   // 刷新 viewer UI（索引已重排，从第 0 个开始）
@@ -3710,12 +4220,13 @@ async function overwriteReport() {
   } else {
     document.getElementById('v-match-header').innerHTML =
       '<div class="v-card-code" style="color:#475569;">所有匹配结果已删除</div>';
+    document.getElementById('v-match-fb').innerHTML = '';
     document.getElementById('v-match-indicator').textContent = '';
   }
   updateUndoBtn();
   updateSaveBtn();
   renderSidebar();
-  toast('已覆盖保存', 'ok');
+  toast('已覆盖保存（留痕已归档）', 'ok');
 }
 
 // ── 一键保存：覆盖保存当前栏目所有有未保存修改的报告 ─────────────────────────
@@ -3744,7 +4255,15 @@ async function saveAllUnsaved() {
     const data = extractDataFromHtml(res.content);
     if (!data) { failed++; continue; }
     const deletedSet = new Set(r.edits.deletedMatchIndices);
-    const newData = buildModifiedData(data, deletedSet);
+    const newData = buildModifiedData(data, deletedSet, {
+      deleteReasons: r.edits.deleteReasons || {},
+      deletedAt: r.edits.deletedAt || {},
+      ratings: r.edits.matchRatings || {},
+      notes: r.edits.matchNotes || {},
+      classifications: r.edits.matchClassifications || {},
+      blindModeUsed: !!r.edits.blindModeUsed,
+      code: r.code, name: r.name, date: r.date,
+    });
     const newHtml = rebuildHtml(res.content, newData);
     if (!newHtml) { failed++; continue; }
     const writeRes = await api.fs.writeFile(writePath, newHtml);
@@ -3752,18 +4271,23 @@ async function saveAllUnsaved() {
 
     // 更新 catalog 条目（与 overwriteReport 保持一致）
     const remap = buildIndexRemap(data.matches.length, deletedSet);
-    if (r.edits.matchClassifications) {
-      const newCls = {};
-      Object.entries(r.edits.matchClassifications).forEach(([k, c]) => {
+    const remapDict = (dict) => {
+      const out = {};
+      Object.entries(dict || {}).forEach(([k, val]) => {
         const ni = remap[parseInt(k)];
-        if (ni !== undefined) newCls[ni] = c;
+        if (ni !== undefined) out[ni] = val;
       });
-      r.edits.matchClassifications = newCls;
-    }
+      return out;
+    };
+    if (r.edits.matchClassifications) r.edits.matchClassifications = remapDict(r.edits.matchClassifications);
+    if (r.edits.matchRatings) r.edits.matchRatings = remapDict(r.edits.matchRatings);
+    if (r.edits.matchNotes) r.edits.matchNotes = remapDict(r.edits.matchNotes);
     if (Array.isArray(r.edits.matchOrder)) {
       r.edits.matchOrder = r.edits.matchOrder.map(i => remap[i]).filter(i => i !== undefined);
     }
     r.edits.deletedMatchIndices = [];
+    r.edits.deleteReasons = {};
+    r.edits.deletedAt = {};
     r.syncStatus = 'synced';
     done++;
   }
@@ -3917,8 +4441,12 @@ function renderChart(containerId, srcData, isMatch) {
   const el = document.getElementById(containerId);
   if (!el || !srcData || !srcData.ohlcv) return;
 
-  const pts = ohlcvToArray(srcData.ohlcv);
+  let pts = ohlcvToArray(srcData.ohlcv);
   if (!pts.length) return;
+  if (isMatch && v.hideFuture && srcData.highlight_end) {
+    const endIdx = pts.findIndex(p => p.date === srcData.highlight_end);
+    if (endIdx >= 0) pts = pts.slice(0, endIdx + 1);
+  }
 
   let zoomStart = 0;
   if (isMatch) {

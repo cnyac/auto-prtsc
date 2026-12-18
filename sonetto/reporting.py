@@ -83,10 +83,19 @@ def generate_html_report(matches, target_info, target_code, target_name, output_
                 for d, bar in ohlcv.items()}
     target_out = dict(target_info, ohlcv=_round_bars(target_info.get('ohlcv', {})))
     matches_out = [dict(m, ohlcv=_round_bars(m.get('ohlcv', {}))) for m in matches]
+    report_meta = {
+        'target_code': target_code,
+        'target_name': target_name,
+        'generated_at': datetime.date.today().isoformat(),
+        'frequency': frequency or 'D',
+        'mode_label': mode_label or '',
+    }
     data_json = json.dumps({
         'target': target_out,
         'matches': matches_out,
-        'forecast': forecast
+        'forecast': forecast,
+        'meta': report_meta,
+        'feedback': None,
     }, ensure_ascii=False, cls=NpEncoder, separators=(',', ':')).replace('</', '<\\/')
 
     # ECharts 离线内嵌：客户机器若无 CDN 网络访问时仍能渲染 K 线。
@@ -299,11 +308,35 @@ body {{ background: #000; color: #e2e8f0; font-family: 'Segoe UI','Microsoft YaH
 .tags-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }}
 .match-tag {{ background: #111; border: 1px solid #333; border-radius: 6px; padding: 8px 12px; cursor: pointer; transition: all 0.2s; display: flex; justify-content: space-between; align-items: center; }}
 .match-tag:hover {{ border-color: #3b82f6; background: #1a1a1a; }}
-.match-tag.active {{ border-color: #22c55e; background: #1a2e1a; }}
-.match-tag-info {{ flex: 1; }}
-.match-tag-code {{ font-size: 13px; font-weight: 600; color: #fff; margin-bottom: 2px; }}
+.match-tag.active {{ border-color: #3b82f6; background: #132238; }}
+.match-tag.deleted {{ display: none; }}
+.match-tag-info {{ flex: 1; min-width: 0; }}
+.match-tag-code {{ font-size: 13px; font-weight: 600; color: #fff; margin-bottom: 2px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }}
 .match-tag-meta {{ font-size: 11px; color: #94a3b8; }}
-.match-tag-score {{ font-size: 16px; font-weight: 700; color: #00ffcc; font-family: 'Times New Roman',serif; margin-left: 8px; }}
+.match-tag-score {{ font-size: 16px; font-weight: 700; color: #54FCFC; font-family: 'Times New Roman',serif; margin: 0 8px; flex-shrink: 0; }}
+.btn-blue:hover {{ border-color: #38bdf8; color: #38bdf8; }}
+.btn-toggle.active {{ border-color: #f59e0b; color: #fbbf24; background: #261a06; }}
+.btn:disabled {{ opacity: 0.35; cursor: not-allowed; }}
+.fb-bar {{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; padding: 0 4px; }}
+.fb-pill {{ padding: 2px 9px; border-radius: 12px; font-size: 11px; font-weight: 600; border: 1px solid #333; background: #141414; color: #94a3b8; cursor: pointer; transition: all 0.15s; }}
+.fb-pill:hover {{ border-color: #64748b; color: #e2e8f0; }}
+.fb-pill.active[data-rating="very_similar"] {{ border-color: #f59e0b; background: rgba(245,158,11,0.18); color: #fbbf24; }}
+.fb-pill.active[data-rating="similar"] {{ border-color: #38bdf8; background: rgba(56,189,248,0.16); color: #7dd3fc; }}
+.fb-pill.active[data-rating="average"] {{ border-color: #94a3b8; background: rgba(148,163,184,0.18); color: #e2e8f0; }}
+.fb-note {{ flex: 1; min-width: 140px; padding: 3px 8px; border-radius: 5px; border: 1px solid #2a2a2a; background: #0a0a0a; color: #e2e8f0; font-size: 11px; outline: none; }}
+.fb-note:focus {{ border-color: #3b82f6; }}
+.fb-icon-group {{ display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }}
+.fb-icon-btn {{ width: 24px; height: 24px; border-radius: 4px; border: 1px solid transparent; background: transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.15s; }}
+.fb-icon-btn.collapse-btn {{ color: #38bdf8; }}
+.fb-icon-btn.collapse-btn:hover {{ background: rgba(56,189,248,0.15); border-color: rgba(56,189,248,0.4); }}
+.fb-icon-btn.delete-btn {{ color: #f87171; }}
+.fb-icon-btn.delete-btn:hover {{ background: rgba(248,113,113,0.15); border-color: rgba(248,113,113,0.4); }}
+.match-tag .fb-icon-group {{ opacity: 0.25; transition: opacity 0.15s; }}
+.match-tag:hover .fb-icon-group, .match-tag.active .fb-icon-group {{ opacity: 1; }}
+.rating-chip {{ display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 10px; font-weight: 600; }}
+.rating-chip.very_similar {{ background: rgba(245,158,11,0.2); color: #fbbf24; border: 1px solid rgba(245,158,11,0.45); }}
+.rating-chip.similar {{ background: rgba(56,189,248,0.18); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.45); }}
+.rating-chip.average {{ background: rgba(148,163,184,0.18); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.4); }}
 .empty {{ text-align: center; padding: 80px 20px; color: #475569; border: 2px dashed #222; border-radius: 12px; margin: 20px 28px; }}
 @media (max-width: 1024px) {{ .main-container {{ flex-direction: column; height: auto; }} .target-panel, .match-panel {{ flex: 1 1 auto; min-height: 400px; }} }}
 @media (max-width: 540px) {{ .header {{ flex-direction: column; gap: 12px; align-items: stretch; }} }}
@@ -319,7 +352,10 @@ body {{ background: #000; color: #e2e8f0; font-family: 'Segoe UI','Microsoft YaH
         {_freq_badge_html(frequency)}{_mode_badge_html(mode_label)}
     </div>
     <div class="actions">
-        <button class="btn btn-green" onclick="exportAllImagesAsZip()" id="zipBtn">📷 存图(ZIP)</button>
+        <button class="btn btn-toggle" onclick="toggleHideFuture()" id="hideFutureBtn" title="筛选像不像时遮挡匹配结束后的未来K线，防止事后涨跌干扰">🙈 隐藏后续</button>
+        <button class="btn" onclick="undoDelete()" id="undoBtn" disabled title="撤回上一步删除">↩ 撤回</button>
+        <button class="btn btn-blue" onclick="exportFeedbackJson()" id="fbExportBtn" title="导出带删留记录、标签、备注与精简K线的纯JSON给ASTRA">📋 导出反馈</button>
+        <button class="btn btn-blue" onclick="exportAllImagesAsZip()" id="zipBtn">📷 存图(ZIP)</button>
         <button class="btn btn-yellow" onclick="saveAsSelfContainedHtml()">💾 存档网页</button>
     </div>
 </div>
@@ -346,12 +382,13 @@ body {{ background: #000; color: #e2e8f0; font-family: 'Segoe UI','Microsoft YaH
 
     <div class="match-panel">
         <div class="section-title">
-            <span class="bar" style="background:#22c55e;"></span>
+            <span class="bar" style="background:#38bdf8;"></span>
             匹配结果 <span id="current-match-indicator" style="color:#94a3b8;font-size:13px;margin-left:8px;">(1/{len(matches)})</span>
         </div>
         <div class="card" id="current-match-card">
             <div class="card-header" id="current-match-header">
             </div>
+            <div class="fb-bar" id="current-match-fb"></div>
             <div class="chart-wrapper">
                 <div class="chart-container" id="chart-current-match"></div>
             </div>
@@ -529,11 +566,211 @@ function ohlcvToArray(ohlcv) {{
     }}));
 }}
 
-// ---- 全局变量 ----
+// ---- 全局变量与反馈留痕状态 ----
 let currentMatchIndex = 0;
+let hideFutureBars = false;
+let blindModeUsed = !!(DATA.feedback && DATA.feedback.blind_mode_used);
+const deletedMap = new Map();   // rawIdx -> {{ reason: 'not_similar'|'collapsed', at: ISOString }}
+const ratingMap = new Map();    // rawIdx -> 'very_similar'|'similar'|'average'
+const noteMap = new Map();      // rawIdx -> string
+const undoStack = [];           // snapshots of deletedMap entries
+
+const RATING_LABELS = {{ very_similar: '非常像', similar: '比较像', average: '一般' }};
+const ICON_COLLAPSE = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 9,5 14,12"/><polyline points="10,12 14,12 14,8"/></svg>';
+const ICON_DELETE = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>';
+
+function matchKey(m) {{
+    return `${{m.code || ''}}|${{m.highlight_start || ''}}|${{m.highlight_end || ''}}|${{m.length || ''}}`;
+}}
+
+function hydrateExistingFeedback() {{
+    const items = DATA.feedback && DATA.feedback.items ? DATA.feedback.items : null;
+    if (!items || !Array.isArray(DATA.matches)) return;
+    DATA.matches.forEach((m, idx) => {{
+        const rec = items[matchKey(m)];
+        if (!rec) return;
+        if (rec.rating && RATING_LABELS[rec.rating]) ratingMap.set(idx, rec.rating);
+        if (rec.note) noteMap.set(idx, rec.note);
+    }});
+}}
+
+function getActiveIndices() {{
+    if (!Array.isArray(DATA.matches)) return [];
+    const res = [];
+    for (let i = 0; i < DATA.matches.length; i++) {{
+        if (!deletedMap.has(i)) res.push(i);
+    }}
+    return res;
+}}
+
+function buildFeedbackObject() {{
+    const prevItems = (DATA.feedback && DATA.feedback.items) ? JSON.parse(JSON.stringify(DATA.feedback.items)) : {{}};
+    const baseMeta = Object.assign({{
+        target_code: '{target_code}',
+        target_name: '{target_name}',
+        generated_at: '{datetime.date.today().isoformat()}',
+        frequency: '{frequency or "D"}',
+        mode_label: '{mode_label or ""}'
+    }}, DATA.meta || {{}});
+
+    (DATA.matches || []).forEach((m, idx) => {{
+        const key = matchKey(m);
+        const del = deletedMap.get(idx);
+        const existing = prevItems[key] || {{}};
+        prevItems[key] = Object.assign({{}}, existing, {{
+            code: m.code || '',
+            name: m.name || '',
+            length: m.length,
+            similarity: m.similarity,
+            date_range: m.date_range || '',
+            start_date: m.start_date || '',
+            highlight_start: m.highlight_start || '',
+            highlight_end: m.highlight_end || '',
+            original_rank: existing.original_rank || (idx + 1),
+            status: del ? 'deleted' : 'kept',
+            delete_reason: del ? del.reason : null,
+            deleted_at: del ? del.at : null,
+            rating: ratingMap.get(idx) || null,
+            note: noteMap.get(idx) || '',
+            expectation: existing.expectation || null
+        }});
+    }});
+
+    return {{
+        schema_version: 1,
+        updated_at: new Date().toISOString(),
+        blind_mode_used: blindModeUsed,
+        meta: baseMeta,
+        items: prevItems
+    }};
+}}
+
+function sliceOhlcvForFeedback(ohlcv, hlStart, hlEnd) {{
+    if (!ohlcv) return {{}};
+    const keys = Object.keys(ohlcv).sort();
+    const sIdx = keys.indexOf(hlStart);
+    const eIdx = keys.indexOf(hlEnd);
+    const from = sIdx >= 0 ? Math.max(0, sIdx - 60) : 0;
+    const to = eIdx >= 0 ? eIdx + 1 : keys.length;
+    const out = {{}};
+    for (let i = from; i < to; i++) out[keys[i]] = ohlcv[keys[i]];
+    return out;
+}}
+
+function renderTags() {{
+    const tagsGrid = document.getElementById('tags-grid');
+    tagsGrid.innerHTML = '';
+    (DATA.matches || []).forEach((m, idx) => {{
+        const tag = document.createElement('div');
+        const isDel = deletedMap.has(idx);
+        tag.className = 'match-tag' + (idx === currentMatchIndex ? ' active' : '') + (isDel ? ' deleted' : '');
+        tag.dataset.index = idx;
+        const r = ratingMap.get(idx);
+        const chip = r ? `<span class="rating-chip ${{r}}">${{RATING_LABELS[r]}}</span>` : '';
+        tag.innerHTML = `
+            <div class="match-tag-info">
+                <div class="match-tag-code"><span>${{m.code}} ${{m.name || ''}}</span>${{chip}}</div>
+                <div class="match-tag-meta">Len: ${{m.length}}K | ${{m.date_range}}</div>
+            </div>
+            <div class="match-tag-score">${{m.similarity.toFixed(2)}}%</div>
+            <div class="fb-icon-group">
+                <button class="fb-icon-btn collapse-btn" title="走势塌缩（移除，不计入不像负样本）" onclick="removeMatch(${{idx}}, 'collapsed', event)">${{ICON_COLLAPSE}}</button>
+                <button class="fb-icon-btn delete-btn" title="不像（删除并记为算法负样本）" onclick="removeMatch(${{idx}}, 'not_similar', event)">${{ICON_DELETE}}</button>
+            </div>
+        `;
+        tag.addEventListener('click', () => switchMatch(idx));
+        tagsGrid.appendChild(tag);
+    }});
+}}
+
+function renderFeedbackBar(idx) {{
+    const bar = document.getElementById('current-match-fb');
+    if (!bar) return;
+    if (idx < 0 || !DATA.matches || !DATA.matches[idx] || deletedMap.has(idx)) {{
+        bar.innerHTML = '';
+        return;
+    }}
+    const curRating = ratingMap.get(idx) || '';
+    const curNote = (noteMap.get(idx) || '').replace(/"/g, '&quot;');
+    const pills = ['very_similar', 'similar', 'average'].map(r =>
+        `<button class="fb-pill ${{curRating === r ? 'active' : ''}}" data-rating="${{r}}" onclick="toggleRating(${{idx}}, '${{r}}')">${{RATING_LABELS[r]}}</button>`
+    ).join('');
+    bar.innerHTML = `
+        ${{pills}}
+        <input class="fb-note" type="text" placeholder="可选备注（如：最后5根博弈很像 / 均线破位）" value="${{curNote}}" oninput="setMatchNote(${{idx}}, this.value)">
+        <div class="fb-icon-group">
+            <button class="fb-icon-btn collapse-btn" title="走势塌缩（移除，不计入不像负样本）" onclick="removeMatch(${{idx}}, 'collapsed', event)">${{ICON_COLLAPSE}}</button>
+            <button class="fb-icon-btn delete-btn" title="不像（删除并记为算法负样本）" onclick="removeMatch(${{idx}}, 'not_similar', event)">${{ICON_DELETE}}</button>
+        </div>
+    `;
+}}
+
+function toggleRating(idx, rating) {{
+    if (ratingMap.get(idx) === rating) ratingMap.delete(idx);
+    else ratingMap.set(idx, rating);
+    renderFeedbackBar(idx);
+    renderTags();
+}}
+
+function setMatchNote(idx, text) {{
+    const val = (text || '').trim();
+    if (val) noteMap.set(idx, val);
+    else noteMap.delete(idx);
+}}
+
+function removeMatch(idx, reason, e) {{
+    if (e) e.stopPropagation();
+    if (deletedMap.has(idx)) return;
+    undoStack.push(Array.from(deletedMap.entries()));
+    if (undoStack.length > 30) undoStack.shift();
+    deletedMap.set(idx, {{ reason: reason || 'not_similar', at: new Date().toISOString() }});
+    document.getElementById('undoBtn').disabled = false;
+    const actives = getActiveIndices();
+    if (actives.length > 0) {{
+        const nextIdx = actives.includes(currentMatchIndex) ? currentMatchIndex : actives[0];
+        switchMatch(nextIdx);
+    }} else {{
+        document.getElementById('current-match-indicator').textContent = '(0/0)';
+        document.getElementById('current-match-header').innerHTML = '<div class="card-code" style="color:#64748b;">所有匹配结果已移除</div>';
+        document.getElementById('current-match-fb').innerHTML = '';
+        if (chartInstances['chart-current-match']) {{
+            chartInstances['chart-current-match'].dispose();
+            delete chartInstances['chart-current-match'];
+        }}
+    }}
+    renderTags();
+}}
+
+function undoDelete() {{
+    if (!undoStack.length) return;
+    const prev = undoStack.pop();
+    deletedMap.clear();
+    prev.forEach(([k, v]) => deletedMap.set(k, v));
+    document.getElementById('undoBtn').disabled = undoStack.length === 0;
+    const actives = getActiveIndices();
+    if (actives.length > 0) {{
+        switchMatch(actives.includes(currentMatchIndex) ? currentMatchIndex : actives[0]);
+    }}
+    renderTags();
+}}
+
+function toggleHideFuture() {{
+    hideFutureBars = !hideFutureBars;
+    if (hideFutureBars) blindModeUsed = true;
+    const btn = document.getElementById('hideFutureBtn');
+    if (btn) {{
+        btn.classList.toggle('active', hideFutureBars);
+        btn.textContent = hideFutureBars ? '👁 显示后续' : '🙈 隐藏后续';
+    }}
+    const actives = getActiveIndices();
+    if (actives.length > 0 && !deletedMap.has(currentMatchIndex)) {{
+        switchMatch(currentMatchIndex);
+    }}
+}}
 
 // ---- 初始化 ----
 function init() {{
+    hydrateExistingFeedback();
     // 渲染目标形态
     if (DATA.target && DATA.target.ohlcv) {{
         const pts = ohlcvToArray(DATA.target.ohlcv);
@@ -545,7 +782,6 @@ function init() {{
     }}
 
     // 检查匹配结果
-    const tagsGrid = document.getElementById('tags-grid');
     const emptyState = document.getElementById('empty-state');
 
     if (!DATA.matches || DATA.matches.length === 0) {{
@@ -556,44 +792,29 @@ function init() {{
     }}
 
     emptyState.style.display = 'none';
-
-    // 生成标签
-    DATA.matches.forEach((m, idx) => {{
-        const tag = document.createElement('div');
-        tag.className = 'match-tag' + (idx === 0 ? ' active' : '');
-        tag.dataset.index = idx;
-        tag.innerHTML = `
-            <div class="match-tag-info">
-                <div class="match-tag-code">${{m.code}} ${{m.name || ''}}</div>
-                <div class="match-tag-meta">Len: ${{m.length}}K | ${{m.date_range}}</div>
-            </div>
-            <div class="match-tag-score">${{m.similarity.toFixed(2)}}%</div>
-        `;
-        tag.addEventListener('click', () => switchMatch(idx));
-        tagsGrid.appendChild(tag);
-    }});
-
-    // 渲染第一个匹配结果
+    renderTags();
     switchMatch(0);
 }}
 
 // ---- 切换匹配结果 ----
 function switchMatch(index) {{
-    if (index < 0 || index >= DATA.matches.length) return;
+    if (index < 0 || index >= DATA.matches.length || deletedMap.has(index)) return;
 
     currentMatchIndex = index;
     const match = DATA.matches[index];
+    const actives = getActiveIndices();
+    const pos = actives.indexOf(index);
 
     // 更新标签激活状态
-    document.querySelectorAll('.match-tag').forEach((tag, idx) => {{
-        tag.classList.toggle('active', idx === index);
+    document.querySelectorAll('.match-tag').forEach(tag => {{
+        tag.classList.toggle('active', parseInt(tag.dataset.index) === index);
     }});
 
     // 更新指示器
     document.getElementById('current-match-indicator').textContent =
-        `(${{index + 1}}/${{DATA.matches.length}})`;
+        `(${{pos + 1}}/${{actives.length}})`;
 
-    // 更新卡片头部
+    // 更新卡片头部与反馈栏
     document.getElementById('current-match-header').innerHTML = `
         <div>
             <div class="card-code">${{match.code}} ${{match.name || ''}}</div>
@@ -601,6 +822,7 @@ function switchMatch(index) {{
         </div>
         <div class="card-score">${{match.similarity.toFixed(2)}}%</div>
     `;
+    renderFeedbackBar(index);
 
     // 销毁旧图表
     if (chartInstances['chart-current-match']) {{
@@ -608,8 +830,12 @@ function switchMatch(index) {{
         delete chartInstances['chart-current-match'];
     }}
 
-    // 渲染新图表
-    const pts = ohlcvToArray(match.ohlcv);
+    // 渲染新图表（盲测模式截断到 highlight_end）
+    let pts = ohlcvToArray(match.ohlcv);
+    if (hideFutureBars && match.highlight_end) {{
+        const endIdx = pts.findIndex(p => p.date === match.highlight_end);
+        if (endIdx >= 0) pts = pts.slice(0, endIdx + 1);
+    }}
     const matchHlIdx = pts.findIndex(p => p.date === match.highlight_start);
     const matchZoomStart = matchHlIdx > 0 ? Math.max(0, matchHlIdx - 40) / pts.length * 100 : 0;
     renderChart('chart-current-match', pts, match.highlight_start, match.highlight_end,
@@ -687,9 +913,67 @@ function dataURLToBlob(dataURL) {{
     return new Blob([u8arr], {{ type: mime }});
 }}
 
+function exportFeedbackJson() {{
+    const fb = buildFeedbackObject();
+    const ohlcvByKey = {{}};
+    (DATA.matches || []).forEach(m => {{
+        ohlcvByKey[matchKey(m)] = sliceOhlcvForFeedback(m.ohlcv, m.highlight_start, m.highlight_end);
+    }});
+    const payload = {{
+        schema_version: 1,
+        exported_at: new Date().toISOString(),
+        source: 'offline_html',
+        meta: fb.meta,
+        blind_mode_used: fb.blind_mode_used,
+        target: {{
+            code: DATA.target ? DATA.target.code : '{target_code}',
+            length: DATA.target ? DATA.target.length : null,
+            date_range: DATA.target ? DATA.target.date_range : '',
+            highlight_start: DATA.target ? DATA.target.highlight_start : '',
+            highlight_end: DATA.target ? DATA.target.highlight_end : '',
+            ohlcv: DATA.target ? sliceOhlcvForFeedback(DATA.target.ohlcv, DATA.target.highlight_start, DATA.target.highlight_end) : {{}}
+        }},
+        candidates: Object.keys(fb.items).map(k => Object.assign({{ key: k }}, fb.items[k], {{
+            ohlcv: ohlcvByKey[k] || null
+        }})).sort((a, b) => (a.original_rank || 999) - (b.original_rank || 999))
+    }};
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {{ type: 'application/json;charset=utf-8' }});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '反馈_{target_code}_{target_name}_{today_str}.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}}
+
 function saveAsSelfContainedHtml() {{
+    const fb = buildFeedbackObject();
+    const keptMatches = (DATA.matches || []).filter((_, idx) => !deletedMap.has(idx));
+    const updatedData = Object.assign({{}}, DATA, {{ matches: keptMatches, feedback: fb }});
+    const serialized = JSON.stringify(updatedData).replace(/<\\//g, '<\\\\/');
     const clone = document.documentElement.cloneNode(true);
-    const blob = new Blob(['<!DOCTYPE html>\\n' + clone.outerHTML], {{ type: 'text/html' }});
+    let htmlStr = '<!DOCTYPE html>\\n' + clone.outerHTML;
+    const marker = 'const DATA = ';
+    const start = htmlStr.indexOf(marker);
+    if (start !== -1) {{
+        let i = start + marker.length, depth = 0, inStr = false, strCh = '', esc = false;
+        while (i < htmlStr.length) {{
+            const c = htmlStr[i];
+            if (esc) {{ esc = false; i++; continue; }}
+            if (inStr && c === '\\\\') {{ esc = true; i++; continue; }}
+            if (!inStr && (c === '"' || c === "'")) {{ inStr = true; strCh = c; i++; continue; }}
+            if (inStr && c === strCh) {{ inStr = false; i++; continue; }}
+            if (!inStr) {{
+                if (c === '{{') depth++;
+                else if (c === '}}') {{ depth--; if (depth === 0) break; }}
+            }}
+            i++;
+        }}
+        htmlStr = htmlStr.slice(0, start + marker.length) + serialized + htmlStr.slice(i + 1);
+    }}
+    const blob = new Blob([htmlStr], {{ type: 'text/html;charset=utf-8' }});
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
