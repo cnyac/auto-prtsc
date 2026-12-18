@@ -202,18 +202,19 @@ const orig = {{
     {{ code: 'C', name: '丙', length: 10, similarity: 90, highlight_start: '2025-03-01', highlight_end: '2025-03-15' }}
   ]
 }};
-// Round 1: delete index 0 as not_similar, rate index 1 as very_similar
+// Round 1: delete index 0 as not_similar (with timestamp), rate index 1 with timestamp
 const r1 = buildModifiedData(orig, new Set([0]), {{
   deleteReasons: {{ 0: 'not_similar' }},
   deletedAt: {{ 0: '2026-12-18T07:00:00Z' }},
   ratings: {{ 1: 'very_similar' }},
+  ratedAt: {{ 1: '2026-12-18T07:01:00Z' }},
   notes: {{ 1: '像极了' }},
+  notedAt: {{ 1: '2026-12-18T07:02:00Z' }},
   blindModeUsed: true
 }});
-// Round 2 (after index remap): remaining matches are [B, C]; delete index 1 (C) as collapsed
+// Round 2 (after index remap): remaining matches are [B, C]; delete index 1 (C) with NO timestamp (legacy draft)
 const r2 = buildModifiedData(r1, new Set([1]), {{
   deleteReasons: {{ 1: 'collapsed' }},
-  deletedAt: {{ 1: '2026-12-20T07:00:00Z' }},
   ratings: {{ 0: 'very_similar' }}
 }});
 console.log(JSON.stringify({{ r1_len: r1.matches.length, r2_len: r2.matches.length, items: r2.feedback.items }}));
@@ -225,6 +226,10 @@ console.log(JSON.stringify({{ r1_len: r1.matches.length, r2_len: r2.matches.leng
     assert len(out["items"]) == 3
     by_code = {v["code"]: v for v in out["items"].values()}
     assert by_code["A"]["status"] == "deleted" and by_code["A"]["delete_reason"] == "not_similar"
+    assert by_code["A"]["deleted_at"] == "2026-12-18T07:00:00Z"
     assert by_code["C"]["status"] == "deleted" and by_code["C"]["delete_reason"] == "collapsed"
+    assert by_code["C"]["deleted_at"] is None  # legacy missing timestamp must stay null, never fabricated
     assert by_code["B"]["status"] == "kept" and by_code["B"]["rating"] == "very_similar"
+    assert by_code["B"]["rated_at"] == "2026-12-18T07:01:00Z"
     assert by_code["B"]["note"] == "像极了"
+    assert by_code["B"]["noted_at"] == "2026-12-18T07:02:00Z"

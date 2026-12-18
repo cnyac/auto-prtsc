@@ -571,8 +571,8 @@ let currentMatchIndex = 0;
 let hideFutureBars = false;
 let blindModeUsed = !!(DATA.feedback && DATA.feedback.blind_mode_used);
 const deletedMap = new Map();   // rawIdx -> {{ reason: 'not_similar'|'collapsed', at: ISOString }}
-const ratingMap = new Map();    // rawIdx -> 'very_similar'|'similar'|'average'
-const noteMap = new Map();      // rawIdx -> string
+const ratingMap = new Map();    // rawIdx -> {{ value: 'very_similar'|'similar'|'average', at: ISOString|null }}
+const noteMap = new Map();      // rawIdx -> {{ value: string, at: ISOString|null }}
 const undoStack = [];           // snapshots of deletedMap entries
 
 const RATING_LABELS = {{ very_similar: '非常像', similar: '比较像', average: '一般' }};
@@ -589,8 +589,8 @@ function hydrateExistingFeedback() {{
     DATA.matches.forEach((m, idx) => {{
         const rec = items[matchKey(m)];
         if (!rec) return;
-        if (rec.rating && RATING_LABELS[rec.rating]) ratingMap.set(idx, rec.rating);
-        if (rec.note) noteMap.set(idx, rec.note);
+        if (rec.rating && RATING_LABELS[rec.rating]) ratingMap.set(idx, {{ value: rec.rating, at: rec.rated_at || null }});
+        if (rec.note) noteMap.set(idx, {{ value: rec.note, at: rec.noted_at || null }});
     }});
 }}
 
@@ -617,6 +617,8 @@ function buildFeedbackObject() {{
         const key = matchKey(m);
         const del = deletedMap.get(idx);
         const existing = prevItems[key] || {{}};
+        const rObj = ratingMap.get(idx);
+        const nObj = noteMap.get(idx);
         prevItems[key] = Object.assign({{}}, existing, {{
             code: m.code || '',
             name: m.name || '',
@@ -629,9 +631,11 @@ function buildFeedbackObject() {{
             original_rank: existing.original_rank || (idx + 1),
             status: del ? 'deleted' : 'kept',
             delete_reason: del ? del.reason : null,
-            deleted_at: del ? del.at : null,
-            rating: ratingMap.get(idx) || null,
-            note: noteMap.get(idx) || '',
+            deleted_at: del ? (del.at || null) : null,
+            rating: rObj ? rObj.value : null,
+            rated_at: rObj ? (rObj.at || null) : null,
+            note: nObj ? nObj.value : '',
+            noted_at: nObj ? (nObj.at || null) : null,
             expectation: existing.expectation || null
         }});
     }});
@@ -665,7 +669,8 @@ function renderTags() {{
         const isDel = deletedMap.has(idx);
         tag.className = 'match-tag' + (idx === currentMatchIndex ? ' active' : '') + (isDel ? ' deleted' : '');
         tag.dataset.index = idx;
-        const r = ratingMap.get(idx);
+        const rObj = ratingMap.get(idx);
+        const r = rObj ? rObj.value : null;
         const chip = r ? `<span class="rating-chip ${{r}}">${{RATING_LABELS[r]}}</span>` : '';
         tag.innerHTML = `
             <div class="match-tag-info">
@@ -690,8 +695,8 @@ function renderFeedbackBar(idx) {{
         bar.innerHTML = '';
         return;
     }}
-    const curRating = ratingMap.get(idx) || '';
-    const curNote = (noteMap.get(idx) || '').replace(/"/g, '&quot;');
+    const curRating = (ratingMap.get(idx) || {{}}).value || '';
+    const curNote = ((noteMap.get(idx) || {{}}).value || '').replace(/"/g, '&quot;');
     const pills = ['very_similar', 'similar', 'average'].map(r =>
         `<button class="fb-pill ${{curRating === r ? 'active' : ''}}" data-rating="${{r}}" onclick="toggleRating(${{idx}}, '${{r}}')">${{RATING_LABELS[r]}}</button>`
     ).join('');
@@ -706,15 +711,16 @@ function renderFeedbackBar(idx) {{
 }}
 
 function toggleRating(idx, rating) {{
-    if (ratingMap.get(idx) === rating) ratingMap.delete(idx);
-    else ratingMap.set(idx, rating);
+    const cur = ratingMap.get(idx);
+    if (cur && cur.value === rating) ratingMap.delete(idx);
+    else ratingMap.set(idx, {{ value: rating, at: new Date().toISOString() }});
     renderFeedbackBar(idx);
     renderTags();
 }}
 
 function setMatchNote(idx, text) {{
     const val = (text || '').trim();
-    if (val) noteMap.set(idx, val);
+    if (val) noteMap.set(idx, {{ value: val, at: new Date().toISOString() }});
     else noteMap.delete(idx);
 }}
 

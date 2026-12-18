@@ -103,7 +103,9 @@ def extract_report_record(
     delete_reasons = edits.get("deleteReasons") or {}
     deleted_at_map = edits.get("deletedAt") or {}
     ratings_map = edits.get("matchRatings") or {}
+    rated_at_map = edits.get("matchRatedAt") or {}
     notes_map = edits.get("matchNotes") or {}
+    noted_at_map = edits.get("matchNotedAt") or {}
     cls_map = edits.get("matchClassifications") or {}
 
     fb = data.get("feedback") if isinstance(data.get("feedback"), dict) else {}
@@ -132,7 +134,17 @@ def extract_report_record(
             else existing.get("deleted_at")
         )
         rating = ratings_map.get(idx, ratings_map.get(str(idx), existing.get("rating")))
+        rated_at = (
+            rated_at_map.get(idx, rated_at_map.get(str(idx), existing.get("rated_at")))
+            if rating
+            else None
+        )
         note = notes_map.get(idx, notes_map.get(str(idx), existing.get("note", "")))
+        noted_at = (
+            noted_at_map.get(idx, noted_at_map.get(str(idx), existing.get("noted_at")))
+            if note
+            else None
+        )
         expectation = cls_map.get(idx, cls_map.get(str(idx), existing.get("expectation")))
 
         status = "deleted" if is_del else existing.get("status", "kept")
@@ -155,7 +167,9 @@ def extract_report_record(
             "delete_reason": del_reason,
             "deleted_at": del_at,
             "rating": rating,
+            "rated_at": rated_at,
             "note": note or "",
+            "noted_at": noted_at,
             "expectation": expectation,
         }
 

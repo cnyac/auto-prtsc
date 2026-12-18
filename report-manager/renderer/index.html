@@ -1094,7 +1094,9 @@ const S = {
     deleteReasons: {},    // rawIdx -> 'not_similar'|'collapsed'
     deletedAt: {},        // rawIdx -> ISO string
     ratings: {},          // rawIdx -> 'very_similar'|'similar'|'average'
+    ratedAt: {},          // rawIdx -> ISO string
     notes: {},            // rawIdx -> string
+    notedAt: {},          // rawIdx -> ISO string
     hideFuture: false,    // 盲测遮挡后续 K 线开关
     blindModeUsed: false, // 本次是否启用过盲测遮挡
     feedbackDirty: false, // 标签/备注是否有未落盘到 HTML 的变更
@@ -1256,7 +1258,9 @@ function buildFeedbackRecord(originalData, deletedSet, ctx) {
   const deleteReasons = ctx.deleteReasons || {};
   const deletedAt = ctx.deletedAt || {};
   const ratings = ctx.ratings || {};
+  const ratedAt = ctx.ratedAt || {};
   const notes = ctx.notes || {};
+  const notedAt = ctx.notedAt || {};
   const classifications = ctx.classifications || {};
   const baseMeta = Object.assign({
     target_code: (originalData.target && originalData.target.code) || ctx.code || '',
@@ -1269,9 +1273,18 @@ function buildFeedbackRecord(originalData, deletedSet, ctx) {
     const existing = prevItems[key] || {};
     const isDel = deletedSet.has(idx);
     const delReason = isDel ? (deleteReasons[idx] || deleteReasons[String(idx)] || 'not_similar') : null;
-    const delAt = isDel ? (deletedAt[idx] || deletedAt[String(idx)] || new Date().toISOString()) : null;
+    // 严格保留真实删除时间戳；老版无时间戳草稿老实留 null，绝不伪造当前时间
+    const delAt = isDel
+      ? (deletedAt[idx] || deletedAt[String(idx)] || existing.deleted_at || null)
+      : null;
     const ratingVal = ratings[idx] !== undefined ? ratings[idx] : (ratings[String(idx)] !== undefined ? ratings[String(idx)] : (existing.rating || null));
+    const ratingTime = ratingVal
+      ? (ratedAt[idx] || ratedAt[String(idx)] || existing.rated_at || null)
+      : null;
     const noteVal = notes[idx] !== undefined ? notes[idx] : (notes[String(idx)] !== undefined ? notes[String(idx)] : (existing.note || ''));
+    const noteTime = noteVal
+      ? (notedAt[idx] || notedAt[String(idx)] || existing.noted_at || null)
+      : null;
     const expVal = classifications[idx] !== undefined ? classifications[idx] : (classifications[String(idx)] !== undefined ? classifications[String(idx)] : (existing.expectation || null));
 
     prevItems[key] = Object.assign({}, existing, {
@@ -1288,7 +1301,9 @@ function buildFeedbackRecord(originalData, deletedSet, ctx) {
       delete_reason: delReason,
       deleted_at: delAt,
       rating: ratingVal || null,
+      rated_at: ratingTime,
       note: noteVal || '',
+      noted_at: noteTime,
       expectation: expVal || null,
     });
   });
@@ -3205,17 +3220,25 @@ async function openReport(reportId, catId) {
   v.deleteReasons = Object.assign({}, r.edits.deleteReasons || {});
   v.deletedAt = Object.assign({}, r.edits.deletedAt || {});
   v.ratings = Object.assign({}, r.edits.matchRatings || {});
+  v.ratedAt = Object.assign({}, r.edits.matchRatedAt || {});
   v.notes = Object.assign({}, r.edits.matchNotes || {});
+  v.notedAt = Object.assign({}, r.edits.matchNotedAt || {});
   v.hideFuture = false;
   v.blindModeUsed = !!(r.edits.blindModeUsed || (data.feedback && data.feedback.blind_mode_used));
   v.feedbackDirty = false;
-  // 若离线 HTML 已带 DATA.feedback，补齐尚未在 catalog 覆盖的标签/备注
+  // 若离线 HTML 已带 DATA.feedback，补齐尚未在 catalog 覆盖的标签/备注与时间戳
   if (data.feedback && data.feedback.items && Array.isArray(data.matches)) {
     data.matches.forEach((m, idx) => {
       const rec = data.feedback.items[matchFeedbackKey(m)];
       if (!rec) return;
-      if (!v.ratings[idx] && rec.rating && RATING_LABELS[rec.rating]) v.ratings[idx] = rec.rating;
-      if (!v.notes[idx] && rec.note) v.notes[idx] = rec.note;
+      if (!v.ratings[idx] && rec.rating && RATING_LABELS[rec.rating]) {
+        v.ratings[idx] = rec.rating;
+        if (rec.rated_at) v.ratedAt[idx] = rec.rated_at;
+      }
+      if (!v.notes[idx] && rec.note) {
+        v.notes[idx] = rec.note;
+        if (rec.noted_at) v.notedAt[idx] = rec.noted_at;
+      }
     });
   }
   const hideBtn = document.getElementById('v-hide-future-btn');
@@ -3253,7 +3276,9 @@ function persistViewerEdits() {
   r.edits.deleteReasons = Object.assign({}, v.deleteReasons);
   r.edits.deletedAt = Object.assign({}, v.deletedAt);
   r.edits.matchRatings = Object.assign({}, v.ratings);
+  r.edits.matchRatedAt = Object.assign({}, v.ratedAt);
   r.edits.matchNotes = Object.assign({}, v.notes);
+  r.edits.matchNotedAt = Object.assign({}, v.notedAt);
   r.edits.blindModeUsed = !!v.blindModeUsed;
   r.syncStatus = computeSyncStatus(r);
   saveCatalog();   // 不 await，后台写盘
@@ -3522,8 +3547,13 @@ function renderViewerFeedbackBar(rawIndex) {
 
 function toggleViewerRating(rawIndex, rating) {
   const v = S.viewer;
-  if (v.ratings[rawIndex] === rating) delete v.ratings[rawIndex];
-  else v.ratings[rawIndex] = rating;
+  if (v.ratings[rawIndex] === rating) {
+    delete v.ratings[rawIndex];
+    delete v.ratedAt[rawIndex];
+  } else {
+    v.ratings[rawIndex] = rating;
+    v.ratedAt[rawIndex] = new Date().toISOString();
+  }
   v.feedbackDirty = true;
   persistViewerEdits();
   renderViewerFeedbackBar(rawIndex);
@@ -3534,8 +3564,13 @@ function toggleViewerRating(rawIndex, rating) {
 function setViewerMatchNote(rawIndex, val) {
   const v = S.viewer;
   const text = (val || '').trim();
-  if (text) v.notes[rawIndex] = text;
-  else delete v.notes[rawIndex];
+  if (text) {
+    v.notes[rawIndex] = text;
+    v.notedAt[rawIndex] = new Date().toISOString();
+  } else {
+    delete v.notes[rawIndex];
+    delete v.notedAt[rawIndex];
+  }
   v.feedbackDirty = true;
   persistViewerEdits();
   updateSaveBtn();
@@ -3576,7 +3611,9 @@ async function exportViewerFeedbackJson() {
     deleteReasons: v.deleteReasons,
     deletedAt: v.deletedAt,
     ratings: v.ratings,
+    ratedAt: v.ratedAt,
     notes: v.notes,
+    notedAt: v.notedAt,
     classifications: (r.edits && r.edits.matchClassifications) || {},
     blindModeUsed: v.blindModeUsed,
     code: r.code, name: r.name, date: r.date,
@@ -3704,7 +3741,9 @@ async function runBatchFeedbackExport() {
         deleteReasons: isActiveViewer ? S.viewer.deleteReasons : (edits.deleteReasons || {}),
         deletedAt: isActiveViewer ? S.viewer.deletedAt : (edits.deletedAt || {}),
         ratings: isActiveViewer ? S.viewer.ratings : (edits.matchRatings || {}),
+        ratedAt: isActiveViewer ? S.viewer.ratedAt : (edits.matchRatedAt || {}),
         notes: isActiveViewer ? S.viewer.notes : (edits.matchNotes || {}),
+        notedAt: isActiveViewer ? S.viewer.notedAt : (edits.matchNotedAt || {}),
         classifications: edits.matchClassifications || {},
         blindModeUsed: isActiveViewer ? S.viewer.blindModeUsed : !!edits.blindModeUsed,
         code: r.code, name: r.name, date: r.date,
@@ -4130,7 +4169,9 @@ async function saveReportAs() {
     deleteReasons: v.deleteReasons,
     deletedAt: v.deletedAt,
     ratings: v.ratings,
+    ratedAt: v.ratedAt,
     notes: v.notes,
+    notedAt: v.notedAt,
     classifications: (r.edits && r.edits.matchClassifications) || {},
     blindModeUsed: v.blindModeUsed,
     code: r.code, name: r.name, date: r.date,
@@ -4163,7 +4204,9 @@ async function overwriteReport() {
     deleteReasons: v.deleteReasons,
     deletedAt: v.deletedAt,
     ratings: v.ratings,
+    ratedAt: v.ratedAt,
     notes: v.notes,
+    notedAt: v.notedAt,
     classifications: (r.edits && r.edits.matchClassifications) || {},
     blindModeUsed: v.blindModeUsed,
     code: r.code, name: r.name, date: r.date,
@@ -4191,7 +4234,9 @@ async function overwriteReport() {
   };
   if (r.edits.matchClassifications) r.edits.matchClassifications = remapDict(r.edits.matchClassifications);
   if (r.edits.matchRatings) r.edits.matchRatings = remapDict(r.edits.matchRatings);
+  if (r.edits.matchRatedAt) r.edits.matchRatedAt = remapDict(r.edits.matchRatedAt);
   if (r.edits.matchNotes) r.edits.matchNotes = remapDict(r.edits.matchNotes);
+  if (r.edits.matchNotedAt) r.edits.matchNotedAt = remapDict(r.edits.matchNotedAt);
   if (Array.isArray(r.edits.matchOrder)) {
     r.edits.matchOrder = r.edits.matchOrder
       .map(i => remap[i])
@@ -4209,7 +4254,9 @@ async function overwriteReport() {
   v.deleteReasons = {};
   v.deletedAt = {};
   v.ratings = Object.assign({}, r.edits.matchRatings || {});
+  v.ratedAt = Object.assign({}, r.edits.matchRatedAt || {});
   v.notes = Object.assign({}, r.edits.matchNotes || {});
+  v.notedAt = Object.assign({}, r.edits.matchNotedAt || {});
   v.feedbackDirty = false;
   v.undoStack = [];
 
@@ -4259,7 +4306,9 @@ async function saveAllUnsaved() {
       deleteReasons: r.edits.deleteReasons || {},
       deletedAt: r.edits.deletedAt || {},
       ratings: r.edits.matchRatings || {},
+      ratedAt: r.edits.matchRatedAt || {},
       notes: r.edits.matchNotes || {},
+      notedAt: r.edits.matchNotedAt || {},
       classifications: r.edits.matchClassifications || {},
       blindModeUsed: !!r.edits.blindModeUsed,
       code: r.code, name: r.name, date: r.date,
@@ -4281,7 +4330,9 @@ async function saveAllUnsaved() {
     };
     if (r.edits.matchClassifications) r.edits.matchClassifications = remapDict(r.edits.matchClassifications);
     if (r.edits.matchRatings) r.edits.matchRatings = remapDict(r.edits.matchRatings);
+    if (r.edits.matchRatedAt) r.edits.matchRatedAt = remapDict(r.edits.matchRatedAt);
     if (r.edits.matchNotes) r.edits.matchNotes = remapDict(r.edits.matchNotes);
+    if (r.edits.matchNotedAt) r.edits.matchNotedAt = remapDict(r.edits.matchNotedAt);
     if (Array.isArray(r.edits.matchOrder)) {
       r.edits.matchOrder = r.edits.matchOrder.map(i => remap[i]).filter(i => i !== undefined);
     }
