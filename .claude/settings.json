@@ -1,5 +1,17 @@
 {
   "enabledPlugins": {
     "andrej-karpathy-skills@karpathy-skills": true
+  },
+  "permissions": {
+    "deny": [
+      "Read(/.env)",
+      "Read(/.env.*)",
+      "Bash(git * --hard*)",
+      "Bash(git checkout -- *)",
+      "Bash(git clean *)",
+      "Bash(git restore *)",
+      "Bash(git stash drop *)",
+      "Bash(gh pr merge *)"
+    ]
   }
 }

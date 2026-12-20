@@ -1,0 +1,6 @@
+# Protect CI, permission configs, repo hygiene, and shared write-path guardrails.
+/.github/ @cnyac
+/.claude/ @cnyac
+/scripts/dev/test.ps1 @cnyac
+/scripts/dev/check_repo_hygiene.py @cnyac
+/sonetto/slice_schema.py @cnyac
